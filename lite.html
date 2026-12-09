@@ -1,0 +1,244 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="light">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <title>ABCO</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Red+Hat+Display:wght@400;500;600;700&display=swap" />
+  <link rel="icon" href="logo.webp" />
+  <link rel="manifest" href="manifest.webmanifest" />
+  <meta name="theme-color" content="#0b1016" />
+  <link rel="apple-touch-icon" href="apple-touch-icon.png" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="ABCO" />
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body class="lite">
+  <header class="lt-top">
+    <img src="logo-light.webp" alt="ABCO Glazing" class="lt-logo" />
+    <div class="lt-title" id="ltTitle">Today</div>
+    <button id="meChip" class="me-chip" title="Your account"></button>
+  </header>
+
+  <main class="lt-main">
+    <!-- TODAY -->
+    <section class="lt-view" id="vToday">
+      <div class="lt-hello" id="hello"></div>
+      <div class="lt-card">
+        <div class="lt-card-head"><h2>My tasks</h2><button type="button" class="btn-sm btn-primary" id="addTask">+ Task</button></div>
+        <div id="myTasks"><div class="loading">Loading…</div></div>
+      </div>
+      <div class="lt-card" id="nextUp"></div>
+      <div class="lt-card">
+        <div class="lt-card-head"><h2>Waiting on others</h2></div>
+        <div id="gave"></div>
+      </div>
+    </section>
+
+    <!-- PROJECTS -->
+    <section class="lt-view hidden" id="vProjects">
+      <div id="pList">
+        <input type="search" id="pq" placeholder="Search bids and projects…" />
+        <div class="seg lt-seg" id="pSeg"><button type="button" data-b="" class="on">All</button><button type="button" data-b="Estimation">Estimation</button><button type="button" data-b="PM">Project Mgmt</button></div>
+        <div id="plist"></div>
+      </div>
+      <div id="pOne" class="hidden"></div>
+    </section>
+
+    <!-- CHAT -->
+    <section class="lt-view hidden" id="vChat">
+      <div id="cList"></div>
+      <div id="cRoom" class="hidden">
+        <div class="lt-room-head"><button type="button" class="icon-btn" id="cBack" aria-label="Back">‹</button><div id="cTitle"></div></div>
+        <div class="lt-msgs" id="cMsgs"></div>
+        <div id="cCmp"></div>
+      </div>
+    </section>
+
+    <!-- MORE -->
+    <section class="lt-view hidden" id="vMore">
+      <div class="lt-card lt-menu">
+        <a class="lt-row" href="index.html">🖥️ <span>Open the full site</span><span class="muted">›</span></a>
+        <a class="lt-row" href="estimation.html">📋 <span>Estimation board</span><span class="muted">›</span></a>
+        <a class="lt-row" href="pm.html">🏗️ <span>Project Management board</span><span class="muted">›</span></a>
+        <a class="lt-row" href="calendar.html">📅 <span>Calendar</span><span class="muted">›</span></a>
+        <a class="lt-row" href="files.html">📁 <span>Files</span><span class="muted">›</span></a>
+        <button type="button" class="lt-row" id="mInstall">📱 <span>Add this app to my home screen</span><span class="muted">›</span></button>
+        <button type="button" class="lt-row" id="mTheme">🌓 <span>Dark mode</span><span class="muted" id="mThemeVal"></span></button>
+        <button type="button" class="lt-row lt-danger" id="mOut">⎋ <span>Sign out</span><span></span></button>
+      </div>
+      <p class="muted small" style="text-align:center">ABCO Glazing · lite app — same sign-in and data as the full site.</p>
+    </section>
+  </main>
+
+  <nav class="lt-tabs">
+    <button type="button" data-v="Today" class="on"><span>🏠</span>Today</button>
+    <button type="button" data-v="Projects"><span>📂</span>Projects</button>
+    <button type="button" data-v="Chat"><span>💬</span>Chat<b class="lt-dot hidden" id="chatDot"></b></button>
+    <button type="button" data-v="More"><span>☰</span>More</button>
+  </nav>
+
+  <script src="config.js"></script>
+  <script src="app.js"></script>
+  <script>
+  (() => {
+    const A = ABCO, $ = A.$, $$ = A.$$, esc = A.esc;
+    if (!A.initPage()) return;
+    let L = null, C = null, chatChannel = '', chatRev = '', pBoard = '';
+
+    /* ---------- tabs ---------- */
+    let view = 'Today';
+    function show(v) {
+      view = v;
+      $$('.lt-tabs button').forEach(b => b.classList.toggle('on', b.dataset.v === v));
+      $$('.lt-view').forEach(s => s.classList.toggle('hidden', s.id !== 'v' + v));
+      $('#ltTitle').textContent = v;
+      if (v === 'Chat') loadChat(true);
+      window.scrollTo(0, 0);
+    }
+    $$('.lt-tabs button').forEach(b => b.addEventListener('click', () => show(b.dataset.v)));
+
+    /* ---------- project names open inside the app ---------- */
+    document.addEventListener('click', e => {
+      const a = e.target.closest && e.target.closest('a.proj-link');
+      if (!a) return;
+      e.preventDefault(); e.stopPropagation();
+      openProject(a.dataset.project, a.dataset.board);
+    }, true);
+
+    /* ---------- data ---------- */
+    async function load() {
+      try {
+        L = await A.apiGet('lite');
+        A.setTeam(L.team);
+        drawToday(); drawProjects();
+      } catch (err) { $('#myTasks').innerHTML = `<div class="error-box">${esc(err.message)}</div>`; }
+    }
+
+    /* ---------- TODAY ---------- */
+    function taskRow(r, mine) {
+      const di = A.dueInfo(r.due);
+      return `<div class="lt-task" data-id="${esc(r.id)}">
+        <div class="lt-task-main"><div class="lt-task-text">${esc(r.text)}</div>
+          <div class="muted small">${r.project ? A.projectLink(r.project) + ' · ' : ''}<span class="${di.cls}">${esc(di.label)}</span> · ${mine ? 'from ' + esc(r.createdBy || '—') : 'for <b>' + esc(r.assignedTo) + '</b>'}</div></div>
+        ${mine ? '<button type="button" class="btn-sm lt-done">✓ Done</button>' : ''}</div>`;
+    }
+    function drawToday() {
+      const me = A.me(), today = L.today;
+      const day = r => String(r.due || '').slice(0, 10);
+      const mine = L.tasks.slice().sort((a, b) => (day(a) || '9999').localeCompare(day(b) || '9999'));
+      const over = mine.filter(r => day(r) && day(r) < today).length, dueToday = mine.filter(r => day(r) === today).length;
+      const h = new Date().getHours();
+      $('#hello').innerHTML = `<div class="lt-hi">${h < 12 ? 'Good morning' : h < 17 ? 'Good afternoon' : 'Good evening'}, ${esc(me)}</div>
+        <div class="lt-stats"><span><b>${mine.length}</b> task${mine.length === 1 ? '' : 's'}</span>${over ? `<span class="due-over"><b>${over}</b> overdue</span>` : ''}${dueToday ? `<span class="due-soon"><b>${dueToday}</b> due today</span>` : ''}<span><b>${L.gave.length}</b> waiting on others</span></div>`;
+      $('#myTasks').innerHTML = mine.length ? mine.map(r => taskRow(r, true)).join('') : '<div class="muted pad">Nothing on your list. 👍</div>';
+      $$('#myTasks .lt-done').forEach(b => b.addEventListener('click', async () => {
+        const r = L.tasks.find(x => x.id === b.closest('.lt-task').dataset.id);
+        if (await A.completeTask(r.id, { text: r.text, assignedBy: r.createdBy })) load();
+      }));
+      $('#gave').innerHTML = L.gave.length ? L.gave.sort((a, b) => (day(a) || '9999').localeCompare(day(b) || '9999')).map(r => taskRow(r, false)).join('') : '<div class="muted pad">You haven\'t given anyone a task.</div>';
+      if (!$('#nextUp')._mounted) { $('#nextUp')._mounted = true; A.mountNextUp($('#nextUp'), { title: 'What to do next', limit: 5, onOpen: it => openProject(it.project, it.board) }); }
+    }
+    $('#addTask').addEventListener('click', () => A.reminderForm({ team: L ? L.team : [], projects: L ? L.projects.map(p => p.name) : [], onSaved: load }));
+
+    /* ---------- PROJECTS ---------- */
+    function drawProjects() {
+      const q = A.norm($('#pq').value);
+      $$('#pSeg button').forEach(b => b.classList.toggle('on', b.dataset.b === pBoard));
+      const list = L.projects.filter(p => (!pBoard || p.board === pBoard) && (!q || A.norm([p.name, p.gc, p.owner, p.stage].join(' ')).includes(q)));
+      $('#plist').innerHTML = list.slice(0, 150).map(p => {
+        const di = p.board === 'Estimation' && p.due && !p.sent ? A.dueInfo(p.due, true) : null;
+        return `<button type="button" class="lt-proj" data-n="${esc(p.name)}" data-b="${p.board}">
+          <div class="lt-proj-name">${esc(p.name)}</div>
+          <div class="lt-proj-meta"><span class="chip ${p.board === 'PM' ? 'chip-purple' : 'chip-teal'}">${esc(p.stage)}</span>${p.owner ? esc(p.owner) : '<i>Unassigned</i>'}${di ? ` · <span class="${di.cls}">${esc(di.label)}</span>` : ''}</div></button>`;
+      }).join('') || '<div class="muted pad">Nothing matches.</div>';
+      $$('.lt-proj').forEach(b => b.addEventListener('click', () => openProject(b.dataset.n, b.dataset.b)));
+    }
+    $('#pq').addEventListener('input', () => L && drawProjects());
+    $$('#pSeg button').forEach(b => b.addEventListener('click', () => { pBoard = b.dataset.b; drawProjects(); }));
+    function openProject(name, board) {
+      if (!L) return;
+      const p = A.findByName(L.projects.filter(x => !board || x.board === board), name) || A.findByName(L.projects, name);
+      if (view !== 'Projects') show('Projects');
+      $('#pList').classList.add('hidden');
+      const one = $('#pOne'); one.classList.remove('hidden');
+      const nm = p ? p.name : name, bd = p ? p.board : (board || 'Estimation');
+      one.innerHTML = `<button type="button" class="link-btn lt-back" id="pBack">‹ All projects</button>
+        <div class="lt-card"><h2 style="margin:0 0 .3rem">${esc(nm)}</h2>
+          ${p ? `<div class="lt-proj-meta"><span class="chip ${bd === 'PM' ? 'chip-purple' : 'chip-teal'}">${esc(p.stage)}</span>${esc(p.owner || 'Unassigned')}${p.gc ? ' · ' + esc(p.gc) : ''}</div>
+            ${p.due ? `<div class="small" style="margin-top:.3rem">Bid due <b>${esc(A.prettyDate(p.due))}</b></div>` : ''}
+            ${p.next ? `<div class="note-box" style="margin-top:.5rem"><b>Next:</b> ${esc(p.next)}</div>` : ''}` : '<div class="muted small">Completed or not on a board.</div>'}
+          <div class="lt-actions"><button type="button" class="btn-sm" id="pTask">📌 Give a task</button>
+            <a class="btn btn-sm" href="${bd === 'PM' ? 'pm.html' : 'estimation.html'}?open=${encodeURIComponent(nm)}">Open full card ↗</a></div></div>
+        <div class="lt-card"><h2>History &amp; team chat</h2><div id="pFeed"></div></div>`;
+      $('#pBack').addEventListener('click', () => { one.classList.add('hidden'); $('#pList').classList.remove('hidden'); });
+      const feed = A.mountProjectFeed($('#pFeed'), { board: bd, project: nm, getProjects: () => L.projects });
+      $('#pTask').addEventListener('click', () => A.reminderForm({ team: L.team, project: nm, projects: L.projects.map(x => x.name), preset: { assignedTo: p && p.owner || A.me() },
+        chatChannel: 'p:' + bd + '|' + nm, onSaved: () => { feed.reload(); load(); } }));
+      window.scrollTo(0, 0);
+    }
+
+    /* ---------- CHAT ---------- */
+    const chName = c => c === 'general' ? 'Everyone' : c === 'estimation' ? 'Estimation' : c === 'pm' ? 'Project Management'
+      : c.indexOf('dm:') === 0 ? c.slice(3).split('|').filter(n => n !== A.me())[0] || A.me() : c.split('|').slice(1).join('|');
+    async function loadChat(full) {
+      try {
+        const r = await A.apiGet('chat', { channel: chatChannel || 'general', rev: full ? '' : chatRev, full: full ? 1 : '' });
+        if (r.same) return;
+        C = r; chatRev = r.rev;
+        drawChatList();
+        if (chatChannel) drawRoom();
+        const n = Object.values(C.unread || {}).reduce((a, b) => a + b, 0);
+        $('#chatDot').classList.toggle('hidden', !n);
+        A.refreshBell();
+      } catch (err) { $('#cList').innerHTML = `<div class="error-box">${esc(err.message)}</div>`; }
+    }
+    function drawChatList() {
+      const row = (id, name, last, kind) => { const n = (C.unread || {})[id] || 0;
+        return `<button type="button" class="chat-item ${n ? 'unread' : ''}" data-c="${esc(id)}">${kind === 'dm' ? A.avatar(name) : `<span class="chat-ico">${kind === 'p' ? '#' : '💬'}</span>`}
+          <span class="chat-item-main"><span class="chat-item-name">${esc(name)}</span>${last ? `<span class="chat-item-sub">${esc(last.from)}: ${esc(last.text.replace(/#\[([^\]]+)\]/g, '$1').replace(/\[task:[^\]]+\]/g, '').slice(0, 50))}</span>` : ''}</span>${n ? `<span class="badge-count">${n}</span>` : ''}</button>`; };
+      $('#cList').innerHTML = `<div class="lt-card lt-list"><div class="chat-sec">Team</div>${C.channels.map(c => row(c.id, c.name, c.last, 'b')).join('')}
+        ${C.projects.length ? `<div class="chat-sec">Projects</div>${C.projects.slice(0, 15).map(p => row(p.id, p.name, p.last, 'p')).join('')}` : ''}
+        <div class="chat-sec">Direct messages</div>${C.dms.slice().sort((a, b) => ((b.last || {}).time || '').localeCompare((a.last || {}).time || '') || a.name.localeCompare(b.name)).map(d => row(d.id, d.name, d.last, 'dm')).join('')}</div>`;
+      $$('#cList .chat-item').forEach(b => b.addEventListener('click', () => { chatChannel = b.dataset.c; chatRev = ''; $('#cList').classList.add('hidden'); $('#cRoom').classList.remove('hidden'); $('#cCmp')._for = ''; loadChat(true); }));
+    }
+    function drawRoom() {
+      const c = chatChannel, nm = chName(c);
+      $('#cTitle').innerHTML = `<b>${c.indexOf('p:') === 0 ? '# ' : ''}${esc(nm)}</b>`;
+      const box = $('#cMsgs'), atBottom = box.scrollHeight - box.scrollTop - box.clientHeight < 80;
+      box.innerHTML = C.messages.length ? C.messages.map(m => `<div class="msg ${m.from === A.me() ? 'mine' : ''}">${A.avatar(m.from)}<div class="msg-main">
+          <div class="msg-meta"><b>${esc(m.from)}</b> <span class="muted small">${esc(A.prettyDate(m.time.slice(0, 10)))} ${esc(m.time.slice(11, 16))}</span></div>
+          <div class="msg-text">${A.chatHtml(m.text, { team: C.team, tasks: C.tasks })}</div></div></div>`).join('') : '<div class="chat-empty">No messages yet — say hello 👋</div>';
+      A.wireChatTasks(box, () => loadChat(true));
+      if (atBottom || !box._seen) { box.scrollTop = box.scrollHeight; box._seen = true; }
+      if ($('#cCmp')._for !== c) {
+        $('#cCmp')._for = c; box._seen = false;
+        A.mountComposer($('#cCmp'), { channel: c, project: c.indexOf('p:') === 0 ? nm : '', getProjects: () => C.projectNames,
+          placeholder: 'Message ' + nm + '…', onSent: () => loadChat(true) });
+      }
+    }
+    $('#cBack').addEventListener('click', () => { chatChannel = ''; $('#cRoom').classList.add('hidden'); $('#cList').classList.remove('hidden'); loadChat(true); });
+    setInterval(() => { if (!document.hidden && view === 'Chat') loadChat(false); }, 8000);
+
+    /* ---------- MORE ---------- */
+    $('#mInstall').addEventListener('click', () => A.installApp());
+    const themeVal = () => { $('#mThemeVal').textContent = document.documentElement.getAttribute('data-theme') === 'dark' ? 'On' : 'Off'; };
+    themeVal();
+    $('#mTheme').addEventListener('click', () => {
+      const next = document.documentElement.getAttribute('data-theme') === 'dark' ? 'light' : 'dark';
+      document.documentElement.setAttribute('data-theme', next);
+      try { localStorage.setItem('abco_theme', next); } catch (e) { /* ignore */ }
+      themeVal();
+    });
+    $('#mOut').addEventListener('click', async () => { if (await A.confirmBox('Sign out of the app?', 'Sign out')) A.signOut(); });
+
+    load();
+    if (location.hash === '#chat') show('Chat');
+  })();
+  </script>
+</body>
+</html>

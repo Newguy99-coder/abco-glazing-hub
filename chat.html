@@ -1,0 +1,157 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="light">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>ABCO Glazing — Team chat</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Red+Hat+Display:wght@400;500;600;700&display=swap" />
+  <link rel="icon" href="logo.webp" />
+  <link rel="manifest" href="manifest.webmanifest" />
+  <meta name="theme-color" content="#0b1016" />
+  <link rel="apple-touch-icon" href="apple-touch-icon.png" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-title" content="ABCO" />
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <aside class="rail" aria-label="Main">
+    <a class="rail-logo" href="index.html" title="ABCO Glazing"><img src="logo-light.webp" alt="ABCO Glazing" /></a>
+    <a class="rail-link" href="index.html"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 10.5 12 3l9 7.5"/><path d="M5 9.5V21h14V9.5"/><path d="M10 21v-6h4v6"/></svg><span>Hub</span></a>
+    <a class="rail-link active" href="chat.html"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a8 8 0 0 1-11.6 7.1L4 20.5l1.4-4.9A8 8 0 1 1 21 12z"/><path d="M8.5 10.5h7M8.5 13.5h4.5"/></svg><span>Chat</span></a>
+    <a class="rail-link" href="estimation.html"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="5" height="16" rx="1.5"/><rect x="10" y="4" width="5" height="11" rx="1.5"/><rect x="17" y="4" width="4" height="7" rx="1.5"/></svg><span>Estimation</span></a>
+    <a class="rail-link" href="pm.html"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="3" width="16" height="18" rx="1.5"/><path d="M4 9h16M4 15h16M12 3v18"/></svg><span>Project Management</span></a>
+    <a class="rail-link" href="calendar.html"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/><path d="M8 14h2M14 14h2M8 17h2"/></svg><span>Calendar</span></a>
+    <a class="rail-link" href="tracking.html"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20V10M10 20V4M16 20v-8M22 20H2"/></svg><span>Tracking</span></a>
+    <a class="rail-link" href="files.html"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg><span>Files</span></a>
+    <a class="rail-link admin-only hidden" href="users.html"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c1-3.5 3.6-5 6.5-5s5.5 1.5 6.5 5"/><circle cx="17" cy="9" r="2.5"/><path d="M16 14.2c2.4.2 4.3 1.6 5.2 4.3"/></svg><span>Team</span></a>
+    <div class="rail-spacer"></div>
+    <button id="themeToggle" class="rail-btn" title="Light / dark mode"></button>
+    <button id="logoutBtn" class="rail-btn" title="Sign out">⎋</button>
+  </aside>
+  <header class="topbar">
+    <div class="title-wrap">
+      <button id="railToggle" class="rail-toggle" type="button" title="Hide / show the side menu" aria-label="Hide or show the side menu"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 6h16M4 12h16M4 18h16"/></svg></button>
+      <h1 class="page-title">Team chat <small>Talk to the team — @people, #projects, 📌 tasks</small></h1>
+    </div>
+    <div class="topbar-actions">
+      <button id="refreshBtn" title="Reload data">⟳ Refresh</button>
+      <button id="meChip" class="me-chip" title="Your account"></button>
+    </div>
+  </header>
+
+  <main class="container chat-main">
+    <div class="chat" id="chat">
+      <aside class="chat-side">
+        <input type="text" id="cq" placeholder="Find a person or project…" />
+        <div class="chat-list" id="clist"><div class="loading">Loading…</div></div>
+      </aside>
+      <section class="chat-room">
+        <div class="chat-head" id="chead"><button type="button" class="icon-btn chat-back" id="cback" aria-label="Back to conversations">‹</button><div id="ctitle"></div></div>
+        <div class="chat-msgs" id="cmsgs"></div>
+        <div id="ccmp"></div>
+      </section>
+    </div>
+  </main>
+
+  <script src="config.js"></script>
+  <script src="app.js"></script>
+  <script>
+  (() => {
+    const A = ABCO, $ = A.$, $$ = A.$$, esc = A.esc;
+    if (!A.initPage()) return;
+    const P = new URLSearchParams(location.search);
+    let S = null, channel = P.get('c') || 'general', rev = '', timer = null, openRoom = !!(P.get('c') || P.get('dm') || P.get('project'));
+    const nameOf = c => !S ? c : c === 'general' ? 'Everyone' : c === 'estimation' ? 'Estimation' : c === 'pm' ? 'Project Management'
+      : c.indexOf('dm:') === 0 ? c.slice(3).split('|').filter(n => n !== A.me())[0] || A.me() : c.split('|').slice(1).join('|');
+    const time = t => { const d = new Date(String(t).replace(' ', 'T')); return isNaN(d) ? t : d.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' }); };
+
+    async function load(full) {
+      try {
+        const r = await A.apiGet('chat', { channel, rev: full ? '' : rev, full: full ? 1 : '' });
+        if (r.same) return;
+        const atBottom = (() => { const m = $('#cmsgs'); return m.scrollHeight - m.scrollTop - m.clientHeight < 80; })();
+        const first = !S || S.channel !== r.channel;
+        S = r; rev = r.rev;
+        if (first && S.team) A.setTeam(S.team.map(n => ({ name: n })));
+        drawList(); drawRoom();
+        if (first || atBottom) $('#cmsgs').scrollTop = $('#cmsgs').scrollHeight;
+        A.refreshBell();
+      } catch (err) { $('#cmsgs').innerHTML = `<div class="error-box">${esc(err.message)}</div>`; }
+    }
+    function item(c, label, sub, kind) {
+      const n = (S.unread || {})[c] || 0;
+      return `<button type="button" class="chat-item ${c === channel ? 'on' : ''} ${n ? 'unread' : ''}" data-c="${esc(c)}">
+        ${kind === 'dm' ? A.avatar(label) : `<span class="chat-ico">${kind === 'proj' ? '#' : kind === 'base' ? '💬' : '•'}</span>`}
+        <span class="chat-item-main"><span class="chat-item-name">${esc(label)}</span>${sub ? `<span class="chat-item-sub">${esc(sub)}</span>` : ''}</span>
+        ${n ? `<span class="badge-count">${n}</span>` : ''}</button>`;
+    }
+    function drawList() {
+      const q = A.norm($('#cq').value);
+      const last = m => m ? `${m.from}: ${m.text.replace(/#\[([^\]]+)\]/g, '$1').replace(/\[task:[^\]]+\]/g, '').slice(0, 50)}` : '';
+      const projs = S.projects.filter(p => !q || A.norm(p.name).includes(q));
+      if (channel.indexOf('p:') === 0 && !S.projects.some(p => p.id === channel)) projs.unshift({ id: channel, name: nameOf(channel), last: null });
+      const more = q ? S.projectNames.filter(p => A.norm(p.name).includes(q) && !projs.some(x => x.name === p.name)).slice(0, 8) : [];
+      $('#clist').innerHTML = `<div class="chat-sec">Team</div>${S.channels.filter(c => !q || A.norm(c.name).includes(q)).map(c => item(c.id, c.name, last(c.last), 'base')).join('')}
+        <div class="chat-sec">Projects <button type="button" class="link-btn small" id="cnew">+ project chat</button></div>
+        ${projs.map(p => item(p.id, p.name, last(p.last), 'proj')).join('')}
+        ${more.map(p => item('p:' + p.board + '|' + p.name, p.name, 'start a chat', 'proj')).join('')}
+        ${!projs.length && !more.length ? '<div class="muted small pad">No project chats yet. Write in a project\'s pop-up or click "+ project chat".</div>' : ''}
+        <div class="chat-sec">Direct messages</div>${S.dms.filter(d => !q || A.norm(d.name).includes(q)).sort((a, b) => ((b.last || {}).time || '').localeCompare((a.last || {}).time || '') || a.name.localeCompare(b.name)).map(d => item(d.id, d.name, last(d.last), 'dm')).join('')}`;
+      $$('.chat-item', $('#clist')).forEach(b => b.addEventListener('click', () => go(b.dataset.c)));
+      $('#cnew').addEventListener('click', () => { $('#cq').value = ''; $('#cq').placeholder = 'Type a project name…'; $('#cq').focus(); });
+    }
+    function drawRoom() {
+      const c = channel, nm = nameOf(c);
+      $('#ctitle').innerHTML = c.indexOf('p:') === 0
+        ? `<div class="chat-title"># ${A.projectLink(nm, c.slice(2).split('|')[0])}</div><div class="muted small">Project chat — shows in this project's history too · <a href="tracking.html?project=${encodeURIComponent(nm)}">Full history</a></div>`
+        : c.indexOf('dm:') === 0 ? `<div class="chat-title">${A.avatar(nm)} ${esc(nm)}</div><div class="muted small">Only you and ${esc(nm)} can see this</div>`
+        : `<div class="chat-title">💬 ${esc(nm)}</div><div class="muted small">${c === 'general' ? 'The whole team' : 'Team chat for ' + esc(nm)} · type @ for a person, # for a project</div>`;
+      let day = '', prev = null;
+      $('#cmsgs').innerHTML = S.messages.length ? S.messages.map(m => {
+        const d = m.time.slice(0, 10), out = [];
+        if (d !== day) { day = d; prev = null; out.push(`<div class="chat-day"><span>${esc(new Date(d + 'T12:00:00').toLocaleDateString('en-US', { weekday: 'long', month: 'short', day: 'numeric' }))}</span></div>`); }
+        const grouped = prev && prev.from === m.from && m.time.slice(0, 15) === prev.time.slice(0, 15);
+        prev = m;
+        const elsewhere = m.channel !== channel ? `<span class="muted small"> · in ${esc(nameOf(m.channel))}</span>` : '';
+        out.push(`<div class="msg ${grouped ? 'grouped' : ''} ${m.from === A.me() ? 'mine' : ''}" data-id="${esc(m.id)}">
+          ${grouped ? '<span class="msg-gap"></span>' : A.avatar(m.from)}
+          <div class="msg-main">${grouped ? '' : `<div class="msg-meta"><b>${esc(m.from)}</b> <span class="muted small">${esc(time(m.time))}</span>${elsewhere}</div>`}
+            <div class="msg-text">${A.chatHtml(m.text, { team: S.team, tasks: S.tasks })}</div></div>
+          ${m.from === A.me() || A.isAdmin() ? `<button type="button" class="icon-btn msg-del" title="Remove message">✕</button>` : ''}</div>`);
+        return out.join('');
+      }).join('') : `<div class="chat-empty">${c.indexOf('p:') === 0 ? 'No messages about this project yet.' : 'No messages yet — say hello 👋'}</div>`;
+      A.wireChatTasks($('#cmsgs'), () => load(true));
+      $$('.msg-del', $('#cmsgs')).forEach(b => b.addEventListener('click', async () => {
+        if (!(await A.confirmBox('Remove this message for everyone?', 'Remove'))) return;
+        try { await A.apiPost('chatDelete', { id: b.closest('.msg').dataset.id }); load(true); } catch (err) { A.toast(err.message, true); }
+      }));
+      if (!$('#ccmp')._for || $('#ccmp')._for !== c) {
+        $('#ccmp')._for = c;
+        A.mountComposer($('#ccmp'), { channel: c, project: c.indexOf('p:') === 0 ? nm : '', board: c.indexOf('p:') === 0 ? c.slice(2).split('|')[0] : '',
+          getProjects: () => S.projectNames, placeholder: c.indexOf('dm:') === 0 ? 'Message ' + nm + '…' : 'Message ' + nm + ' — @ to mention, # for a project, 📌 for a task',
+          onSent: () => load(true) }).focus();
+      }
+      if (openRoom) document.body.classList.add('chat-in-room');
+    }
+    function go(c) {
+      openRoom = true;
+      channel = c; rev = ''; history.replaceState(null, '', 'chat.html?c=' + encodeURIComponent(c));
+      $('#cq').value = ''; $('#cq').placeholder = 'Find a person or project…';
+      load(true);
+    }
+    $('#cq').addEventListener('input', () => S && drawList());
+    $('#cback').addEventListener('click', () => document.body.classList.remove('chat-in-room'));
+    $('#refreshBtn').addEventListener('click', () => load(true));
+    if (P.get('dm')) channel = 'dm:' + [A.me(), P.get('dm')].sort().join('|');
+    if (P.get('project')) channel = 'p:' + (P.get('board') === 'PM' ? 'PM' : 'Estimation') + '|' + P.get('project');
+    load(true);
+    const tick = () => { if (!document.hidden) load(false); };
+    timer = setInterval(tick, 8000);
+    document.addEventListener('visibilitychange', tick);
+  })();
+  </script>
+</body>
+</html>

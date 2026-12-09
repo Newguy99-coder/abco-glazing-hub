@@ -8,12 +8,19 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Red+Hat+Display:wght@400;500;600;700&display=swap" />
   <link rel="icon" href="logo.webp" />
+  <link rel="manifest" href="manifest.webmanifest" />
+  <meta name="theme-color" content="#0b1016" />
+  <link rel="apple-touch-icon" href="apple-touch-icon.png" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-title" content="ABCO" />
   <link rel="stylesheet" href="styles.css" />
 </head>
 <body>
   <aside class="rail" aria-label="Main">
     <a class="rail-logo" href="index.html" title="ABCO Glazing"><img src="logo-light.webp" alt="ABCO Glazing" /></a>
     <a class="rail-link" href="index.html"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 10.5 12 3l9 7.5"/><path d="M5 9.5V21h14V9.5"/><path d="M10 21v-6h4v6"/></svg><span>Hub</span></a>
+    <a class="rail-link" href="chat.html"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a8 8 0 0 1-11.6 7.1L4 20.5l1.4-4.9A8 8 0 1 1 21 12z"/><path d="M8.5 10.5h7M8.5 13.5h4.5"/></svg><span>Chat</span></a>
     <a class="rail-link" href="estimation.html"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="5" height="16" rx="1.5"/><rect x="10" y="4" width="5" height="11" rx="1.5"/><rect x="17" y="4" width="4" height="7" rx="1.5"/></svg><span>Estimation</span></a>
     <a class="rail-link active" href="pm.html"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="3" width="16" height="18" rx="1.5"/><path d="M4 9h16M4 15h16M12 3v18"/></svg><span>Project Management</span></a>
     <a class="rail-link" href="calendar.html"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/><path d="M8 14h2M14 14h2M8 17h2"/></svg><span>Calendar</span></a>
@@ -269,13 +276,15 @@
           </div>
         </form>
         ${openRem.length ? `<div class="rem-list" style="margin-top:.5rem">${openRem.map(r => `<div class="rem-item"><span class="muted">•</span><div class="rem-main"><div class="rem-text">${esc(r.text)}</div><div class="rem-meta">${esc(r.assignedTo)} · ${esc(A.dueInfo(r.due).label)}</div></div></div>`).join('')}</div>` : ''}
-        <div style="margin-top:.6rem">${ups.length ? ups.map(u => `<div class="feed-item"><div class="feed-meta"><b>${esc(u.date)}</b> · ${esc(u.pm)} ${u.stage ? `<span class="chip chip-teal">${esc(u.stage)}</span>` : ''}</div>
-          <div class="feed-body">${esc(u.update)}</div>${u.next && u.next !== u.update ? `<div class="note-box">${esc(u.next)}</div>` : ''}</div>`).join('') : '<div class="muted small">No updates logged yet.</div>'}</div>
+        <div class="section-title">History &amp; team chat <span class="muted small" style="text-transform:none;letter-spacing:0">— everything about this project, for everyone</span></div>
+        <div id="pExtrasFeed"></div>
 
         <div class="section-title">Files &amp; emails</div>
-        <div id="pExtras"></div>`, { wide: true });
+        <div id="pExtras"></div>
+`, { wide: true });
 
       A.mountExtras($('#pExtras', m.el), { board: 'PM', project: p.name });
+      const feed = A.mountProjectFeed($('#pExtrasFeed', m.el), { board: 'PM', project: p.name, getProjects: () => [...S.projects.map(p => ({ name: p.name, board: 'PM' })), ...(S.dealNames || []).map(n => ({ name: n, board: 'Estimation' }))] });
 
       $('#pmForm', m.el).addEventListener('submit', async e => {
         e.preventDefault();
@@ -301,7 +310,7 @@
         } catch (err) { A.toast(err.message, true); }
       });
       $('#pRem', m.el).addEventListener('click', () => A.reminderForm({
-        team: S.team, project: p.name, projects: projectNames(), preset: { assignedTo: p.pm || A.me() }, onSaved: () => load(true),
+        team: S.team, project: p.name, projects: projectNames(), preset: { assignedTo: p.pm || A.me() }, onSaved: () => { load(true); feed.reload(); }, chatChannel: 'p:PM|' + p.name,
       }));
     }
 
@@ -353,7 +362,7 @@
 
     /* ---------- email & notes parser ---------- */
     function renderParser() {
-      const n = A.mountParser($('#tParser'), { board: 'PM', pmNames: S.projects.map(p => p.name), dealNames: S.dealNames, pmStages: S.pmStages,
+      const n = A.mountParser($('#tParser'), { board: 'PM', parserAccount: S.parserAccount, pmNames: S.projects.map(p => p.name), dealNames: S.dealNames, pmStages: S.pmStages,
         estStages: [], settings: S.settings, parserEmails: S.parserEmails, onChange: () => load(true) });
       $('#parseBadge').textContent = n;
       $('#parseBadge').classList.toggle('hidden', !n);

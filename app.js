@@ -65,13 +65,13 @@ window.ABCO = (() => {
   }
 
   /* ---------- toast ---------- */
-  function toast(msg, isError = false) {
+  function toast(msg, isError = false, ms = 0) {
     let el = $('#toast');
     if (!el) { el = document.createElement('div'); el.id = 'toast'; document.body.appendChild(el); }
     el.textContent = msg;
     el.className = isError ? 'show error' : 'show';
     clearTimeout(el._t);
-    el._t = setTimeout(() => { el.className = ''; }, isError ? 6000 : 3500);
+    el._t = setTimeout(() => { el.className = ''; }, ms || (isError ? 6000 : 3500));
   }
 
   /* ---------- modals ---------- */
@@ -82,6 +82,20 @@ window.ABCO = (() => {
       <div class="modal-head"><h3>${esc(title)}</h3><button type="button" class="icon-btn" data-close aria-label="Close">✕</button></div>
       <div class="modal-body">${bodyHtml}</div></div>`;
     document.body.appendChild(back);
+    setTimeout(() => {   // long pop-ups get a "jump to" bar: Details · History & chat · Files
+      const secs = $$('.section-title', back);
+      if (!wide || secs.length < 2) return;
+      const bar = document.createElement('div');
+      bar.className = 'modal-jump';
+      bar.innerHTML = '<button type="button" data-j="-1">Details</button>' + secs.map((h, i) => `<button type="button" data-j="${i}">${esc(h.childNodes[0] ? h.childNodes[0].textContent.trim() : h.textContent)}</button>`).join('');
+      $('.modal-head', back).appendChild(bar);
+      $$('button', bar).forEach(b => b.addEventListener('click', () => {
+        const i = +b.dataset.j;
+        const target = i < 0 ? $('.modal-body', back) : secs[i];
+        const top = target.getBoundingClientRect().top - back.getBoundingClientRect().top + back.scrollTop - (i < 0 ? 200 : 110);
+        back.scrollTo({ top: Math.max(0, top), behavior: 'smooth' });
+      }));
+    }, 0);
     const close = () => { back.remove(); document.removeEventListener('keydown', onKey); onClose && onClose(); };
     const onKey = e => { if (e.key === 'Escape') close(); };
     document.addEventListener('keydown', onKey);
@@ -160,6 +174,7 @@ window.ABCO = (() => {
 
   /* ---------- who is signed in ---------- */
   let teamCache = [];
+  let A_bellRefresh = () => {};
   const me = () => (session() || {}).name || '';
   const isAdmin = () => (session() || {}).role === 'Admin';
   async function ensureMe() { if (!me()) { goLogin(); throw new Error('Please sign in'); } return me(); }
@@ -180,13 +195,35 @@ window.ABCO = (() => {
         <div><div class="set-name">${esc(s.name)}</div><div class="muted">${esc(s.email)} · ${esc(s.role)}</div></div>
         <p class="muted small" style="margin:0">Everything you change on the website is saved under your name.</p>
         <div class="modal-actions">
+          <a class="btn" href="lite.html">📱 Lite app</a>
+          <button type="button" class="btn" data-app>Add to home screen</button>
           ${s.role === 'Admin' ? '<a class="btn" href="users.html">Team access</a>' : ''}
           <button type="button" class="btn-danger" data-out>Sign out</button>
         </div></div>`);
     $('[data-out]', m.el).addEventListener('click', signOut);
+    $('[data-app]', m.el).addEventListener('click', () => { m.close(); installApp(); });
   }
 
   /* ---------- page chrome ---------- */
+  /* ---------- install as an app (phone home screen / desktop) ---------- */
+  let installEvt = null;
+  try {
+    if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => {});
+    window.addEventListener('beforeinstallprompt', e => { e.preventDefault(); installEvt = e; });
+  } catch (e) { /* not supported */ }
+  const isStandalone = () => window.matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
+  async function installApp() {
+    if (isStandalone()) { toast('You are already using the app'); return; }
+    if (installEvt) { installEvt.prompt(); const r = await installEvt.userChoice; installEvt = null; if (r.outcome === 'accepted') toast('ABCO app installed'); return; }
+    const ios = /iphone|ipad|ipod/i.test(navigator.userAgent);
+    modal('Get the ABCO app', `<div class="stack">
+      ${ios ? `<p><b>iPhone / iPad (Safari):</b></p><ol><li>Tap the <b>Share</b> button <span class="muted">(square with an arrow)</span>.</li><li>Tap <b>Add to Home Screen</b>, then <b>Add</b>.</li></ol>`
+            : `<p><b>Android (Chrome):</b> tap the <b>⋮</b> menu → <b>Install app</b> (or <b>Add to Home screen</b>).</p>
+               <p><b>Computer (Chrome / Edge):</b> click the install icon <b>⊕</b> at the right of the address bar → <b>Install</b>.</p>`}
+      <p class="muted small">The app is this same site: same sign-in, same data, always up to date. It opens full-screen from your home screen, and shows a number on its icon for new chat messages and tasks while it's open.</p>
+      <div class="modal-actions"><button type="button" class="btn-primary" data-close>Got it</button></div></div>`);
+  }
+
   function initPage() {
     const saved = store.get(THEME) || 'light';
     document.documentElement.setAttribute('data-theme', saved);
@@ -216,7 +253,27 @@ window.ABCO = (() => {
     if (!isLoginPage() && !session()) { goLogin(); return false; }
     renderMeChip();
     mountBell();
+    setTimeout(foldFilters, 0);
     return true;
+  }
+
+  /* ---------- phones: the filter row folds behind one "Filters" button ---------- */
+  function foldFilters() {
+    const row = $('main .toolbar .filters');
+    if (!row || row._folded) return;
+    const extra = [...row.children].filter(el => !(el.matches('input[type="text"], input[type="search"]')) && !el.classList.contains('seg'));
+    if (extra.length < 2) return;
+    row._folded = true;
+    row.classList.add('mf');
+    extra.forEach(el => el.classList.add('mf-hide'));
+    const btn = document.createElement('button');
+    btn.type = 'button'; btn.className = 'mf-btn';
+    const count = () => extra.filter(el => (el.matches('select') && el.selectedIndex > 0) || (el.matches('label') && el.querySelector('input:checked'))).length;
+    const paint = () => { const n = count(); btn.textContent = (row.classList.contains('mf-open') ? 'Hide filters ▴' : 'Filters ▾') + (n ? ` (${n})` : ''); };
+    btn.addEventListener('click', () => { row.classList.toggle('mf-open'); paint(); });
+    row.addEventListener('input', paint);
+    row.prepend(btn);
+    paint();
   }
 
   /* ---------- notifications bell: tasks given to you, and tasks you gave that are done ---------- */
@@ -227,30 +284,54 @@ window.ABCO = (() => {
     btn.id = 'bellBtn'; btn.type = 'button'; btn.className = 'bell-btn'; btn.title = 'Notifications';
     btn.innerHTML = svg('<path d="M6 8a6 6 0 1 1 12 0c0 7 3 8 3 8H3s3-1 3-8"/><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/>') + '<span class="bell-count hidden"></span>';
     chip.parentNode.insertBefore(btn, chip);
-    let data = { items: [], unread: 0 };
-    const paint = () => { const c = $('.bell-count', btn); c.textContent = data.unread > 9 ? '9+' : data.unread; c.classList.toggle('hidden', !data.unread); };
+    let data = { items: [], unread: 0, chatUnread: 0 };
+    const paint = () => {
+      const c = $('.bell-count', btn); c.textContent = data.unread > 9 ? '9+' : data.unread; c.classList.toggle('hidden', !data.unread);
+      const chat = $('.rail-link[href="chat.html"]');
+      if (chat) {
+        let b = $('.rail-badge', chat);
+        if (!b) { b = document.createElement('span'); b.className = 'rail-badge'; chat.appendChild(b); }
+        const n = location.pathname.endsWith('chat.html') ? 0 : (data.chatUnread || 0);
+        b.textContent = n > 9 ? '9+' : n; b.classList.toggle('hidden', !n);
+      }
+      try { if (navigator.setAppBadge) { const n = (data.unread || 0) + (data.chatUnread || 0); n ? navigator.setAppBadge(n) : navigator.clearAppBadge(); } } catch (e) { /* not supported */ }
+    };
+    A_bellRefresh = () => refresh();
     const refresh = async () => { try { data = await apiGet('notifications'); paint(); } catch (e) { /* offline or signed out */ } };
     btn.addEventListener('click', async e => {
       e.stopPropagation();
       const old = $('.bell-panel'); if (old) { old.remove(); return; }
       const p = document.createElement('div');
       p.className = 'bell-panel';
+      let view = 'mine', everyone = null;
       const draw = () => {
-        p.innerHTML = `<div class="bell-head"><b>Notifications</b>${data.unread ? '<button type="button" class="link-btn" data-all>Mark all read</button>' : ''}</div>
-          <div class="bell-list">${data.items.length ? data.items.map(n => `<div class="bell-item ${n.read ? '' : 'unread'}" data-id="${esc(n.id)}">
-            <div class="bell-ico">${n.type === 'task_done' ? '✅' : '📌'}</div><div class="bell-main">
-            <div><b>${esc(n.from)}</b> ${n.type === 'task_done' ? 'finished a task you gave them' : 'assigned you a task'}${n.project ? ' · ' + projectLink(n.project) : ''}</div>
+        const team = view === 'all';
+        const list = team ? (everyone || []) : data.items;
+        p.innerHTML = `<div class="bell-head"><b>Notifications</b>
+            <div class="seg" style="margin:0"><button type="button" data-v="mine" class="${!team ? 'on' : ''}">Mine</button><button type="button" data-v="all" class="${team ? 'on' : ''}">Team</button></div>
+            ${!team && data.unread ? '<button type="button" class="link-btn" data-all>Mark all read</button>' : ''}</div>
+          <div class="bell-list">${team && !everyone ? '<div class="muted pad">Loading…</div>' : list.length ? list.map(n => `<div class="bell-item ${n.read || team ? '' : 'unread'}" data-id="${esc(n.id)}">
+            <div class="bell-ico">${n.type === 'task_done' ? '✅' : n.type === 'mention' || n.type === 'dm' ? '💬' : '📌'}</div><div class="bell-main">
+            <div>${team
+              ? `<b>${esc(n.from)}</b> ${n.type === 'task_done' ? 'finished a task for' : n.type === 'mention' ? 'mentioned' : n.type === 'dm' ? 'messaged' : 'gave a task to'} <b>${esc(n.to)}</b>${n.read ? '' : ' <span class="chip">not seen yet</span>'}`
+              : `<b>${esc(n.from)}</b> ${n.type === 'task_done' ? 'finished a task you gave them' : n.type === 'mention' ? 'mentioned you' : n.type === 'dm' ? 'sent you a message' : 'assigned you a task'}`}${n.project ? ' · ' + projectLink(n.project) : ''}</div>
             <div class="bell-msg">${esc(n.message)}</div><div class="muted small">${esc(n.time.slice(0, 16))}</div>
-            ${n.type === 'task_assigned' && n.taskId ? `<div class="bell-act"><button type="button" class="btn-sm" data-done="${esc(n.taskId)}">✓ Mark done</button></div>` : ''}</div></div>`).join('')
+            ${!team && n.type === 'task_assigned' && n.taskId ? `<div class="bell-act"><button type="button" class="btn-sm" data-done="${esc(n.taskId)}">✓ Mark done</button></div>` : ''}</div></div>`).join('')
             : '<div class="muted pad">No notifications yet.</div>'}</div>`;
+        $$('[data-v]', p).forEach(b => b.addEventListener('click', async ev => {
+          ev.stopPropagation(); view = b.dataset.v; draw();
+          if (view === 'all' && !everyone) { try { everyone = (await apiGet('notifications', { scope: 'all' })).everyone || []; } catch (x) { everyone = []; } draw(); }
+        }));
         const all = $('[data-all]', p);
         if (all) all.addEventListener('click', async () => { await apiPost('markRead', { all: true }); data.items.forEach(n => { n.read = true; }); data.unread = 0; paint(); draw(); });
         $$('[data-done]', p).forEach(b => b.addEventListener('click', async ev => {
           ev.stopPropagation();
           if (await completeTask(b.dataset.done)) { b.closest('.bell-act').innerHTML = '<span class="small" style="color:var(--ok)">Done ✓ — they\'ve been told</span>'; }
         }));
-        $$('.bell-item.unread', p).forEach(it => it.addEventListener('click', async () => {
-          const n = data.items.find(x => x.id === it.dataset.id); if (!n || n.read) return;
+        $$('.bell-item', p).forEach(it => it.addEventListener('click', async e => {
+          const n = (view === 'all' ? everyone || [] : data.items).find(x => x.id === it.dataset.id);
+          if (n && (n.type === 'mention' || n.type === 'dm') && !e.target.closest('a, button')) setTimeout(() => { location.href = 'chat.html' + (n.type === 'dm' ? '?dm=' + encodeURIComponent(n.from) : ''); }, 150);
+          if (view === 'all' || !n || n.read) return;
           n.read = true; data.unread = Math.max(0, data.unread - 1); it.classList.remove('unread'); paint();
           try { await apiPost('markRead', { ids: [n.id] }); } catch (x) { /* ignore */ }
         }));
@@ -263,7 +344,7 @@ window.ABCO = (() => {
       setTimeout(() => document.addEventListener('mousedown', close), 0);
     });
     refresh();
-    setInterval(refresh, 120000);
+    setInterval(refresh, 60000);
   }
 
   /** Mark a task done, with an optional note. Whoever assigned it is notified. */
@@ -283,8 +364,9 @@ window.ABCO = (() => {
         try {
           busy(btn, true, 'Saving…');
           await ensureMe();
-          await apiPost('updateReminder', { id, changes: { status: 'Done' }, note: e.target.note.value.trim() });
-          toast('Done ✓' + (assignedBy && assignedBy !== me() ? ' — ' + assignedBy + ' has been told' : ''));
+          const res = await apiPost('updateReminder', { id, changes: { status: 'Done' }, note: e.target.note.value.trim() });
+          toast('Done ✓' + (assignedBy && assignedBy !== me() ? ' — ' + assignedBy + ' has been told' : '') +
+            (res && res.nextDue ? ` · it repeats ${String(res.repeat).toLowerCase()}, so the next one is on ${prettyDate(res.nextDue)}` : ''), false, 6000);
           done = true; m.close(); resolve(true);
         } catch (err) { busy(btn, false); toast(err.message, true); }
       });
@@ -299,12 +381,12 @@ window.ABCO = (() => {
   }
   function busy(btn, on, text) {
     if (!btn) return;
-    if (on) { btn._t = btn.textContent; btn.disabled = true; if (text) btn.textContent = text; }
-    else { btn.disabled = false; if (btn._t) btn.textContent = btn._t; }
+    if (on) { if (!btn._busy) btn._t = btn.textContent; btn._busy = (btn._busy || 0) + 1; btn.disabled = true; if (text) btn.textContent = text; }
+    else { btn._busy = Math.max(0, (btn._busy || 1) - 1); if (btn._busy) return; btn.disabled = false; if (btn._t) btn.textContent = btn._t; }
   }
 
   /* ---------- reminders ---------- */
-  function reminderForm({ team = teamCache, project = '', projects = [], preset = {}, onSaved }) {
+  function reminderForm({ team = teamCache, project = '', projects = [], preset = {}, onSaved, chatChannel = '' }) {
     const m = modal('Assign a task', `<form class="form-grid">
         <div class="form-group form-full"><label>Task *</label><input name="text" required value="${esc(preset.text || '')}" placeholder="e.g. Send revised proposal to GC" /></div>
         <div class="form-group"><label>Assign to</label><select name="assignedTo">${options(team.map(t => t.name), preset.assignedTo || me())}</select></div>
@@ -329,6 +411,7 @@ window.ABCO = (() => {
         const reminder = Object.fromEntries(new FormData(e.target).entries());
         reminder.invite = !!reminder.invite;
         reminder.notify = reminder.notify ? true : 'app';
+        if (chatChannel) reminder.chatChannel = chatChannel;
         const r = await apiPost('addReminder', { reminder });
         const to = reminder.assignedTo && reminder.assignedTo !== me() ? reminder.assignedTo : '';
         toast(to ? `Task assigned to ${to}${reminder.notify === true ? ' · they\'ve been notified' : ''}${r.invited ? ' · calendar invite sent' : ''}` : 'Task saved');
@@ -375,7 +458,7 @@ window.ABCO = (() => {
 
   /** Renders a reminder list with "mine / everyone" and "show done" switches. */
   function renderReminders(container, { reminders, filter = () => true, onChange, emptyText = 'No open tasks.' }) {
-    const st = container._st || (container._st = { mine: true, done: false });
+    const st = container._st || (container._st = { mine: false, done: false });
     const draw = () => {
       let list = reminders.filter(filter);
       if (st.mine && me()) list = list.filter(r => r.assignedTo === me() || r.createdBy === me());
@@ -415,6 +498,40 @@ window.ABCO = (() => {
       });
     };
     draw();
+  }
+
+
+  /* ---------- tasks per person: done, open, due today, overdue ---------- */
+  function renderTaskSummary(container, reminders, { team = teamCache } = {}) {
+    const today = todayIso();
+    const ws = (() => { const d = new Date(today + 'T12:00:00'); d.setDate(d.getDate() - ((d.getDay() + 6) % 7)); return d.toISOString().slice(0, 10); })();
+    const admin = true;   // everyone sees the whole team's tasks
+    const people = admin ? [...new Set([...team.map(t => t.name), ...reminders.map(r => r.assignedTo)].filter(Boolean))] : [me()].filter(Boolean);
+    const day = r => String(r.due || '').slice(0, 10);
+    const rows = people.map(p => {
+      const mine = reminders.filter(r => r.assignedTo === p);
+      const open = mine.filter(r => r.status === 'Open');
+      const done = mine.filter(r => r.status === 'Done');
+      return { p, open, total: open.length,
+        overdue: open.filter(r => day(r) && day(r) < today), dueToday: open.filter(r => day(r) === today),
+        upcoming: open.filter(r => day(r) > today), noDate: open.filter(r => !day(r)),
+        doneWeek: done.filter(r => String(r.completedAt).slice(0, 10) >= ws).length, done: done.length,
+        gave: reminders.filter(r => r.createdBy === p && r.assignedTo !== p && r.status === 'Open').length };
+    }).filter(x => admin ? x.total || x.done || x.gave : true)
+      .sort((a, b) => b.overdue.length - a.overdue.length || b.total - a.total || a.p.localeCompare(b.p));
+    const st = container._ts || (container._ts = { open: '' });
+    const cell = (n, cls) => n ? `<span class="${cls || ''}">${n}</span>` : '<span class="muted">0</span>';
+    container.innerHTML = `<div class="panel-head"><h2>${admin ? 'Team tasks' : 'My tasks'} <span class="muted small">— click a person to see their list</span></h2></div>
+      <div class="table-wrap"><table class="data-table ts-table"><thead><tr><th>Person</th><th class="num">Remaining</th><th class="num">Overdue</th><th class="num">Due today</th><th class="num">Coming up</th><th class="num">No date</th><th class="num">Done this week</th><th class="num">Done (all)</th>${admin ? '<th class="num">Waiting on others</th>' : ''}</tr></thead>
+      <tbody>${rows.map(x => `<tr data-p="${esc(x.p)}" class="${st.open === x.p ? 'on' : ''}"><td><b>${esc(x.p)}</b></td><td class="num">${cell(x.total)}</td><td class="num">${cell(x.overdue.length, 'due-over')}</td><td class="num">${cell(x.dueToday.length, 'due-soon')}</td>
+        <td class="num">${cell(x.upcoming.length)}</td><td class="num">${cell(x.noDate.length)}</td><td class="num">${cell(x.doneWeek, 'ok-text')}</td><td class="num">${cell(x.done)}</td>${admin ? `<td class="num">${cell(x.gave)}</td>` : ''}</tr>
+        ${st.open === x.p ? `<tr class="ts-detail"><td colspan="${admin ? 9 : 8}">${x.open.length ? x.open.sort((a, b) => (day(a) || '9999').localeCompare(day(b) || '9999')).map(r => { const di = dueInfo(r.due);
+          return `<div class="ts-task">📌 ${esc(r.text)}${r.project ? ' · ' + projectLink(r.project) : ''} <span class="${di.cls}">${esc(di.label)}</span> <span class="muted">from ${esc(r.createdBy || '—')}</span></div>`; }).join('') : '<span class="muted">Nothing open. 👍</span>'}</td></tr>` : ''}`).join('')
+        || `<tr><td colspan="9" class="muted">No tasks yet.</td></tr>`}</tbody></table></div>`;
+    $$('tbody tr[data-p]', container).forEach(tr => tr.addEventListener('click', e => {
+      if (e.target.closest('a')) return;
+      st.open = st.open === tr.dataset.p ? '' : tr.dataset.p; renderTaskSummary(container, reminders, { team });
+    }));
   }
 
   /* ---------- alerts ---------- */
@@ -582,14 +699,14 @@ window.ABCO = (() => {
     root.innerHTML = `<div class="two-col">
       <div class="panel">
         <h2>Paste notes</h2>
-        <p class="muted small" style="margin-top:-.4rem">Paste notes or an email. Start each project's part with its name, e.g. <b>${esc(example.split(':')[0])}:</b> … Lines starting with "Next", "Need to", "Please" or "Pending" become next actions; "Stage: …" moves the card.</p>
+        <p class="muted small" style="margin-top:-.4rem">Paste notes or an email. Start each project's part with its name — the first few words are enough, e.g. <b>${esc(example.split(':')[0])}:</b> … Lines starting with "Next", "Need to", "Please" or "Pending" become next actions; "Stage: …" moves the card.</p>
         <textarea class="px-text" rows="9" placeholder="${esc(example)}"></textarea>
         <div class="modal-actions" style="margin-top:.6rem"><button type="button" class="px-clear">Clear</button><button type="button" class="btn-primary px-read">Read notes</button></div>
         <div class="px-preview"></div>
       </div>
       <div class="panel">
         <h2>Email parser <label class="check small"><span class="switch"><input type="checkbox" class="px-on" ${/^true$/i.test(setting('EMAIL_PARSER_ON')) ? 'checked' : ''} /><span></span></span> On</label></h2>
-        <p class="muted small" style="margin-top:-.4rem">Every hour it reads new Gmail emails with the label <b>${esc(label)}</b>, finds the project or deal (name, job number or order number) and applies the update. Use a sub-label like <b>${esc(label)}/Edgewater</b> to point an email at one project.</p>
+        <p class="muted small" style="margin-top:-.4rem">Every hour it reads the new emails in the <b>${esc(ctx.parserAccount || 'company')}</b> inbox. An email is used only when it's clearly about one of our projects — the project's name (even a short form like "Mount Sinai Surgical"), its job number, or the bid's customer email is in it — and the update is added to that project. Other emails are left alone. No labels needed. Anyone else on the team can get an email in by forwarding it or CC'ing ${esc(ctx.parserAccount || 'that inbox')}.</p>
         <div class="toolbar" style="margin-bottom:.4rem"><button type="button" class="btn-primary btn-sm px-run">Check emails now</button><span class="muted small px-result"></span></div>
         <h4 style="margin:.8rem 0 .3rem">Needs a project <span class="badge-count px-count">0</span></h4>
         <div class="px-unmatched"></div>
@@ -671,7 +788,7 @@ window.ABCO = (() => {
         busy(e.target, true, 'Checking Gmail…');
         const r = await apiPost('runEmailParser', {});
         q('.px-result').textContent = `${r.applied} applied · ${r.unmatched} need a project`;
-        toast(`Emails checked: ${r.applied} applied, ${r.unmatched} need a project`);
+        toast(`Inbox checked (${r.account || 'company inbox'}): ${r.applied} email${r.applied === 1 ? '' : 's'} applied to projects`);
         onChange && onChange();
       } catch (err) { toast(err.message, true); } finally { busy(e.target, false); }
     });
@@ -696,7 +813,7 @@ window.ABCO = (() => {
 
   /* ---------- what to do next ---------- */
   function mountNextUp(container, { board = '', onOpen, title = 'What to do next', limit = 12 } = {}) {
-    const st = container._nx || (container._nx = { scope: 'me', all: false });
+    const st = container._nx || (container._nx = { scope: isAdmin() ? 'team' : 'me', all: false });
     const draw = async () => {
       container.innerHTML = `<div class="nx-head"><h2>${esc(title)}</h2>
           <div class="seg" style="margin:0"><button type="button" data-s="me" class="${st.scope === 'me' ? 'on' : ''}">Mine</button><button type="button" data-s="team" class="${st.scope === 'team' ? 'on' : ''}">Whole team</button></div></div>
@@ -769,7 +886,7 @@ window.ABCO = (() => {
         return st.d === 'desc' ? -r : r; });
     }
     container.innerHTML = list.length ? `<table class="data-table"><thead><tr>${cols.map(x => `<th class="${x.num ? 'num' : ''} ${st.k === x.key ? 'sorted ' + st.d : ''}" data-k="${x.key}">${esc(x.label)}<span class="sort-ind">${st.k === x.key ? (st.d === 'desc' ? '▼' : '▲') : ''}</span></th>`).join('')}</tr></thead>
-      <tbody>${list.map((r, i) => `<tr data-i="${i}">${cols.map(x => `<td class="${x.num ? 'num' : ''} ${x.cls || ''}">${x.html ? x.html(r) : esc(x.get(r) ?? '')}</td>`).join('')}</tr>`).join('')}</tbody></table>`
+      <tbody>${list.map((r, i) => `<tr data-i="${i}">${cols.map(x => `<td data-label="${esc(x.label)}" class="${x.num ? 'num' : ''} ${x.cls || ''}">${x.html ? x.html(r) : esc(x.get(r) ?? '')}</td>`).join('')}</tr>`).join('')}</tbody></table>`
       : `<div class="muted" style="padding:1rem">${esc(empty)}</div>`;
     $$('th[data-k]', container).forEach(th => th.addEventListener('click', () => {
       st.d = st.k === th.dataset.k && st.d === 'asc' ? 'desc' : 'asc'; st.k = th.dataset.k;
@@ -796,13 +913,145 @@ window.ABCO = (() => {
     return () => v;
   }
 
+
+  /* =====================================================================
+   * TEAM CHAT — shared pieces (chat page, and the chat in every project pop-up)
+   * Tokens in a message: @Name, #[Project name], [task:R123]
+   * ===================================================================== */
+  function chatHtml(text, { team = teamCache.map(t => t.name), tasks = {} } = {}) {
+    let h = esc(text);
+    h = h.replace(/\[task:([A-Za-z0-9]+)\]/g, (m, id) => {
+      const t = tasks[id];
+      if (!t) return '';
+      const di = dueInfo(t.due, t.status === 'Open');
+      return `<span class="chat-task ${t.status === 'Done' ? 'done' : ''}" data-task="${esc(id)}">📌 <b>${esc(t.text)}</b> → ${esc(t.assignedTo)}
+        ${t.status === 'Done' ? `<span class="ok-text">✓ done${t.completedBy ? ' by ' + esc(t.completedBy) : ''}</span>${t.doneNote ? ` “${esc(t.doneNote)}”` : ''}` : `<span class="${di.cls}">${esc(di.label)}</span>`}
+        ${t.status === 'Open' && t.assignedTo === me() ? `<button type="button" class="btn-sm chat-done" data-task="${esc(id)}">✓ Complete</button>` : ''}</span>`;
+    });
+    h = h.replace(/#\[([^\]]+)\]/g, (m, p) => `<span class="chat-proj">#${projectLink(p.replace(/&amp;/g, '&').replace(/&#39;/g, "'").replace(/&quot;/g, '"'))}</span>`);
+    const names = [...team, 'everyone', 'team', 'all'].filter(Boolean).sort((a, b) => b.length - a.length);
+    if (names.length) {
+      const re = new RegExp('@(' + names.map(n => esc(n).replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('|') + ')(?![A-Za-z])', 'gi');
+      h = h.replace(re, (m, n) => `<span class="chat-at ${n.toLowerCase() === String(me()).toLowerCase() ? 'me' : ''}">@${n}</span>`);
+    }
+    h = h.replace(/(https?:\/\/[^\s<]+)/g, u => `<a href="${u}" target="_blank" rel="noopener">${u.length > 60 ? u.slice(0, 57) + '…' : u}</a>`);
+    return h.replace(/\n/g, '<br>');
+  }
+  function wireChatTasks(root, onChange) {
+    $$('.chat-done', root).forEach(b => b.addEventListener('click', async e => {
+      e.stopPropagation();
+      if (await completeTask(b.dataset.task, {})) onChange && onChange();
+    }));
+  }
+  const initials = n => String(n || '?').split(/\s+/).map(x => x[0]).join('').slice(0, 2).toUpperCase();
+  const avatarHue = n => [...String(n || '')].reduce((h, c) => (h * 31 + c.charCodeAt(0)) % 360, 7);
+  function avatar(n) { return `<span class="avatar" style="--h:${avatarHue(n)}" title="${esc(n)}">${esc(initials(n))}</span>`; }
+
+  /** A message box with @person and #project pickers and a 📌 task button. */
+  function mountComposer(container, { channel, project = '', board = '', getProjects = () => [], placeholder = 'Write a message…', onSent }) {
+    container.innerHTML = `<div class="composer">
+        <div class="cmp-pop hidden"></div>
+        <textarea rows="1" placeholder="${esc(placeholder)}"></textarea>
+        <div class="cmp-bar">
+          <button type="button" class="icon-btn cmp-at" title="Mention a person">@</button>
+          <button type="button" class="icon-btn cmp-hash" title="Link a project">#</button>
+          <button type="button" class="icon-btn cmp-task" title="Give someone a task">📌</button>
+          <span class="muted small cmp-hint">Enter to send · Shift+Enter for a new line</span>
+          <button type="button" class="btn-primary btn-sm cmp-send">Send</button>
+        </div></div>`;
+    const ta = $('textarea', container), pop = $('.cmp-pop', container);
+    let pick = null;   // {type, start, items, i}
+    const grow = () => { ta.style.height = 'auto'; ta.style.height = Math.min(160, ta.scrollHeight) + 'px'; };
+    const close = () => { pick = null; pop.classList.add('hidden'); };
+    const show = () => {
+      if (!pick || !pick.items.length) return close();
+      pop.innerHTML = pick.items.slice(0, 8).map((x, i) => `<button type="button" class="cmp-item ${i === pick.i ? 'on' : ''}" data-i="${i}">${pick.type === '@' ? avatar(x.label) : '<span class="muted">#</span>'} ${esc(x.label)}${x.sub ? ` <span class="muted small">${esc(x.sub)}</span>` : ''}</button>`).join('');
+      pop.classList.remove('hidden');
+      $$('.cmp-item', pop).forEach(b => b.addEventListener('mousedown', e => { e.preventDefault(); choose(+b.dataset.i); }));
+    };
+    const choose = i => {
+      const x = pick.items[i]; if (!x) return;
+      const before = ta.value.slice(0, pick.start), after = ta.value.slice(ta.selectionStart);
+      const ins = pick.type === '@' ? '@' + x.label + ' ' : '#[' + x.label + '] ';
+      ta.value = before + ins + after;
+      const pos = (before + ins).length; ta.setSelectionRange(pos, pos); ta.focus(); close(); grow();
+    };
+    const look = () => {
+      const upto = ta.value.slice(0, ta.selectionStart);
+      const m = upto.match(/(^|\s)([@#])([^\s@#\[\]]{0,30}(?: [^\s@#\[\]]{1,20}){0,3})$/);
+      if (!m) return close();
+      const q = norm(m[3]), type = m[2];
+      const items = type === '@'
+        ? ['everyone', ...teamCache.map(t => t.name)].filter(n => !q || norm(n).includes(q)).map(n => ({ label: n, sub: n === 'everyone' ? 'tell the whole team' : '' }))
+        : getProjects().filter(p => !q || norm(p.name).includes(q)).slice(0, 30).map(p => ({ label: p.name, sub: p.board === 'PM' ? 'Project Mgmt' : 'Estimation' }));
+      pick = { type, start: upto.length - m[3].length - 1, items, i: 0 };
+      show();
+    };
+    ta.addEventListener('input', () => { grow(); look(); });
+    ta.addEventListener('click', look);
+    ta.addEventListener('blur', () => setTimeout(close, 150));
+    ta.addEventListener('keydown', e => {
+      if (pick && !pop.classList.contains('hidden')) {
+        if (e.key === 'ArrowDown') { e.preventDefault(); pick.i = Math.min(pick.items.length - 1, pick.i + 1); return show(); }
+        if (e.key === 'ArrowUp') { e.preventDefault(); pick.i = Math.max(0, pick.i - 1); return show(); }
+        if (e.key === 'Enter' || e.key === 'Tab') { e.preventDefault(); return choose(pick.i); }
+        if (e.key === 'Escape') { e.preventDefault(); return close(); }
+      }
+      if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); send(); }
+    });
+    const insert = t => { const p = ta.selectionStart; ta.value = ta.value.slice(0, p) + t + ta.value.slice(p); ta.setSelectionRange(p + t.length, p + t.length); ta.focus(); look(); };
+    $('.cmp-at', container).addEventListener('click', () => insert((/\S$/.test(ta.value.slice(0, ta.selectionStart)) ? ' ' : '') + '@'));
+    $('.cmp-hash', container).addEventListener('click', () => insert((/\S$/.test(ta.value.slice(0, ta.selectionStart)) ? ' ' : '') + '#'));
+    $('.cmp-task', container).addEventListener('click', () => {
+      const tag = ta.value.match(/#\[([^\]]+)\]/);
+      const who = (ta.value.match(/@([A-Za-z][A-Za-z ]{1,25})/) || [])[1];
+      const person = who && teamCache.find(t => norm(who).startsWith(norm(t.name)));
+      reminderForm({ project: project || (tag ? tag[1] : ''), projects: getProjects().map(p => p.name),
+        preset: { text: ta.value.replace(/#\[([^\]]+)\]/g, '$1').replace(/@\S+\s?/g, '').trim(), assignedTo: person ? person.name : '' },
+        chatChannel: channel, onSaved: () => { ta.value = ''; grow(); onSent && onSent(); } });
+    });
+    let sending = false;
+    async function send() {
+      const text = ta.value.trim();
+      if (!text || sending) return;
+      sending = true;
+      const btn = $('.cmp-send', container);
+      try { busy(btn, true, '…'); await apiPost('chatSend', { channel, text }); ta.value = ''; grow(); onSent && onSent(); }
+      catch (err) { toast(err.message, true); }
+      finally { busy(btn, false); sending = false; }
+    }
+    $('.cmp-send', container).addEventListener('click', send);
+    return { focus: () => ta.focus(), set: t => { ta.value = t; grow(); } };
+  }
+
+  /** Everything about one project (notes, tasks, files, emails, chat) + a box to write to the team. Visible to everyone. */
+  function mountProjectFeed(container, { board, project, getProjects = () => [] }) {
+    const channel = 'p:' + (board === 'PM' ? 'PM' : 'Estimation') + '|' + project;
+    container.innerHTML = `<div class="pf"><div class="pf-cmp"></div><div class="pf-list"><div class="loading">Loading the history…</div></div>
+      <a class="small pf-open" href="chat.html?c=${encodeURIComponent(channel)}">Open this project's chat ↗</a></div>`;
+    const ICO = { note: '📝', stage: '➡️', task: '📌', task_done: '✅', file: '📎', email: '✉️', chat: '💬' };
+    const load = async () => {
+      try {
+        const items = (await apiGet('history', { project, board })).items;
+        $('.pf-list', container).innerHTML = items.length ? items.map(e => `<div class="log-item log-${e.kind}"><span class="log-ico">${ICO[e.kind] || '•'}</span><div class="log-main">
+            <div class="log-meta"><b>${esc(e.who)}</b> <span class="muted">${esc(prettyDate(e.time.slice(0, 10)))}${e.time.length > 10 ? ' · ' + esc(e.time.slice(11, 16)) : ''}</span> <span class="chip">${esc(e.title)}</span>
+              ${e.kind === 'task' && e.status === 'Open' ? `<span class="chip chip-warn">open</span>` : ''}</div>
+            <div class="log-body">${e.url ? `<a href="${esc(gLink(e.url))}" target="_blank" rel="noopener">${esc(e.body)}</a>` : e.kind === 'chat' ? chatHtml(e.body) : esc(e.body)}</div></div></div>`).join('')
+          : '<div class="muted pad">Nothing written about this project yet — be the first.</div>';
+      } catch (err) { $('.pf-list', container).innerHTML = `<div class="error-box">${esc(err.message)}</div>`; }
+    };
+    mountComposer($('.pf-cmp', container), { channel, project, board, getProjects, placeholder: 'Write to the team about this project — @mention people, 📌 give a task…', onSent: load });
+    load();
+    return { reload: load };
+  }
+
   function linkify(text) {
     return esc(text).replace(/(https?:\/\/[^\s|]+)/g, '<a href="$1" target="_blank" rel="noopener">open</a>');
   }
 
   return {
     cfg, icons, gLink, dueInfo, $, $$, esc, clean, norm, todayIso, addDays, daysUntil, prettyDate, money, options, highPriorityReasons,
-    toast, modal, ask, confirmBox, busy, apiGet, apiPost, me, isAdmin, session, setSession, ensureMe, setTeam, initPage, wireTabs, signOut,
-    reminderForm, renderReminders, renderAlerts, renderSettings, mountExtras, mountParser, mountNextUp, uploadFiles, completeTask, linkify, projectLink, setOpener, findByName, handleOpenParam, dataTable, downloadCsv, viewSwitch,
+    toast, modal, ask, installApp, confirmBox, busy, apiGet, apiPost, me, isAdmin, session, setSession, ensureMe, setTeam, initPage, wireTabs, signOut,
+    reminderForm, renderReminders, renderAlerts, renderSettings, mountExtras, mountParser, mountNextUp, uploadFiles, completeTask, renderTaskSummary, linkify, projectLink, chatHtml, wireChatTasks, mountComposer, mountProjectFeed, avatar, setOpener, refreshBell: () => A_bellRefresh(), findByName, handleOpenParam, dataTable, downloadCsv, viewSwitch,
   };
 })();

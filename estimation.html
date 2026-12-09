@@ -8,12 +8,19 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Red+Hat+Display:wght@400;500;600;700&display=swap" />
   <link rel="icon" href="logo.webp" />
+  <link rel="manifest" href="manifest.webmanifest" />
+  <meta name="theme-color" content="#0b1016" />
+  <link rel="apple-touch-icon" href="apple-touch-icon.png" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-title" content="ABCO" />
   <link rel="stylesheet" href="styles.css" />
 </head>
 <body>
   <aside class="rail" aria-label="Main">
     <a class="rail-logo" href="index.html" title="ABCO Glazing"><img src="logo-light.webp" alt="ABCO Glazing" /></a>
     <a class="rail-link" href="index.html"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 10.5 12 3l9 7.5"/><path d="M5 9.5V21h14V9.5"/><path d="M10 21v-6h4v6"/></svg><span>Hub</span></a>
+    <a class="rail-link" href="chat.html"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a8 8 0 0 1-11.6 7.1L4 20.5l1.4-4.9A8 8 0 1 1 21 12z"/><path d="M8.5 10.5h7M8.5 13.5h4.5"/></svg><span>Chat</span></a>
     <a class="rail-link active" href="estimation.html"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="5" height="16" rx="1.5"/><rect x="10" y="4" width="5" height="11" rx="1.5"/><rect x="17" y="4" width="4" height="7" rx="1.5"/></svg><span>Estimation</span></a>
     <a class="rail-link" href="pm.html"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="3" width="16" height="18" rx="1.5"/><path d="M4 9h16M4 15h16M12 3v18"/></svg><span>Project Management</span></a>
     <a class="rail-link" href="calendar.html"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/><path d="M8 14h2M14 14h2M8 17h2"/></svg><span>Calendar</span></a>
@@ -189,7 +196,7 @@
 
     function renderAll() { renderKpis(); renderBoard(); renderRemindTab(); renderCompleted(); renderNotes(); renderParser(); }
     function renderParser() {
-      const n = A.mountParser($('#tParser'), { board: 'Estimation', pmNames: S.pmNames, dealNames: active().map(d => d.name), pmStages: S.pmStages,
+      const n = A.mountParser($('#tParser'), { board: 'Estimation', parserAccount: S.parserAccount, pmNames: S.pmNames, dealNames: active().map(d => d.name), pmStages: S.pmStages,
         estStages: S.stages.map(clean), settings: S.settings, parserEmails: S.parserEmails, onChange: () => load(true) });
       $('#parseBadge').textContent = n;
       $('#parseBadge').classList.toggle('hidden', !n);
@@ -418,8 +425,7 @@
           ${field('Customer email', 'email', d.email)}
           <div class="form-group"><label>Bid due date</label><input name="due" value="${esc(d.due)}" placeholder="MM/DD/YYYY" />
             ${d.due && !d.dueIso ? '<span class="small due-soon">Date not recognised — use MM/DD/YYYY</span>' : ''}</div>
-          <div class="form-group"><label>Vendor (glass &amp; frame)</label><input name="vendor" list="vendorList" value="${esc(d.vendor)}" />
-            <datalist id="vendorList">${uniq([...(S.vendors || []).map(clean), ...cfg.VENDORS]).map(v => `<option value="${esc(v)}">`).join('')}</datalist></div>
+          <div class="form-group"><label>Vendor (glass &amp; frame)</label>${vendorSelect(d.vendor)}</div>
           ${field('Revision / working', 'revision', d.revision)}
           ${field('Proposal amount ($)', 'amount', d.amountText)}
           <div class="form-group form-full"><label>Google Sheet link (takeoff / pricing)</label>
@@ -443,28 +449,32 @@
           </div>
         </form>
 
-        <div class="section-title">Activity</div>
+        <div class="section-title">History &amp; team chat <span class="muted small" style="text-transform:none;letter-spacing:0">— everything about this bid, for everyone</span></div>
         <div class="toolbar" style="margin-bottom:.3rem">
           <div class="filters"><button type="button" class="btn-sm" id="dNote">+ Add note</button><button type="button" class="btn-sm" id="dRem">Assign task</button></div>
           <span class="muted small">Sr. # ${esc(d.sr)}</span>
         </div>
         <div id="dReminders"></div>
-        <div id="dNotes">${recent.length ? recent.map(n => `<div class="feed-item"><div class="feed-meta"><b>${esc(n.member)}</b> · ${esc(n.time)} · <span class="chip">${esc(n.action)}</span></div><div class="feed-body">${esc(n.note)}</div></div>`).join('') : '<div class="muted small">No notes yet for this deal.</div>'}</div>
+        <div id="dExtrasFeed"></div>
 
         <div class="section-title">Files &amp; emails</div>
-        <div id="dExtras"></div>`, { wide: true });
+        <div id="dExtras"></div>
+`, { wide: true });
 
       const openRem = S.reminders.filter(r => r.status === 'Open' && A.norm(r.project) === A.norm(d.name));
       $('#dReminders', m.el).innerHTML = openRem.length ? `<div class="rem-list" style="margin-bottom:.5rem">${openRem.map(r => `<div class="rem-item"><span class="muted">•</span><div class="rem-main"><div class="rem-text">${esc(r.text)}</div><div class="rem-meta">${esc(r.assignedTo)} · ${esc(A.dueInfo(r.due).label)}</div></div></div>`).join('')}</div>` : '';
       A.mountExtras($('#dExtras', m.el), { board: 'Estimation', project: d.name });
+      const feed = A.mountProjectFeed($('#dExtrasFeed', m.el), { board: 'Estimation', project: d.name, getProjects: () => [...active().map(d => ({ name: d.name, board: 'Estimation' })), ...(S.pmNames || []).map(n => ({ name: n, board: 'PM' }))] });
 
       const f = $('#dealForm', m.el);
+      wireVendor(m.el);
       f.addEventListener('submit', async e => {
         e.preventDefault();
         const fd = new FormData(f);
         const changes = {};
         ['name', 'stage', 'projectStage', 'estimator', 'reviewedBy', 'source', 'gc', 'customer', 'email', 'due', 'vendor', 'revision', 'link', 'location', 'remarks']
           .forEach(k => { const v = String(fd.get(k) ?? '').trim(); if (v !== clean(d[k])) changes[k] = v; });
+        if (changes.vendor === '__other') delete changes.vendor;
         const amt = String(fd.get('amount') ?? '').trim(); if (amt !== clean(d.amountText)) changes.amount = amt.replace(/[^0-9.]/g, '');
         ['proposalSent', 'highPriority'].forEach(k => { const v = f[k].checked; if (v !== !!d[k]) changes[k] = v; });
         if (!clean(changes.name ?? d.name)) return A.toast('Project name is required', true);
@@ -485,7 +495,7 @@
       });
       $('#dRem', m.el).addEventListener('click', () => A.reminderForm({
         team: S.team, project: d.name, projects: active().map(x => x.name),
-        preset: { assignedTo: d.estimator || A.me() }, onSaved: () => load(true),
+        preset: { assignedTo: d.estimator || A.me() }, onSaved: () => { load(true); feed.reload(); }, chatChannel: 'p:Estimation|' + d.name,
       }));
       $('#mvDone', m.el).addEventListener('click', () => moveDeal(d, 'completed', m));
       $('#mvWin', m.el).addEventListener('click', () => { m.close(); convertToPm(d); });
@@ -533,9 +543,40 @@
       } catch (err) { A.toast(err.message, true); }
     }
 
+    /* ---------- vendor: a real dropdown (works on phones), with "Other…" to type a new one ---------- */
+    function vendorSelect(cur = '') {
+      const list = uniq([...(S.vendors || []).map(clean), ...cfg.VENDORS]);
+      if (cur && !list.some(v => A.norm(v) === A.norm(cur))) list.push(cur);
+      return `<select name="vendor" class="vendor-sel"><option value="">—</option>${list.map(v => `<option ${A.norm(v) === A.norm(cur) ? 'selected' : ''}>${esc(v)}</option>`).join('')}<option value="__other">Other (type it)…</option></select>`;
+    }
+    function wireVendor(root) {
+      const sel = $('.vendor-sel', root);
+      if (!sel) return;
+      let prev = sel.value;
+      sel.addEventListener('change', async () => {
+        if (sel.value !== '__other') { prev = sel.value; return; }
+        const v = await A.ask('Vendor name', { placeholder: 'e.g. Tubelite' });
+        if (!v) { sel.value = prev; return; }
+        const o = document.createElement('option'); o.textContent = v.trim(); sel.insertBefore(o, sel.lastElementChild); sel.value = v.trim(); prev = sel.value;
+      });
+    }
+
     /* ---------- new deal ---------- */
     $('#newDealBtn').addEventListener('click', () => {
-      const m = A.modal('New estimation deal', `<form class="form-grid">
+      const m = A.modal('New estimation deal', `
+        <details class="bid-reader" open>
+          <summary>📧 Fill it in from the bid email</summary>
+          <p class="muted small">Paste the bid invitation (subject, from and text), or add a screenshot of it. The project name, GC, contact, due date, address and plans link are filled in below for you to check.</p>
+          <textarea id="bidText" rows="5" placeholder="Paste the email here…"></textarea>
+          <div class="toolbar" style="margin:.5rem 0 0">
+            <div class="filters"><button type="button" class="btn-primary btn-sm" id="bidRead">Read it</button>
+              <label class="btn btn-sm">🖼 Screenshot<input type="file" id="bidImg" accept="image/*" hidden /></label></div>
+            <span class="muted small" id="bidMsg"></span>
+          </div>
+          ${A.isAdmin() ? `<div class="bid-search"><input id="bidQ" type="text" placeholder="…or find it in ${esc(S.parserAccount || 'the company')} Gmail (e.g. Turner, invitation)" />
+            <button type="button" class="btn-sm" id="bidFind">Find</button></div><div id="bidResults"></div>` : ''}
+        </details>
+        <form class="form-grid">
           <div class="form-group form-full"><label>Project name *</label><input name="name" required /></div>
           <div class="form-group"><label>Estimator</label><select name="estimator">${A.options(team(), '', 'Unassigned')}</select></div>
           <div class="form-group"><label>Stage</label><select name="stage">${A.options(S.stages.map(clean), 'New Lead')}</select></div>
@@ -544,15 +585,57 @@
           <div class="form-group"><label>Bid due date</label><input type="date" name="dueDate" /></div>
           <div class="form-group"><label>Customer name</label><input name="customer" /></div>
           <div class="form-group"><label>Customer email</label><input type="email" name="email" /></div>
-          <div class="form-group"><label>Vendor (glass &amp; frame)</label><input name="vendor" placeholder="Kawneer, Gamco…" /></div>
+          <div class="form-group"><label>Vendor (glass &amp; frame)</label>${vendorSelect('')}</div>
+          <div class="form-group"><label>Location / address</label><input name="location" /></div>
           <div class="form-group"><label>Spreadsheet link</label><input name="link" placeholder="https://…" /></div>
           <div class="form-group form-full"><label>Remarks</label><textarea name="remarks" rows="3"></textarea></div>
           <div class="form-group form-full"><label class="check"><input type="checkbox" name="highPriority" /> Mark high priority</label></div>
           <div class="modal-actions form-full"><button type="button" data-close>Cancel</button><button class="btn-primary">Add deal</button></div>
         </form>`);
-      $('form', m.el).addEventListener('submit', async e => {
+      wireVendor(m.el);
+      const form = $('form', m.el);
+      const fill = r => {
+        const f = r.fields || {};
+        const set = (n, v) => { const el = form.elements[n]; if (el && v && !el.value) el.value = v; };
+        set('name', f.name); set('gc', f.gc); set('customer', f.customer); set('email', f.email); set('location', f.location); set('dueDate', f.dueIso);
+        if (f.source) { const o = [...form.elements.source.options].find(x => A.norm(x.value) === A.norm(f.source)); if (o && !form.elements.source.value) form.elements.source.value = o.value; }
+        if (f.remarks) form.elements.remarks.value = [form.elements.remarks.value, f.remarks].filter(Boolean).join('\n');
+        const got = ['name', 'gc', 'customer', 'email', 'dueIso', 'location'].filter(k => f[k]).length;
+        $('#bidMsg').innerHTML = r.duplicate ? `<span class="due-over">Looks like this bid is already on the board: ${A.projectLink(r.duplicate.name, 'Estimation')}</span>`
+          : `Filled in ${got} field${got === 1 ? '' : 's'} — check them below.`;
+        form.elements.name.focus();
+      };
+      const read = async (payload, btn) => {
+        try { A.busy(btn, true, 'Reading…'); fill(await A.apiPost('extractBid', payload)); }
+        catch (err) { $('#bidMsg').textContent = err.message; A.toast(err.message, true); }
+        finally { A.busy(btn, false); }
+      };
+      $('#bidRead').addEventListener('click', e => { const text = $('#bidText').value.trim(); if (!text) { A.toast('Paste the email first', true); return; } read({ text }, e.target); });
+      $('#bidImg').addEventListener('change', e => {
+        const file = e.target.files[0]; if (!file) return;
+        if (file.size > 8 * 1024 * 1024) { A.toast('That picture is too big (8 MB max)', true); return; }
+        const fr = new FileReader();
+        fr.onload = () => read({ imageBase64: String(fr.result).split(',')[1], mimeType: file.type }, $('#bidRead'));
+        fr.readAsDataURL(file); e.target.value = '';
+      });
+      const find = $('#bidFind');
+      if (find) {
+        const go = async () => {
+          try {
+            A.busy(find, true, 'Searching…');
+            const r = await A.apiPost('searchMail', { q: $('#bidQ').value.trim() });
+            $('#bidResults').innerHTML = r.items.length ? r.items.map(x => `<button type="button" class="bid-hit" data-id="${esc(x.id)}"><b>${esc(x.subject || '(no subject)')}</b>
+                <span class="muted small">${esc(x.from)} · ${esc(x.date)}</span><span class="muted small clamp">${esc(x.snippet)}</span></button>`).join('') : '<div class="muted small">No emails found.</div>';
+            $$('.bid-hit', m.el).forEach(b => b.addEventListener('click', () => read({ messageId: b.dataset.id }, b)));
+          } catch (err) { A.toast(err.message, true); } finally { A.busy(find, false); }
+        };
+        find.addEventListener('click', go);
+        $('#bidQ').addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); go(); } });
+      }
+      form.addEventListener('submit', async e => {
         e.preventDefault();
         const fd = Object.fromEntries(new FormData(e.target).entries());
+        if (fd.vendor === '__other') fd.vendor = '';
         const deal = { ...fd, highPriority: !!fd.highPriority };
         if (fd.dueDate) { const [y, mo, da] = fd.dueDate.split('-'); deal.due = `${mo}/${da}/${y}`; }
         delete deal.dueDate;
