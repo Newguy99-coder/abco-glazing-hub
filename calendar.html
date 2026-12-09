@@ -81,11 +81,13 @@
       const btn = $('#refreshBtn');
       A.busy(btn, true, '⟳ Loading…');
       try {
-        S = await A.apiGet('calendar');
-        A.setTeam(S.team);
-        const p = $('#fPerson').value;
-        $('#fPerson').innerHTML = A.options(S.users.map(u => u.name), p, 'Anyone');
-        render();
+        await A.getFast('calendar', {}, data => {
+          S = data;
+          A.setTeam(S.team);
+          const p = $('#fPerson').value;
+          $('#fPerson').innerHTML = A.options(S.users.map(u => u.name), p, 'Anyone');
+          render();
+        });
       } catch (err) { $('#cal').innerHTML = `<div class="error-box">${esc(err.message)}</div>`; }
       finally { A.busy(btn, false); }
     }

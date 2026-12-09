@@ -113,9 +113,11 @@
     /* ---------- data ---------- */
     async function load() {
       try {
-        L = await A.apiGet('lite');
-        A.setTeam(L.team);
-        drawToday(); drawProjects();
+        await A.getFast('lite', {}, data => {
+          L = data;
+          A.setTeam(L.team);
+          drawToday(); drawProjects();
+        });
       } catch (err) { $('#myTasks').innerHTML = `<div class="error-box">${esc(err.message)}</div>`; }
     }
 

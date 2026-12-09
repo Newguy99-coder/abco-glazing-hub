@@ -134,20 +134,22 @@
       const btn = $('#refreshBtn');
       A.busy(btn, true, '⟳ Loading…');
       try {
-        S = await A.apiGet('estimation');
-        A.setTeam(S.team);
-        fillFilters();
-        if (!sortTouched) {
-          const s = S.settings.find(x => x.key === 'DEFAULT_SORT_DUE');
-          $('#fSort').value = s && /^true$/i.test(s.value) ? 'due' : 'newest';
-        }
-        renderAll();
-        if (!opened) { opened = true; A.handleOpenParam('Estimation', name => {
-          const d = A.findByName(active(), name); if (d) { openDeal(d.row); return true; }
-          const x = A.findByName(S.dead || [], name); if (x) { restoreDeal(x); return true; }
-          const c = A.findByName(S.completed, name); if (c) { $('[data-tab="tCompleted"]').click(); $('#qCompleted').value = c.name; renderCompleted(); return true; }
-          return false; }); }
-        $('#loadedAt').textContent = 'Updated ' + new Date().toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
+        await A.getFast('estimation', {}, data => {
+          S = data;
+          A.setTeam(S.team);
+          fillFilters();
+          if (!sortTouched) {
+            const s = S.settings.find(x => x.key === 'DEFAULT_SORT_DUE');
+            $('#fSort').value = s && /^true$/i.test(s.value) ? 'due' : 'newest';
+          }
+          renderAll();
+          if (!opened) { opened = true; A.handleOpenParam('Estimation', name => {
+            const d = A.findByName(active(), name); if (d) { openDeal(d.row); return true; }
+            const x = A.findByName(S.dead || [], name); if (x) { restoreDeal(x); return true; }
+            const c = A.findByName(S.completed, name); if (c) { $('[data-tab="tCompleted"]').click(); $('#qCompleted').value = c.name; renderCompleted(); return true; }
+            return false; }); }
+          $('#loadedAt').textContent = 'Updated ' + new Date().toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
+        });
       } catch (err) {
         if (!quiet) $('#board').innerHTML = `<div class="error-box">${esc(err.message)}</div>`;
         A.toast(err.message, true);

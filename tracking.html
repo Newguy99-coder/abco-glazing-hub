@@ -167,14 +167,16 @@
       const btn = $('#refreshBtn');
       A.busy(btn, true, '⟳ Loading…');
       try {
-        S = await A.apiGet('tracking');
-        A.setTeam(S.team);
-        events = buildEvents();
-        log = buildLog();
-        const p = $('#fPerson').value;
-        const people = [...new Set([...S.team.map(t => t.name), ...events.map(e => e.person)].filter(Boolean))];
-        $('#fPerson').innerHTML = A.options(people, p, 'Whole team');
-        render();
+        await A.getFast('tracking', {}, data => {
+          S = data;
+          A.setTeam(S.team);
+          events = buildEvents();
+          log = buildLog();
+          const p = $('#fPerson').value;
+          const people = [...new Set([...S.team.map(t => t.name), ...events.map(e => e.person)].filter(Boolean))];
+          $('#fPerson').innerHTML = A.options(people, p, 'Whole team');
+          render();
+        });
       } catch (err) { $('#kpis').innerHTML = `<div class="error-box">${esc(err.message)}</div>`; }
       finally { A.busy(btn, false); }
     }

@@ -88,11 +88,13 @@
       const btn = $('#refreshBtn');
       A.busy(btn, true, '⟳ Loading…');
       try {
-        S = await A.apiGet('files');
-        if (P.get('board')) { $('#uBoard').value = P.get('board'); }
-        fillUpload();
-        if (P.get('project')) { $('#uProject').value = P.get('project'); $('#q').value = P.get('project'); showPath(); }
-        render();
+        await A.getFast('files', {}, data => {
+          S = data;
+          if (P.get('board')) { $('#uBoard').value = P.get('board'); }
+          fillUpload();
+          if (P.get('project')) { $('#uProject').value = P.get('project'); $('#q').value = P.get('project'); showPath(); }
+          render();
+        });
       } catch (err) { $('#tbl').innerHTML = `<div class="error-box">${esc(err.message)}</div>`; }
       finally { A.busy(btn, false); }
     }

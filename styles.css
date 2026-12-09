@@ -724,3 +724,6 @@ body.lite { padding: 0 0 calc(64px + env(safe-area-inset-bottom)) 0 !important; 
   .btn-sm, .icon-btn, .seg button { min-height: 34px; }
   input, select, textarea { font-size: 16px; }   /* stops iPhone zooming in on every field */
 }
+.ts-table th.num, .ts-table td.num { text-align: center; width: 9%; }
+.ts-table th { white-space: normal; line-height: 1.25; vertical-align: bottom; }
+.ts-table tr.ts-quiet td { opacity: 0.5; }

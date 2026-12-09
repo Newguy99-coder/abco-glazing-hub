@@ -114,12 +114,14 @@
       const btn = $('#refreshBtn');
       A.busy(btn, true, '⟳ Loading…');
       try {
-        S = await A.apiGet('pm');
-        A.setTeam(S.team);
-        fillFilters();
-        renderAll();
-        if (!opened) { opened = true; A.handleOpenParam('PM', name => { const p = A.findByName(S.projects, name); if (p) { openProject(p.row); return true; } return false; }); }
-        $('#loadedAt').textContent = 'Updated ' + new Date().toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
+        await A.getFast('pm', {}, data => {
+          S = data;
+          A.setTeam(S.team);
+          fillFilters();
+          renderAll();
+          if (!opened) { opened = true; A.handleOpenParam('PM', name => { const p = A.findByName(S.projects, name); if (p) { openProject(p.row); return true; } return false; }); }
+          $('#loadedAt').textContent = 'Updated ' + new Date().toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
+        });
       } catch (err) {
         if (!quiet) $('#board').innerHTML = `<div class="error-box">${esc(err.message)}</div>`;
         A.toast(err.message, true);

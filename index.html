@@ -91,12 +91,14 @@
       const btn = $('#refreshBtn');
       A.busy(btn, true, '⟳ Loading…');
       try {
-        S = await A.apiGet('hub');
-        A.setTeam(S.team);
-        const m = $('#fMember').value;
-        $('#fMember').innerHTML = A.options(S.team.map(t => t.name), m, 'All team members');
-        renderToday(); renderHome(); renderNotes(); renderRemind(); renderWeekly();
-        if (!$('#nextUp')._nx) A.mountNextUp($('#nextUp'), { onOpen: it => { location.href = it.board === 'PM' ? 'pm.html' : 'estimation.html'; }, limit: 8 }); else $('#nextUp')._redraw();
+        await A.getFast('hub', {}, data => {
+          S = data;
+          A.setTeam(S.team);
+          const m = $('#fMember').value;
+          $('#fMember').innerHTML = A.options(S.team.map(t => t.name), m, 'All team members');
+          renderToday(); renderHome(); renderNotes(); renderRemind(); renderWeekly();
+          if (!$('#nextUp')._nx) A.mountNextUp($('#nextUp'), { onOpen: it => { location.href = it.board === 'PM' ? 'pm.html' : 'estimation.html'; }, limit: 8 }); else $('#nextUp')._redraw();
+        });
       } catch (err) {
         if (!quiet) $('#home').innerHTML = `<div class="error-box">${esc(err.message)}</div>`;
         A.toast(err.message, true);

@@ -139,6 +139,7 @@ window.ABCO = (() => {
   const isLoginPage = () => /login\.html$/.test(location.pathname);
   function goLogin() {
     store.del(SESSION);
+    try { Object.keys(localStorage).filter(k => k.indexOf('abco_fast_') === 0).forEach(k => localStorage.removeItem(k)); } catch (e) { /* fine */ }
     if (!isLoginPage()) location.href = 'login.html?next=' + encodeURIComponent(location.pathname.split('/').pop() + location.hash);
   }
   function checkUrl() {
@@ -187,6 +188,7 @@ window.ABCO = (() => {
   async function signOut() {
     try { await apiPost('signOut'); } catch (e) { /* signing out anyway */ }
     store.del(SESSION);
+    try { Object.keys(localStorage).filter(k => k.indexOf('abco_fast_') === 0).forEach(k => localStorage.removeItem(k)); } catch (e) { /* fine */ }
     location.href = 'login.html';
   }
   function accountMenu() {
@@ -343,7 +345,7 @@ window.ABCO = (() => {
       const close = ev => { if (!p.contains(ev.target) && ev.target !== btn && !ev.target.closest('.modal-backdrop')) { p.remove(); document.removeEventListener('mousedown', close); } };
       setTimeout(() => document.addEventListener('mousedown', close), 0);
     });
-    refresh();
+    setTimeout(refresh, 1200);   // after the page's own data, so they don't queue behind each other
     setInterval(refresh, 60000);
   }
 
@@ -383,6 +385,30 @@ window.ABCO = (() => {
     if (!btn) return;
     if (on) { if (!btn._busy) btn._t = btn.textContent; btn._busy = (btn._busy || 0) + 1; btn.disabled = true; if (text) btn.textContent = text; }
     else { btn._busy = Math.max(0, (btn._busy || 1) - 1); if (btn._busy) return; btn.disabled = false; if (btn._t) btn.textContent = btn._t; }
+  }
+
+
+  /* ---------- fast loading: show the last data at once, then the fresh data ----------
+   * The page's own render runs twice: first with what this browser saw last time (instant),
+   * then with the fresh copy from the back end (a second or two later). */
+  const FAST = 'abco_fast_';
+  async function getFast(action, params, apply) {
+    const key = FAST + action + (params && Object.keys(params).length ? '_' + JSON.stringify(params) : '');
+    if (!getFast._done) getFast._done = {};
+    if (!getFast._done[key]) {
+      getFast._done[key] = true;
+      try {
+        const raw = localStorage.getItem(key);
+        if (raw) { const c = JSON.parse(raw); if (c.who === (session() || {}).email && Date.now() - c.t < 3 * 86400000) apply(c.data, true); }
+      } catch (e) { /* no saved copy, or it no longer fits the page: wait for the fresh one */ }
+    }
+    const fresh = await apiGet(action, params);
+    const save = () => localStorage.setItem(key, JSON.stringify({ who: (session() || {}).email, t: Date.now(), data: fresh }));
+    try { save(); } catch (e) {   // browser storage full: drop the oldest saved pages and try once more
+      try { Object.keys(localStorage).filter(k => k.indexOf(FAST) === 0 && k !== key).forEach(k => localStorage.removeItem(k)); save(); } catch (x) { /* fine */ }
+    }
+    apply(fresh, false);
+    return fresh;
   }
 
   /* ---------- reminders ---------- */
@@ -517,13 +543,13 @@ window.ABCO = (() => {
         upcoming: open.filter(r => day(r) > today), noDate: open.filter(r => !day(r)),
         doneWeek: done.filter(r => String(r.completedAt).slice(0, 10) >= ws).length, done: done.length,
         gave: reminders.filter(r => r.createdBy === p && r.assignedTo !== p && r.status === 'Open').length };
-    }).filter(x => admin ? x.total || x.done || x.gave : true)
-      .sort((a, b) => b.overdue.length - a.overdue.length || b.total - a.total || a.p.localeCompare(b.p));
+    })   // the whole team, busiest first; people with nothing on their plate at the bottom
+      .sort((a, b) => b.overdue.length - a.overdue.length || b.total - a.total || b.doneWeek - a.doneWeek || (b.done + b.gave) - (a.done + a.gave) || a.p.localeCompare(b.p));
     const st = container._ts || (container._ts = { open: '' });
     const cell = (n, cls) => n ? `<span class="${cls || ''}">${n}</span>` : '<span class="muted">0</span>';
     container.innerHTML = `<div class="panel-head"><h2>${admin ? 'Team tasks' : 'My tasks'} <span class="muted small">— click a person to see their list</span></h2></div>
-      <div class="table-wrap"><table class="data-table ts-table"><thead><tr><th>Person</th><th class="num">Remaining</th><th class="num">Overdue</th><th class="num">Due today</th><th class="num">Coming up</th><th class="num">No date</th><th class="num">Done this week</th><th class="num">Done (all)</th>${admin ? '<th class="num">Waiting on others</th>' : ''}</tr></thead>
-      <tbody>${rows.map(x => `<tr data-p="${esc(x.p)}" class="${st.open === x.p ? 'on' : ''}"><td><b>${esc(x.p)}</b></td><td class="num">${cell(x.total)}</td><td class="num">${cell(x.overdue.length, 'due-over')}</td><td class="num">${cell(x.dueToday.length, 'due-soon')}</td>
+      <div class="table-wrap"><table class="data-table ts-table"><thead><tr><th>Person</th><th class="num" title="Tasks still open">Open</th><th class="num" title="Open and past the due date">Overdue</th><th class="num">Due today</th><th class="num" title="Due after today">Upcoming</th><th class="num">No due date</th><th class="num">Done this week</th><th class="num">Done in total</th>${admin ? '<th class="num" title="Open tasks this person gave to someone else">Gave others (open)</th>' : ''}</tr></thead>
+      <tbody>${rows.map(x => `<tr data-p="${esc(x.p)}" class="${st.open === x.p ? 'on' : ''} ${!x.total && !x.done && !x.gave ? 'ts-quiet' : ''}"><td><b>${esc(x.p)}</b></td><td class="num">${cell(x.total)}</td><td class="num">${cell(x.overdue.length, 'due-over')}</td><td class="num">${cell(x.dueToday.length, 'due-soon')}</td>
         <td class="num">${cell(x.upcoming.length)}</td><td class="num">${cell(x.noDate.length)}</td><td class="num">${cell(x.doneWeek, 'ok-text')}</td><td class="num">${cell(x.done)}</td>${admin ? `<td class="num">${cell(x.gave)}</td>` : ''}</tr>
         ${st.open === x.p ? `<tr class="ts-detail"><td colspan="${admin ? 9 : 8}">${x.open.length ? x.open.sort((a, b) => (day(a) || '9999').localeCompare(day(b) || '9999')).map(r => { const di = dueInfo(r.due);
           return `<div class="ts-task">📌 ${esc(r.text)}${r.project ? ' · ' + projectLink(r.project) : ''} <span class="${di.cls}">${esc(di.label)}</span> <span class="muted">from ${esc(r.createdBy || '—')}</span></div>`; }).join('') : '<span class="muted">Nothing open. 👍</span>'}</td></tr>` : ''}`).join('')
@@ -1051,7 +1077,7 @@ window.ABCO = (() => {
 
   return {
     cfg, icons, gLink, dueInfo, $, $$, esc, clean, norm, todayIso, addDays, daysUntil, prettyDate, money, options, highPriorityReasons,
-    toast, modal, ask, installApp, confirmBox, busy, apiGet, apiPost, me, isAdmin, session, setSession, ensureMe, setTeam, initPage, wireTabs, signOut,
+    toast, modal, ask, installApp, getFast, confirmBox, busy, apiGet, apiPost, me, isAdmin, session, setSession, ensureMe, setTeam, initPage, wireTabs, signOut,
     reminderForm, renderReminders, renderAlerts, renderSettings, mountExtras, mountParser, mountNextUp, uploadFiles, completeTask, renderTaskSummary, linkify, projectLink, chatHtml, wireChatTasks, mountComposer, mountProjectFeed, avatar, setOpener, refreshBell: () => A_bellRefresh(), findByName, handleOpenParam, dataTable, downloadCsv, viewSwitch,
   };
 })();
