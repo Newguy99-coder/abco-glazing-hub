@@ -22,6 +22,9 @@ logo.webp, logo-light.webp, icon-192.png, icon-512.png, icon-maskable-512.png, a
 Priority List, Project Management 1, Completed, Red/Not working, Team, Users, Reminders, Notifications,
 Team Chat, Team Notes Log, Project Management Updates, Activity Log, Deal Files, Deal Emails, Automation Settings.
 
+## Reminders tab columns
+A–N as before, O = Calendar Invite (TRUE when a calendar invite went out; Google Calendar then does the before-due reminder).
+
 ## Optional switches (Automation Settings tab)
 NOTIFY_BY_EMAIL, SITE_URL (your GitHub Pages link), EMAIL_PARSER_ON, EMAIL_PARSER_READ_INBOX, DAILY_DIGEST.
 Screenshots of bid emails: Apps Script → Services (+) → Drive API → Add.
@@ -29,3 +32,8 @@ Screenshots of bid emails: Apps Script → Services (+) → Drive API → Add.
 ## The phone app
 Open the site on the phone → tap your name → "📱 Lite app" or "Add to home screen".
 iPhone: Safari → Share → Add to Home Screen. Android: Chrome ⋮ → Install app.
+
+## Notifications (per device)
+Bell → "Turn on pop-up notifications for this device" → Allow. Pop-ups for tasks, finished tasks, @mentions,
+DMs, chat messages, notes on your projects, tasks due soon / overdue, bids due tomorrow / today / passed.
+Each pops up once. Tap your name → Chat pop-ups to limit chat to @mentions and DMs.
