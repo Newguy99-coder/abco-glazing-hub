@@ -1,0 +1,187 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="light">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>ABCO Glazing — Team Hub</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Red+Hat+Display:wght@400;500;600;700&display=swap" />
+  <link rel="icon" href="logo.webp" />
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <aside class="rail" aria-label="Main">
+    <a class="rail-logo" href="index.html" title="ABCO Glazing"><img src="logo-light.webp" alt="ABCO Glazing" /></a>
+    <a class="rail-link active" href="index.html"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 10.5 12 3l9 7.5"/><path d="M5 9.5V21h14V9.5"/><path d="M10 21v-6h4v6"/></svg><span>Hub</span></a>
+    <a class="rail-link" href="estimation.html"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="5" height="16" rx="1.5"/><rect x="10" y="4" width="5" height="11" rx="1.5"/><rect x="17" y="4" width="4" height="7" rx="1.5"/></svg><span>Estimation</span></a>
+    <a class="rail-link" href="pm.html"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="3" width="16" height="18" rx="1.5"/><path d="M4 9h16M4 15h16M12 3v18"/></svg><span>Project Management</span></a>
+    <a class="rail-link" href="calendar.html"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/><path d="M8 14h2M14 14h2M8 17h2"/></svg><span>Calendar</span></a>
+    <a class="rail-link" href="tracking.html"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20V10M10 20V4M16 20v-8M22 20H2"/></svg><span>Tracking</span></a>
+    <a class="rail-link" href="files.html"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg><span>Files</span></a>
+    <a class="rail-link admin-only hidden" href="users.html"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c1-3.5 3.6-5 6.5-5s5.5 1.5 6.5 5"/><circle cx="17" cy="9" r="2.5"/><path d="M16 14.2c2.4.2 4.3 1.6 5.2 4.3"/></svg><span>Team</span></a>
+    <div class="rail-spacer"></div>
+    <button id="themeToggle" class="rail-btn" title="Light / dark mode"></button>
+    <button id="logoutBtn" class="rail-btn" title="Sign out">⎋</button>
+  </aside>
+  <header class="topbar">
+    <div class="title-wrap">
+      <button id="railToggle" class="rail-toggle" type="button" title="Hide / show the side menu" aria-label="Hide or show the side menu"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 6h16M4 12h16M4 18h16"/></svg></button>
+      <h1 class="page-title">Team Hub <small>Today at ABCO</small></h1>
+    </div>
+    <div class="topbar-actions">
+      <button id="refreshBtn" title="Reload data">⟳ Refresh</button>
+      <button id="meChip" class="me-chip" title="Change who you are"></button>
+      <a class="btn" href="pm.html#parser">Paste project updates</a>
+      <button class="btn-primary" id="addNoteBtn">+ Paste update</button>
+    </div>
+  </header>
+
+  <main class="container">
+    <section class="kpi-grid" id="today"></section>
+
+    <section class="panel" id="nextUp"></section>
+
+    <section class="panel">
+      <h2>Workspaces</h2>
+      <div class="grid-cards" id="home"><div class="loading">Loading…</div></div>
+    </section>
+
+    <div class="tabs">
+      <button class="tab-btn active" data-tab="tNotes">Notes &amp; Updates</button>
+      <button class="tab-btn" data-tab="tRemind">My Tasks</button>
+      <button class="tab-btn" data-tab="tWeekly">Weekly Report</button>
+    </div>
+
+    <section id="tNotes" class="tab-panel panel">
+      <div class="toolbar"><div class="filters"><select id="fMember"></select><input type="text" id="qNotes" placeholder="Search notes…" /></div></div>
+      <div id="notes"></div>
+    </section>
+
+    <section id="tRemind" class="tab-panel hidden">
+      <div class="two-col">
+        <div class="panel"><h2>Tasks <button class="btn-sm" id="addRemBtn">+ Assign task</button></h2><div id="reminders"></div></div>
+        <div class="panel"><h2>Needs attention</h2><div id="alerts"></div></div>
+      </div>
+    </section>
+
+    <section id="tWeekly" class="tab-panel panel hidden"><div class="table-wrap" id="weekly"></div></section>
+  </main>
+
+  <script src="config.js"></script>
+  <script src="app.js"></script>
+  <script>
+  (() => {
+    const A = ABCO, $ = A.$, $$ = A.$$, esc = A.esc;
+    let S = { home: [], team: [], weekly: [], notes: [], reminders: [], alerts: [] };
+
+    if (!A.initPage()) return;
+    A.wireTabs();
+
+    async function load(quiet = false) {
+      const btn = $('#refreshBtn');
+      A.busy(btn, true, '⟳ Loading…');
+      try {
+        S = await A.apiGet('hub');
+        A.setTeam(S.team);
+        const m = $('#fMember').value;
+        $('#fMember').innerHTML = A.options(S.team.map(t => t.name), m, 'All team members');
+        renderToday(); renderHome(); renderNotes(); renderRemind(); renderWeekly();
+        if (!$('#nextUp')._nx) A.mountNextUp($('#nextUp'), { onOpen: it => { location.href = it.board === 'PM' ? 'pm.html' : 'estimation.html'; }, limit: 8 }); else $('#nextUp')._redraw();
+      } catch (err) {
+        if (!quiet) $('#home').innerHTML = `<div class="error-box">${esc(err.message)}</div>`;
+        A.toast(err.message, true);
+      } finally { A.busy(btn, false); }
+    }
+
+    function renderToday() {
+      const me = A.me(), today = A.todayIso();
+      const mine = S.reminders.filter(r => r.status === 'Open' && r.assignedTo === me);
+      const dueNow = mine.filter(r => r.due && r.due.slice(0, 10) <= today).length;
+      const myAlerts = S.alerts.filter(a => a.who === me && (a.type === 'Overdue' || a.type === 'Due soon')).length;
+      const todayNotes = S.notes.filter(n => n.time.startsWith(today)).length;
+      const tiles = [
+        [`Hi ${me || 'there'} 👋`, new Date().toLocaleDateString('en-US', { weekday: 'long', month: 'short', day: 'numeric' }), ''],
+        ['My tasks due', dueNow, dueNow ? 'warn' : ''],
+        ['My open tasks', mine.length, ''],
+        ['My bids due soon / overdue', myAlerts, myAlerts ? 'danger' : ''],
+        ['Team notes today', todayNotes, ''],
+      ];
+      $('#today').innerHTML = tiles.map(([l, v, c], i) => `<div class="kpi-tile ${c} ${i ? 'clickable' : ''}" ${i ? 'data-go="tRemind"' : ''}>
+        <div class="kpi-label">${esc(l)}</div><div class="kpi-value" ${i ? '' : 'style="font-size:1rem"'}>${esc(v)}</div></div>`).join('');
+      $$('[data-go]').forEach(t => t.addEventListener('click', () => $(`[data-tab="${t.dataset.go}"]`).click()));
+    }
+
+    function renderHome() {
+      const pages = [
+        { name: 'Estimation', description: 'Bid board, KPIs, reminders, completed and not-doing bids', url: 'estimation.html', workspace: 'ABCO' },
+        { name: 'Project Management Pipeline', description: 'Project stages, dollar totals, daily PM updates', url: 'pm.html', workspace: 'ABCO' },
+        { name: 'Calendar', description: 'Bid due dates and team tasks, sent to your own Google Calendar', url: 'calendar.html', workspace: 'ABCO' },
+        { name: 'Tracking', description: 'Estimation & management tracking: daily, weekly, monthly, by person', url: 'tracking.html', workspace: 'ABCO' },
+        { name: 'Files', description: 'All deal and project files in the ABCO Drive', url: 'files.html', workspace: 'ABCO' },
+      ];
+      const cards = pages;
+      $('#home').innerHTML = cards.map(c => `<a class="card" style="text-decoration:none;color:inherit" href="${esc(c.url)}" ${/^https?:/.test(c.url) ? 'target="_blank" rel="noopener"' : ''}>
+        <div class="card-head"><div class="card-title">${esc(c.name)}</div><span class="chip chip-teal">${esc(c.workspace)}</span></div>
+        <div class="card-line" style="display:block">${esc(c.description)}</div></a>`).join('');
+    }
+
+    function renderNotes() {
+      const who = $('#fMember').value;
+      const q = $('#qNotes').value.toLowerCase().trim();
+      const list = S.notes.filter(n => (!who || n.member === who) && (!q || [n.note, n.member, n.type].join(' ').toLowerCase().includes(q))).slice(0, 300);
+      $('#notes').innerHTML = list.map(n => `<div class="feed-item"><div class="feed-meta"><b>${esc(n.member)}</b> · ${esc(n.time)}
+          <span class="chip ${n.project ? 'chip-teal' : ''}">${n.project ? A.projectLink(n.project) : esc(n.type)}</span>${n.action ? `<span class="chip">${esc(n.action)}</span>` : ''}
+</div>
+        <div class="feed-body">${esc(n.note)}</div></div>`).join('') || '<div class="muted pad">No notes match.</div>';
+    }
+
+    function renderRemind() {
+      A.renderReminders($('#reminders'), { reminders: S.reminders, onChange: () => load(true) });
+      A.renderAlerts($('#alerts'), S.alerts.filter(a => !A.me() || a.who === A.me() || !a.who), {
+        onOpen: ds => { location.href = ds.board === 'PM' ? 'pm.html' : 'estimation.html'; },
+      });
+    }
+
+    function renderTeam() {
+      $('#team').innerHTML = `<table><thead><tr><th>Name</th><th>Department</th><th>Role / Title</th><th>Core tasks &amp; duties</th><th>Primary KPIs</th></tr></thead>
+        <tbody>${S.team.map(t => `<tr><td><b>${esc(t.name)}</b></td><td>${esc(t.dept)}</td><td>${esc(t.role)}</td><td>${esc(t.duties)}</td><td class="small">${esc(t.kpis)}</td></tr>`).join('')}</tbody></table>`;
+    }
+
+    function renderWeekly() {
+      if (!S.weekly.length) { $('#weekly').innerHTML = '<div class="muted">No weekly report yet.</div>'; return; }
+      const width = Math.max(...S.weekly.map(r => r.length));
+      $('#weekly').innerHTML = `<table><tbody>${S.weekly.map(r => {
+        const filled = r.filter(c => A.clean(c)).length;
+        if (filled === 1 && A.clean(r[0])) return `<tr><th colspan="${width}" style="font-size:.85rem">${esc(r[0])}</th></tr>`;
+        return `<tr>${r.map(c => `<td style="white-space:pre-wrap">${esc(c)}</td>`).join('')}</tr>`;
+      }).join('')}</tbody></table>`;
+    }
+
+    $('#addNoteBtn').addEventListener('click', () => {
+      const m = A.modal('Paste an update', `<form class="stack">
+          <div class="form-group"><label>Project (optional)</label><input name="project" placeholder="Leave empty for a general update" /></div>
+          <div class="form-group"><label>Update *</label><textarea name="note" rows="6" required placeholder="Paste your update. Several lines stay together as one note. Use @Name to mention someone."></textarea></div>
+          <div class="modal-actions"><button type="button" data-close>Cancel</button><button class="btn-primary">Save</button></div>
+        </form>`);
+      $('form', m.el).addEventListener('submit', async e => {
+        e.preventDefault();
+        const fd = Object.fromEntries(new FormData(e.target).entries());
+        try {
+          await A.ensureMe();
+          const r = await A.apiPost('addNote', fd);
+          A.toast(r.added ? 'Update saved' : 'Same note was saved in the last 10 minutes — skipped');
+          m.close(); load(true);
+        } catch (err) { A.toast(err.message, true); }
+      });
+    });
+    $('#addRemBtn').addEventListener('click', () => A.reminderForm({ team: S.team, onSaved: () => load(true) }));
+    ['#fMember', '#qNotes'].forEach(id => $(id).addEventListener('input', renderNotes));
+    $('#refreshBtn').addEventListener('click', () => load());
+    window.addEventListener('abco-me', () => { renderToday(); renderRemind(); });
+
+    load();
+  })();
+  </script>
+</body>
+</html>

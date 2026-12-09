@@ -1,0 +1,641 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="light">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>ABCO Glazing — Estimation</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Red+Hat+Display:wght@400;500;600;700&display=swap" />
+  <link rel="icon" href="logo.webp" />
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <aside class="rail" aria-label="Main">
+    <a class="rail-logo" href="index.html" title="ABCO Glazing"><img src="logo-light.webp" alt="ABCO Glazing" /></a>
+    <a class="rail-link" href="index.html"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 10.5 12 3l9 7.5"/><path d="M5 9.5V21h14V9.5"/><path d="M10 21v-6h4v6"/></svg><span>Hub</span></a>
+    <a class="rail-link active" href="estimation.html"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="5" height="16" rx="1.5"/><rect x="10" y="4" width="5" height="11" rx="1.5"/><rect x="17" y="4" width="4" height="7" rx="1.5"/></svg><span>Estimation</span></a>
+    <a class="rail-link" href="pm.html"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="3" width="16" height="18" rx="1.5"/><path d="M4 9h16M4 15h16M12 3v18"/></svg><span>Project Management</span></a>
+    <a class="rail-link" href="calendar.html"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/><path d="M8 14h2M14 14h2M8 17h2"/></svg><span>Calendar</span></a>
+    <a class="rail-link" href="tracking.html"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20V10M10 20V4M16 20v-8M22 20H2"/></svg><span>Tracking</span></a>
+    <a class="rail-link" href="files.html"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg><span>Files</span></a>
+    <a class="rail-link admin-only hidden" href="users.html"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c1-3.5 3.6-5 6.5-5s5.5 1.5 6.5 5"/><circle cx="17" cy="9" r="2.5"/><path d="M16 14.2c2.4.2 4.3 1.6 5.2 4.3"/></svg><span>Team</span></a>
+    <div class="rail-spacer"></div>
+    <button id="themeToggle" class="rail-btn" title="Light / dark mode"></button>
+    <button id="logoutBtn" class="rail-btn" title="Sign out">⎋</button>
+  </aside>
+  <header class="topbar">
+    <div class="title-wrap">
+      <button id="railToggle" class="rail-toggle" type="button" title="Hide / show the side menu" aria-label="Hide or show the side menu"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 6h16M4 12h16M4 18h16"/></svg></button>
+      <h1 class="page-title">Estimation <small>Bid pipeline</small></h1>
+    </div>
+    <div class="topbar-actions">
+      <button id="refreshBtn" title="Reload data">⟳ Refresh</button>
+      <button id="meChip" class="me-chip" title="Change who you are"></button>
+      <button class="btn-primary" id="newDealBtn">+ Deal</button>
+    </div>
+  </header>
+
+  <main class="container">
+    <section class="kpi-grid" id="kpis"></section>
+
+    <div class="toolbar">
+      <div class="filters">
+        <input type="text" id="q" placeholder="Search bids — also finds Not doing…" />
+        <select id="fStage"></select>
+        <select id="fEstimator"></select>
+        <select id="fVendor"></select>
+        <select id="fSort">
+          <option value="newest">Newest first</option>
+          <option value="due">Bid due date</option>
+          <option value="name">Name A–Z</option>
+        </select>
+        <select id="fSource"></select>
+        <select id="fTime"></select>
+        <label class="check"><input type="checkbox" id="fHp" /> High priority only</label>
+      </div>
+      <span class="muted small" id="loadedAt"></span>
+    </div>
+
+    <div class="tabs">
+      <button class="tab-btn active" data-tab="tBoard">Board</button>
+      <button class="tab-btn" data-tab="tNext">What to do next</button>
+      <button class="tab-btn" data-tab="tParser">Email &amp; Notes Parser <span class="badge-count hidden" id="parseBadge"></span></button>
+      <button class="tab-btn" data-tab="tRemind">Tasks &amp; Alerts <span class="badge-count hidden" id="remBadge"></span></button>
+      <button class="tab-btn" data-tab="tCompleted">Completed</button>
+      <button class="tab-btn" data-tab="tNotes">Notes &amp; Updates</button>
+    </div>
+
+    <section id="tBoard" class="tab-panel">
+      <div class="table-bar"><div class="seg view-seg" id="viewSeg"></div><button type="button" class="btn-sm hidden" id="csvBtn">⬇ Export to Excel (CSV)</button></div>
+      <div class="kanban-board" id="board"><div class="loading">Loading pipeline…</div></div>
+      <div class="table-scroll hidden" id="tableView"></div>
+    </section>
+
+    <section id="tNext" class="tab-panel panel hidden"></section>
+
+    <section id="tParser" class="tab-panel hidden"></section>
+
+    <section id="tRemind" class="tab-panel hidden">
+      <div class="two-col">
+        <div class="panel"><h2>Needs attention</h2><div id="alerts"></div></div>
+        <div class="panel"><h2>Tasks <button class="btn-sm" id="addRemBtn">+ Assign task</button></h2><div id="reminders"></div></div>
+      </div>
+      <details class="panel"><summary><b>⚙️ Automation settings</b> <span class="muted small">— what happens automatically when cards move</span></summary>
+        <div id="settings" style="margin-top:.6rem"></div></details>
+    </section>
+
+    <section id="tCompleted" class="tab-panel panel hidden">
+      <div class="toolbar"><input type="text" id="qCompleted" placeholder="Search completed…" style="max-width:320px" /><span class="muted small" id="completedCount"></span></div>
+      <div class="table-wrap" id="completed"></div>
+    </section>
+
+    <section id="tNotes" class="tab-panel panel hidden">
+      <div class="toolbar">
+        <div class="filters"><select id="fNoteMember"></select><input type="text" id="qNotes" placeholder="Search notes…" /></div>
+        <button class="btn-primary" id="addNoteBtn">+ Add note</button>
+      </div>
+      <div id="notes"></div>
+    </section>
+  </main>
+
+  <script src="config.js"></script>
+  <script src="app.js"></script>
+  <script>
+  (() => {
+    const A = ABCO, I = A.icons, cfg = A.cfg, $ = A.$, $$ = A.$$, esc = A.esc, clean = A.clean;
+    let S = { team: [], deals: [], stages: [], projectStages: [], sources: [], completed: [], dead: [], notes: [], reminders: [], alerts: [], settings: [] };
+    let dragged = null;
+    let kpiF = '';
+    let sortTouched = false;
+    let view = () => 'board';
+
+    if (!A.initPage()) return;
+    view = A.viewSwitch($('#viewSeg'), 'est', v => {
+      $('#board').classList.toggle('hidden', v === 'table'); $('#tableView').classList.toggle('hidden', v !== 'table'); $('#csvBtn').classList.toggle('hidden', v !== 'table');
+      if (S.deals.length) renderBoard();
+    });
+    A.setOpener('Estimation', name => { const d = A.findByName(active(), name); if (d) { openDeal(d.row); return true; } const x = A.findByName(S.dead || [], name); if (x) { restoreDeal(x); return true; } return false; });
+    let opened = false;
+    let nextMounted = false;
+    A.wireTabs(document, tab => {
+      if (tab === 'tNext') { if (!nextMounted) { nextMounted = true; A.mountNextUp($('#tNext'), { board: 'Estimation', onOpen: it => openDeal(it.row) }); } else $('#tNext')._redraw(); }
+    });
+
+    /* ---------- load ---------- */
+    async function load(quiet = false) {
+      const btn = $('#refreshBtn');
+      A.busy(btn, true, '⟳ Loading…');
+      try {
+        S = await A.apiGet('estimation');
+        A.setTeam(S.team);
+        fillFilters();
+        if (!sortTouched) {
+          const s = S.settings.find(x => x.key === 'DEFAULT_SORT_DUE');
+          $('#fSort').value = s && /^true$/i.test(s.value) ? 'due' : 'newest';
+        }
+        renderAll();
+        if (!opened) { opened = true; A.handleOpenParam('Estimation', name => {
+          const d = A.findByName(active(), name); if (d) { openDeal(d.row); return true; }
+          const x = A.findByName(S.dead || [], name); if (x) { restoreDeal(x); return true; }
+          const c = A.findByName(S.completed, name); if (c) { $('[data-tab="tCompleted"]').click(); $('#qCompleted').value = c.name; renderCompleted(); return true; }
+          return false; }); }
+        $('#loadedAt').textContent = 'Updated ' + new Date().toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
+      } catch (err) {
+        if (!quiet) $('#board').innerHTML = `<div class="error-box">${esc(err.message)}</div>`;
+        A.toast(err.message, true);
+      } finally { A.busy(btn, false); }
+    }
+    const active = () => S.deals.filter(d => d.stage);
+    const isSent = d => d.stage === 'Proposal Sent';
+    function vendorMatch(d, v) {
+      const names = [v, ...((cfg.VENDOR_ALIASES || {})[v] || [])].map(A.norm);
+      const hay = A.norm([d.vendor, d.remarks, d.projectStage].join(' '));
+      return names.some(n => hay.includes(n));
+    }
+    function timeMatch(d, t) {
+      if (!t) return true;
+      const x = A.daysUntil(d.dueIso);
+      const ym = iso => (iso || '').slice(0, 7);
+      const now = A.todayIso();
+      const nextMo = (() => { const z = new Date(now + 'T12:00:00'); z.setMonth(z.getMonth() + 1, 1); return z.toISOString().slice(0, 7); })();
+      if (t === 'week') return x !== null && x >= 0 && x <= cfg.DUE_THIS_WEEK_DAYS;
+      if (t === 'month') return ym(d.dueIso) === ym(now);
+      if (t === 'next') return ym(d.dueIso) === nextMo;
+      if (t === 'overdue') return x !== null && x < 0 && !isSent(d);
+      if (t === 'none') return !d.dueIso;
+      return ym(d.dueIso) === t;
+    }
+    const team = () => S.team.map(t => t.name);
+    const uniq = arr => [...new Set(arr.filter(Boolean))];
+    const withCurrent = (list, cur) => uniq([...list, clean(cur)]);
+
+    function fillFilters() {
+      const keep = id => $(id).value;
+      const sg = keep('#fStage'), e = keep('#fEstimator'), v = keep('#fVendor'), m = keep('#fNoteMember'), so = keep('#fSource'), ti = keep('#fTime');
+      $('#fStage').innerHTML = A.options(S.stages.map(clean), sg, 'All stages');
+      $('#fEstimator').innerHTML = A.options(uniq([...team(), ...active().map(d => d.estimator)]), e, 'All estimators');
+      const vendorList = uniq([...(S.vendors || []).map(clean), ...cfg.VENDORS]);
+      const known = vendorList.map(A.norm);
+      $('#fVendor').innerHTML = A.options(uniq([...vendorList, ...active().map(d => d.vendor).filter(x => !known.includes(A.norm(x)))]), v, 'All vendors');
+      $('#fSource').innerHTML = A.options(uniq([...S.sources.map(clean), ...active().map(d => d.source), ...active().map(d => d.receivedVia)]), so, 'All sources');
+      const months = uniq(active().map(d => (d.dueIso || '').slice(0, 7))).sort().reverse();
+      $('#fTime').innerHTML = `<option value="">Any bid date</option><option value="week">Due this week</option><option value="month">Due this month</option>
+        <option value="next">Due next month</option><option value="overdue">Overdue (not sent)</option><option value="none">No due date</option>
+        <optgroup label="Bid due in">${months.map(mo => `<option value="${mo}">${new Date(mo + '-15T12:00:00').toLocaleDateString('en-US', { month: 'long', year: 'numeric' })}</option>`).join('')}</optgroup>`;
+      $('#fTime').value = ti;
+      $('#fNoteMember').innerHTML = A.options(team(), m, 'All team members');
+    }
+
+    function renderAll() { renderKpis(); renderBoard(); renderRemindTab(); renderCompleted(); renderNotes(); renderParser(); }
+    function renderParser() {
+      const n = A.mountParser($('#tParser'), { board: 'Estimation', pmNames: S.pmNames, dealNames: active().map(d => d.name), pmStages: S.pmStages,
+        estStages: S.stages.map(clean), settings: S.settings, parserEmails: S.parserEmails, onChange: () => load(true) });
+      $('#parseBadge').textContent = n;
+      $('#parseBadge').classList.toggle('hidden', !n);
+    }
+
+    /* ---------- KPI tiles (rules decided Dec 8) ---------- */
+    function renderKpis() {
+      const act = active();
+      const sent = act.filter(isSent).length;
+      const hp = act.filter(d => !isSent(d) && A.highPriorityReasons(d).length).length;
+      const week = act.filter(d => { const x = A.daysUntil(d.dueIso); return x !== null && x >= 0 && x <= cfg.DUE_THIS_WEEK_DAYS; }).length;
+      const tiles = [
+        ['Total Active', act.length, '', 'Deals on the board — click to clear all filters', 'all'],
+        ['Proposals Sent', sent, '', 'Pipeline Stage = Proposal Sent — click to filter', 'sent'],
+        ['In Progress', act.length - sent, '', 'Not yet sent — click to filter', 'progress'],
+        ['Completed', S.completed.length, '', 'Won / finished bids — click to open', 'completed'],
+        ['Due This Week', week, week ? 'warn' : '', `Bid due in the next ${cfg.DUE_THIS_WEEK_DAYS} days — click to filter`, 'week'],
+        ['High Priority', hp, hp ? 'danger' : '', `Not yet sent and: due within ${cfg.HIGH_PRIORITY_DAYS} days, or from ${cfg.HIGH_PRIORITY_SENDERS.join('/')}, or box ticked — click to filter`, 'hp'],
+        ['Revisions', act.filter(d => d.revision).length, '', 'Revision / working noted — click to filter', 'rev'],
+        ['Tracked Links', act.filter(d => d.hasLink).length, '', 'Deals with a Google Sheet link — click to filter', 'links'],
+        ['Notes & Updates', S.notes.length, '', 'Team notes — click to open', 'notes'],
+      ];
+      $('#kpis').innerHTML = tiles.map(([label, val, cls, tip, f]) => `
+        <div class="kpi-tile ${cls} clickable ${(f === 'hp' && $('#fHp').checked) || (f === 'week' && $('#fTime').value === 'week') || (kpiF && f === kpiF) ? 'on' : ''}" title="${esc(tip)}" data-f="${f}">
+          <div class="kpi-label">${esc(label)}</div><div class="kpi-value">${val}</div></div>`).join('');
+      $$('.kpi-tile[data-f]').forEach(t => t.addEventListener('click', () => {
+        const f = t.dataset.f;
+        if (f === 'completed') { $('[data-tab="tCompleted"]').click(); return; }
+        if (f === 'notes') { $('[data-tab="tNotes"]').click(); return; }
+        if (f === 'all') { kpiF = ''; $('#fHp').checked = false; ['#q', '#fStage', '#fEstimator', '#fVendor', '#fSource', '#fTime'].forEach(id => { $(id).value = ''; }); }
+        else if (f === 'hp') $('#fHp').checked = !$('#fHp').checked;
+        else if (f === 'week') $('#fTime').value = $('#fTime').value === 'week' ? '' : 'week';
+        else kpiF = kpiF === f ? '' : f;
+        $('[data-tab="tBoard"]').click();
+        renderKpis(); renderBoard();
+      }));
+    }
+
+    /* ---------- board ---------- */
+    function filtered() {
+      const q = $('#q').value.toLowerCase().trim();
+      const sg = $('#fStage').value, est = $('#fEstimator').value, ven = $('#fVendor').value, src = $('#fSource').value, tm = $('#fTime').value;
+      const hp = $('#fHp').checked;
+      return active().filter(d =>
+        (!sg || d.stage === sg) && (!est || d.estimator === est) && (!ven || vendorMatch(d, ven)) &&
+        (!src || d.source === src || d.receivedVia === src) && timeMatch(d, tm) &&
+        (!kpiF || (kpiF === 'sent' ? isSent(d) : kpiF === 'progress' ? !isSent(d) : kpiF === 'rev' ? !!d.revision : kpiF === 'links' ? d.hasLink : true)) &&
+        (!hp || (!isSent(d) && A.highPriorityReasons(d).length)) &&
+        (!q || [d.name, d.gc, d.vendor, d.estimator, d.remarks, d.customer, d.projectStage, d.sr].join(' ').toLowerCase().includes(q)));
+    }
+    function sorted(list) {
+      const how = $('#fSort').value;
+      const srn = d => parseInt(d.sr, 10) || 0;
+      if (how === 'due') return list.sort((a, b) => (a.dueIso || '9999') < (b.dueIso || '9999') ? -1 : (a.dueIso || '9999') > (b.dueIso || '9999') ? 1 : srn(b) - srn(a));
+      if (how === 'name') return list.sort((a, b) => a.name.localeCompare(b.name));
+      return list.sort((a, b) => srn(b) - srn(a));
+    }
+
+    const TCOLS = [
+      { key: 'sr', label: 'Sr #', get: d => d.sr, sort: d => parseInt(d.sr, 10) || 0, num: true },
+      { key: 'name', label: 'Project', get: d => d.name, html: d => A.projectLink(d.name, 'Estimation'), cls: 't-name' },
+      { key: 'stage', label: 'Stage', get: d => d.stage, sort: d => S.stages.map(clean).indexOf(d.stage) },
+      { key: 'estimator', label: 'Estimator', get: d => d.estimator || 'Unassigned' },
+      { key: 'due', label: 'Bid due', get: d => d.dueIso ? A.prettyDate(d.dueIso) : d.due, sort: d => d.dueIso || '9999',
+        html: d => { const x = A.daysUntil(d.dueIso); const c = !isSent(d) && x !== null ? (x < 0 ? 'due-over' : x <= cfg.HIGH_PRIORITY_DAYS ? 'due-soon' : '') : ''; return `<span class="${c}">${esc(d.dueIso ? A.prettyDate(d.dueIso) : d.due)}</span>`; } },
+      { key: 'gc', label: 'GC', get: d => d.gc, cls: 't-wrap' },
+      { key: 'source', label: 'Source', get: d => d.source },
+      { key: 'vendor', label: 'Vendor', get: d => d.vendor },
+      { key: 'amount', label: 'Proposal $', get: d => d.amount ? A.money(d.amount) : '', sort: d => d.amount || 0, num: true, csv: d => d.amount || '' },
+      { key: 'days', label: 'Days in stage', get: d => { const x = A.daysUntil(d.stageSince); return x === null ? '' : -x; }, sort: d => { const x = A.daysUntil(d.stageSince); return x === null ? -1 : -x; }, num: true },
+      { key: 'hp', label: 'Priority', get: d => isSent(d) ? '' : A.highPriorityReasons(d).join(' · '), html: d => { const w = isSent(d) ? [] : A.highPriorityReasons(d); return w.length ? `<span class="chip chip-warn">${esc(w[0])}</span>` : ''; } },
+      { key: 'link', label: 'Sheet', get: d => d.link || '', html: d => d.link ? `<a href="${esc(A.gLink(d.link))}" target="_blank" rel="noopener">Open ↗</a>` : '' },
+    ];
+    /* Not doing: hidden from the board, but a search finds them so they can be brought back. */
+    function deadMatches() {
+      const q = $('#q').value.toLowerCase().trim();
+      if (!q) return [];
+      const est = $('#fEstimator').value;
+      return (S.dead || []).filter(d => (!est || d.estimator === est) &&
+        [d.name, d.gc, d.estimator, d.remarks, d.reason, d.sr, d.customer].join(' ').toLowerCase().includes(q));
+    }
+    function renderTable() {
+      const dead = deadMatches().map(d => ({ ...d, stage: 'Not doing', _dead: true }));
+      A.dataTable($('#tableView'), { cols: TCOLS, rows: [...sorted(filtered()), ...dead], onRow: d => d._dead ? restoreDeal(d) : openDeal(d.row), key: 'est', empty: 'No deals match these filters.' });
+    }
+    function restoreDeal(d) {
+      const m = A.modal('Not doing — bring it back?', `<form class="stack">
+          <div><b>${esc(d.name)}</b><div class="muted small">${[d.sr ? 'Sr # ' + d.sr : '', d.estimator, d.gc, d.dueIso ? 'Bid due ' + A.prettyDate(d.dueIso) : d.due].filter(Boolean).map(esc).join(' · ')}</div></div>
+          ${d.reason || d.remarks ? `<div class="note-box">${esc([d.reason, d.remarks].filter(Boolean).join(' — '))}</div>` : ''}
+          <div class="form-group"><label>Put it back in this column</label><select name="stage">${A.options(S.stages.map(clean), 'New Lead')}</select></div>
+          <div class="modal-actions"><button type="button" data-close>Cancel</button><button class="btn-primary">↩ Bring back to the board</button></div></form>`);
+      $('form', m.el).addEventListener('submit', async e => {
+        e.preventDefault();
+        const btn = $('.btn-primary', m.el);
+        try { A.busy(btn, true, 'Moving…'); await A.apiPost('restoreDeal', { row: d.row, name: d.name, stage: e.target.stage.value }); A.toast(`"${d.name}" is back on the board`); m.close(); load(true); }
+        catch (err) { A.busy(btn, false); A.toast(err.message, true); }
+      });
+    }
+    $('#csvBtn').addEventListener('click', () => A.downloadCsv(`ABCO Estimation ${A.todayIso()}.csv`, TCOLS, sorted(filtered())));
+    function renderBoard() {
+      if (view() === 'table') { renderTable(); return; }
+      const items = filtered();
+      const labels = S.stages.map(clean);
+      const cols = labels.map(l => [l, items.filter(d => d.stage === l)]);
+      const other = items.filter(d => !labels.includes(d.stage));
+      if (other.length) cols.push(['⚠ Other stage', other]);
+      const dead = deadMatches();
+      $('#board').innerHTML = (dead.length ? `<div class="kanban-col col-dead" data-stage="⚠dead">
+          <div class="col-header"><span class="col-title">Not doing</span><span class="col-meta">${dead.length} match${dead.length === 1 ? '' : 'es'}</span></div>
+          <div class="col-cards">${dead.map(d => `<div class="card card-dead" data-dead="${d.row}">
+            <div class="card-title">${esc(d.name)}</div>
+            <div class="card-line">${I.user}${d.estimator ? esc(d.estimator) : '<i>Unassigned</i>'}</div>
+            ${d.reason ? `<div class="chips"><span class="chip">${esc(d.reason)}</span></div>` : ''}
+            <button type="button" class="btn-sm bring-back">↩ Bring back</button></div>`).join('')}</div></div>` : '') + cols.map(([label, list]) => `
+        <div class="kanban-col ${label.startsWith('⚠') ? 'col-warn' : ''}" data-stage="${esc(label)}">
+          <div class="col-header"><span class="col-title">${esc(label)}</span><span class="col-meta">${list.length} deal${list.length === 1 ? '' : 's'}${list.some(d => d.amount) ? ' · ' + A.money(list.reduce((t, d) => t + (d.amount || 0), 0)) : ''}</span></div>
+          <div class="col-cards">${sorted(list).map(card).join('') || '<div class="col-empty">No deals</div>'}</div>
+        </div>`).join('') + '<div class="drop-win" data-win="1">Won the job?<br>Drag the card here<br>→ Project Management</div>';
+    }
+
+    function card(d) {
+      const why = isSent(d) ? [] : A.highPriorityReasons(d);
+      const diff = A.daysUntil(d.dueIso);
+      const dueCls = !isSent(d) && diff !== null ? (diff < 0 ? 'due-over' : diff <= cfg.HIGH_PRIORITY_DAYS ? 'due-soon' : '') : '';
+      const badges = [
+        ...why.map(w => `<span class="chip chip-warn">${esc(w)}</span>`),
+        d.vendor ? `<span class="chip chip-purple">${esc(d.vendor)}</span>` : '',
+        d.proposalSent && !isSent(d) ? '<span class="chip chip-teal">Proposal sent</span>' : '',
+      ].join('');
+      return `<div class="card ${why.length ? 'hp' : ''}" draggable="true" data-row="${d.row}">
+        <div class="card-title">${esc(d.name)}</div>
+        ${d.amount ? `<div class="card-amount">${A.money(d.amount)}</div>` : ''}
+        ${d.gc ? `<div class="card-line">${I.gc}<span class="ellip">${esc(d.gc)}</span></div>` : ''}
+        <div class="card-line">${I.user}${d.estimator ? esc(d.estimator) : '<i>Unassigned</i>'}</div>
+        ${d.due ? `<div class="card-line">${I.cal}<span class="${dueCls}">${esc(d.dueIso ? A.prettyDate(d.dueIso) : d.due)}</span></div>` : ''}
+        ${badges ? `<div class="chips">${badges}</div>` : ''}
+        ${d.projectStage || d.link ? `<div class="card-foot"><span>${esc(d.projectStage)}</span>${d.link ? `<a href="${esc(A.gLink(d.link))}" target="_blank" rel="noopener">Google Sheet ↗</a>` : ''}</div>` : ''}
+        ${d.link ? '' : '<button type="button" class="add-sheet" title="Add this deal\'s Google Sheet link">+ Sheet</button>'}
+      </div>`;
+    }
+
+    const board = $('#board');
+    board.addEventListener('click', async e => {
+      const add = e.target.closest('.add-sheet');
+      if (add) {
+        const d = S.deals.find(x => x.row === +add.closest('.card').dataset.row);
+        const url = await A.ask('Google Sheet for ' + d.name, { label: 'Paste the link to this deal\'s Google Sheet (takeoff / pricing).', placeholder: 'https://docs.google.com/spreadsheets/…', okText: 'Save link' });
+        if (!url) return;
+        if (!/^https?:\/\//i.test(url)) return A.toast('Paste a full link starting with https://', true);
+        try { await saveDeal(d, { link: url }, 'Sheet link saved'); d.link = url; d.hasLink = true; renderKpis(); renderBoard(); }
+        catch (err) { A.toast(err.message, true); }
+        return;
+      }
+      const dc = e.target.closest('.card-dead');
+      if (dc) { if (e.target.closest('a')) return; const d = (S.dead || []).find(x => x.row === +dc.dataset.dead); if (d) restoreDeal(d); return; }
+      if (e.target.closest('input, label, a, button')) return;
+      const c = e.target.closest('.card');
+      if (c) openDeal(+c.dataset.row);
+    });
+    board.addEventListener('change', async e => {
+      const box = e.target.closest('input[data-flag]');
+      if (!box) return;
+      const d = S.deals.find(x => x.row === +box.closest('.card').dataset.row);
+      const key = box.dataset.flag;
+      try {
+        await saveDeal(d, { [key]: box.checked }, key === 'highPriority' ? (box.checked ? 'Marked high priority' : 'High priority removed') : 'Proposal Sent updated');
+        d[key] = box.checked;
+        renderKpis(); renderBoard();
+      } catch (err) { box.checked = !box.checked; A.toast(err.message, true); }
+    });
+    board.addEventListener('dragstart', e => {
+      const c = e.target.closest('.card');
+      if (!c) return;
+      dragged = +c.dataset.row;
+      c.classList.add('dragging');
+      e.dataTransfer.effectAllowed = 'move';
+    });
+    board.addEventListener('dragend', e => { const c = e.target.closest('.card'); if (c) c.classList.remove('dragging'); });
+    board.addEventListener('dragover', e => { const col = e.target.closest('.kanban-col, .drop-win'); if (col) { e.preventDefault(); col.classList.add('drag-over'); } });
+    board.addEventListener('dragleave', e => { const col = e.target.closest('.kanban-col, .drop-win'); if (col && !col.contains(e.relatedTarget)) col.classList.remove('drag-over'); });
+    board.addEventListener('drop', async e => {
+      const win = e.target.closest('.drop-win');
+      if (win) { e.preventDefault(); win.classList.remove('drag-over'); const dd = S.deals.find(x => x.row === dragged); if (dd) convertToPm(dd); return; }
+      const col = e.target.closest('.kanban-col');
+      if (!col) return;
+      e.preventDefault();
+      col.classList.remove('drag-over');
+      const stage = col.dataset.stage;
+      const d = S.deals.find(x => x.row === dragged);
+      if (!d || stage.startsWith('⚠') || d.stage === stage) return;
+      const prev = d.stage;
+      d.stage = stage;
+      renderKpis(); renderBoard();
+      try {
+        await saveDeal(d, { stage }, `Moved to ${stage}`);
+        load(true);
+      } catch (err) { d.stage = prev; renderKpis(); renderBoard(); A.toast(err.message, true); }
+    });
+
+    async function saveDeal(d, changes, msg) {
+      await A.ensureMe();
+      const res = await A.apiPost('updateDeal', { row: d.row, name: d.name, changes });
+      const extra = res.automations && res.automations.length ? ' · ' + res.automations.join(' · ') : '';
+      A.toast((res.changed ? msg : 'No changes') + extra);
+      return res;
+    }
+
+    /* ---------- deal details (edit everything) ---------- */
+    function openDeal(row) {
+      const d = S.deals.find(x => x.row === row);
+      if (!d) return A.toast('Deal not found — press Refresh', true);
+      const why = A.highPriorityReasons(d);
+      const recent = S.notes.filter(n => A.norm(n.project) === A.norm(d.name)).slice(0, 8);
+      const field = (label, name, val, extra = '') => `<div class="form-group ${extra}"><label>${label}</label><input name="${name}" value="${esc(val)}" /></div>`;
+      const sel = (label, name, list, val, blank = '—') => `<div class="form-group"><label>${label}</label><select name="${name}">${A.options(withCurrent(list, val), val, blank)}</select></div>`;
+      const m = A.modal(d.name, `
+        <form id="dealForm" class="form-grid three">
+          ${field('Project name *', 'name', d.name, 'form-full')}
+          <div class="form-group"><label>Stage (board column)</label><select name="stage">${A.options(withCurrent(S.stages.map(clean), d.stage), d.stage)}</select></div>
+          ${sel('Project stage (badge)', 'projectStage', S.projectStages.map(clean), d.projectStage)}
+          ${sel('Estimator', 'estimator', team(), d.estimator, 'Unassigned')}
+          ${sel('Takeoff reviewed by', 'reviewedBy', team(), d.reviewedBy)}
+          ${sel('Project source', 'source', S.sources.map(clean), d.source)}
+          ${field('GC', 'gc', d.gc)}
+          ${field('Customer name', 'customer', d.customer)}
+          ${field('Customer email', 'email', d.email)}
+          <div class="form-group"><label>Bid due date</label><input name="due" value="${esc(d.due)}" placeholder="MM/DD/YYYY" />
+            ${d.due && !d.dueIso ? '<span class="small due-soon">Date not recognised — use MM/DD/YYYY</span>' : ''}</div>
+          <div class="form-group"><label>Vendor (glass &amp; frame)</label><input name="vendor" list="vendorList" value="${esc(d.vendor)}" />
+            <datalist id="vendorList">${uniq([...(S.vendors || []).map(clean), ...cfg.VENDORS]).map(v => `<option value="${esc(v)}">`).join('')}</datalist></div>
+          ${field('Revision / working', 'revision', d.revision)}
+          ${field('Proposal amount ($)', 'amount', d.amountText)}
+          <div class="form-group form-full"><label>Google Sheet link (takeoff / pricing)</label>
+            <div style="display:flex;gap:.5rem"><input name="link" value="${esc(d.link)}" placeholder="https://docs.google.com/spreadsheets/…" />
+            ${d.link ? `<a class="btn" href="${esc(A.gLink(d.link))}" target="_blank" rel="noopener">Open ↗</a>` : ''}</div></div>
+          ${field('Location', 'location', d.location, 'form-full')}
+          <div class="form-group form-full"><label>Remarks</label><textarea name="remarks" rows="3">${esc(d.remarks)}</textarea></div>
+          <div class="form-group form-full" style="flex-direction:row;gap:1.2rem;flex-wrap:wrap">
+            <label class="check"><input type="checkbox" name="proposalSent" ${d.proposalSent ? 'checked' : ''}/> Proposal sent</label>
+            <label class="check"><input type="checkbox" name="highPriority" ${d.highPriority ? 'checked' : ''}/> Mark high priority</label>
+            ${why.length ? `<span class="chip chip-warn">${esc(why.join(' · '))}</span>` : ''}
+          </div>
+          <div class="modal-actions form-full">
+            <div class="left">
+              <button type="button" id="mvWin" class="btn-primary">🏆 Won → Project Management</button>
+              <button type="button" id="mvDone">✓ Move to Completed</button>
+              <button type="button" id="mvRed" class="btn-danger">✕ Not doing</button>
+            </div>
+            <button type="button" data-close>Close</button>
+            <button class="btn-primary" id="saveDealBtn">Save changes</button>
+          </div>
+        </form>
+
+        <div class="section-title">Activity</div>
+        <div class="toolbar" style="margin-bottom:.3rem">
+          <div class="filters"><button type="button" class="btn-sm" id="dNote">+ Add note</button><button type="button" class="btn-sm" id="dRem">Assign task</button></div>
+          <span class="muted small">Sr. # ${esc(d.sr)}</span>
+        </div>
+        <div id="dReminders"></div>
+        <div id="dNotes">${recent.length ? recent.map(n => `<div class="feed-item"><div class="feed-meta"><b>${esc(n.member)}</b> · ${esc(n.time)} · <span class="chip">${esc(n.action)}</span></div><div class="feed-body">${esc(n.note)}</div></div>`).join('') : '<div class="muted small">No notes yet for this deal.</div>'}</div>
+
+        <div class="section-title">Files &amp; emails</div>
+        <div id="dExtras"></div>`, { wide: true });
+
+      const openRem = S.reminders.filter(r => r.status === 'Open' && A.norm(r.project) === A.norm(d.name));
+      $('#dReminders', m.el).innerHTML = openRem.length ? `<div class="rem-list" style="margin-bottom:.5rem">${openRem.map(r => `<div class="rem-item"><span class="muted">•</span><div class="rem-main"><div class="rem-text">${esc(r.text)}</div><div class="rem-meta">${esc(r.assignedTo)} · ${esc(A.dueInfo(r.due).label)}</div></div></div>`).join('')}</div>` : '';
+      A.mountExtras($('#dExtras', m.el), { board: 'Estimation', project: d.name });
+
+      const f = $('#dealForm', m.el);
+      f.addEventListener('submit', async e => {
+        e.preventDefault();
+        const fd = new FormData(f);
+        const changes = {};
+        ['name', 'stage', 'projectStage', 'estimator', 'reviewedBy', 'source', 'gc', 'customer', 'email', 'due', 'vendor', 'revision', 'link', 'location', 'remarks']
+          .forEach(k => { const v = String(fd.get(k) ?? '').trim(); if (v !== clean(d[k])) changes[k] = v; });
+        const amt = String(fd.get('amount') ?? '').trim(); if (amt !== clean(d.amountText)) changes.amount = amt.replace(/[^0-9.]/g, '');
+        ['proposalSent', 'highPriority'].forEach(k => { const v = f[k].checked; if (v !== !!d[k]) changes[k] = v; });
+        if (!clean(changes.name ?? d.name)) return A.toast('Project name is required', true);
+        if (!Object.keys(changes).length) return A.toast('Nothing changed');
+        const btn = $('#saveDealBtn', m.el);
+        try { A.busy(btn, true, 'Saving…'); await saveDeal(d, changes, 'Saved'); m.close(); load(true); }
+        catch (err) { A.busy(btn, false); A.toast(err.message, true); }
+      });
+      $('#dNote', m.el).addEventListener('click', async () => {
+        const note = await A.ask('Add a note — ' + d.name, { textarea: true, placeholder: 'What happened / what is next? Use @Name to mention someone.', okText: 'Save note' });
+        if (!note) return;
+        try {
+          await A.ensureMe();
+          const r = await A.apiPost('addNote', { project: d.name, note });
+          A.toast(r.added ? 'Note saved' : 'Same note was saved in the last 10 minutes — skipped');
+          m.close(); await load(true); openDeal(row);
+        } catch (err) { A.toast(err.message, true); }
+      });
+      $('#dRem', m.el).addEventListener('click', () => A.reminderForm({
+        team: S.team, project: d.name, projects: active().map(x => x.name),
+        preset: { assignedTo: d.estimator || A.me() }, onSaved: () => load(true),
+      }));
+      $('#mvDone', m.el).addEventListener('click', () => moveDeal(d, 'completed', m));
+      $('#mvWin', m.el).addEventListener('click', () => { m.close(); convertToPm(d); });
+      $('#mvRed', m.el).addEventListener('click', () => moveDeal(d, 'red', m));
+    }
+
+    function convertToPm(d) {
+      const pms = S.team.filter(t => /project/i.test(t.dept)).map(t => t.name);
+      const m = A.modal('Won → Project Management', `<form class="form-grid">
+          <p class="form-full" style="margin:0">🏆 <b>${esc(d.name)}</b> moves to the Project Management board. Its files, emails and Drive folder go with it, and the bid is recorded as won.</p>
+          <div class="form-group form-full"><label>Project name</label><input name="projectName" value="${esc(d.name)}" /></div>
+          <div class="form-group"><label>Project manager</label><select name="pm">${A.options(pms.length ? pms : team(), '', 'Pick later')}</select></div>
+          <div class="form-group"><label>Start in</label><select name="stage">${A.options(['Accepted Projects', 'Contract Signing', 'Shop Drawings and Submittals'], 'Accepted Projects')}</select></div>
+          <div class="form-group"><label>Contract amount ($)</label><input name="amount" value="${esc(d.amountText || '')}" placeholder="e.g. 125000" /></div>
+          <div class="form-group"><label>Priority</label><select name="priority">${A.options(cfg.PM_PRIORITIES, d.highPriority ? 'High' : 'Normal')}</select></div>
+          <div class="form-group form-full"><label>First next action</label><input name="next" value="Contract signing &amp; kickoff" /></div>
+          <div class="modal-actions form-full"><button type="button" data-close>Cancel</button><button class="btn-primary">Move to Project Management</button></div>
+        </form>`);
+      $('form', m.el).addEventListener('submit', async e => {
+        e.preventDefault();
+        const f = Object.fromEntries(new FormData(e.target).entries());
+        f.amount = String(f.amount || '').replace(/[^0-9.]/g, '');
+        const btn = $('.btn-primary', m.el);
+        try {
+          A.busy(btn, true, 'Moving…');
+          const r = await A.apiPost('convertToPm', { row: d.row, name: d.name, ...f });
+          A.toast(`🏆 "${r.project}" is now on Project Management`);
+          m.close(); load(true);
+        } catch (err) { A.busy(btn, false); A.toast(err.message, true); }
+      });
+    }
+
+    async function moveDeal(d, to, m) {
+      const red = to === 'red';
+      const reason = await A.ask(red ? 'Move to Not Doing (Red)' : 'Move to Completed', {
+        label: red ? 'Why are we not doing this bid? (saved in Remarks)' : 'Optional note (saved in Remarks)',
+        textarea: true, required: red, okText: red ? 'Move to Red' : 'Move to Completed',
+      });
+      if (reason === null) return;
+      try {
+        await A.ensureMe();
+        await A.apiPost('moveDeal', { row: d.row, name: d.name, to, reason });
+        A.toast(`"${d.name}" moved to ${red ? 'Not Doing' : 'Completed'}`);
+        m.close(); load(true);
+      } catch (err) { A.toast(err.message, true); }
+    }
+
+    /* ---------- new deal ---------- */
+    $('#newDealBtn').addEventListener('click', () => {
+      const m = A.modal('New estimation deal', `<form class="form-grid">
+          <div class="form-group form-full"><label>Project name *</label><input name="name" required /></div>
+          <div class="form-group"><label>Estimator</label><select name="estimator">${A.options(team(), '', 'Unassigned')}</select></div>
+          <div class="form-group"><label>Stage</label><select name="stage">${A.options(S.stages.map(clean), 'New Lead')}</select></div>
+          <div class="form-group"><label>Project source</label><select name="source">${A.options(S.sources.map(clean), '', '—')}</select></div>
+          <div class="form-group"><label>GC</label><input name="gc" /></div>
+          <div class="form-group"><label>Bid due date</label><input type="date" name="dueDate" /></div>
+          <div class="form-group"><label>Customer name</label><input name="customer" /></div>
+          <div class="form-group"><label>Customer email</label><input type="email" name="email" /></div>
+          <div class="form-group"><label>Vendor (glass &amp; frame)</label><input name="vendor" placeholder="Kawneer, Gamco…" /></div>
+          <div class="form-group"><label>Spreadsheet link</label><input name="link" placeholder="https://…" /></div>
+          <div class="form-group form-full"><label>Remarks</label><textarea name="remarks" rows="3"></textarea></div>
+          <div class="form-group form-full"><label class="check"><input type="checkbox" name="highPriority" /> Mark high priority</label></div>
+          <div class="modal-actions form-full"><button type="button" data-close>Cancel</button><button class="btn-primary">Add deal</button></div>
+        </form>`);
+      $('form', m.el).addEventListener('submit', async e => {
+        e.preventDefault();
+        const fd = Object.fromEntries(new FormData(e.target).entries());
+        const deal = { ...fd, highPriority: !!fd.highPriority };
+        if (fd.dueDate) { const [y, mo, da] = fd.dueDate.split('-'); deal.due = `${mo}/${da}/${y}`; }
+        delete deal.dueDate;
+        const btn = $('.btn-primary', m.el);
+        try {
+          await A.ensureMe();
+          A.busy(btn, true, 'Adding…');
+          await A.apiPost('createDeal', { deal });
+          A.toast('Deal added');
+          m.close(); load(true);
+        } catch (err) { A.busy(btn, false); A.toast(err.message, true); }
+      });
+    });
+
+    /* ---------- reminders & alerts tab ---------- */
+    function renderRemindTab() {
+      A.renderAlerts($('#alerts'), S.alerts, { board: 'Estimation', onOpen: ds => openDeal(+ds.row) });
+      A.renderReminders($('#reminders'), { reminders: S.reminders, onChange: () => load(true) });
+      A.renderSettings($('#settings'), S.settings, () => load(true));
+      const today = A.todayIso();
+      const urgent = S.alerts.filter(a => a.board === 'Estimation' && (a.type === 'Overdue' || a.type === 'Due soon')).length
+        + S.reminders.filter(r => r.status === 'Open' && r.assignedTo === A.me() && r.due && r.due.slice(0, 10) <= today).length;
+      const b = $('#remBadge');
+      b.textContent = urgent;
+      b.classList.toggle('hidden', !urgent);
+    }
+    $('#addRemBtn').addEventListener('click', () => A.reminderForm({ team: S.team, projects: active().map(x => x.name), onSaved: () => load(true) }));
+
+    /* ---------- completed / red ---------- */
+    function table(rows, cols) {
+      return `<table><thead><tr>${cols.map(c => `<th>${esc(c[0])}</th>`).join('')}</tr></thead>
+        <tbody>${rows.map(r => `<tr>${cols.map(c => `<td>${c[1] === 'name' ? `<b>${esc(r[c[1]])}</b>` : esc(r[c[1]])}</td>`).join('')}</tr>`).join('')}</tbody></table>`;
+    }
+    const match = (r, q) => !q || Object.values(r).join(' ').toLowerCase().includes(q);
+    function renderCompleted() {
+      const q = $('#qCompleted').value.toLowerCase().trim();
+      const rows = S.completed.filter(r => match(r, q));
+      $('#completedCount').textContent = `${rows.length} of ${S.completed.length}`;
+      $('#completed').innerHTML = table(rows, [['Sr #', 'sr'], ['Project', 'name'], ['Estimator', 'estimator'], ['GC', 'gc'], ['Bid due', 'due'], ['Vendor', 'vendor'], ['Remarks', 'remarks']]);
+    }
+
+    /* ---------- notes ---------- */
+    function renderNotes() {
+      const who = $('#fNoteMember').value;
+      const q = $('#qNotes').value.toLowerCase().trim();
+      const list = S.notes.filter(n => (!who || n.member === who) && (!q || [n.note, n.member, n.type].join(' ').toLowerCase().includes(q))).slice(0, 300);
+      $('#notes').innerHTML = list.map(n => {
+        const deal = n.project && S.deals.find(d => A.norm(d.name) === A.norm(n.project));
+        return `<div class="feed-item"><div class="feed-meta"><b>${esc(n.member)}</b> · ${esc(n.time)}
+          ${n.project ? `<span class="chip ${deal ? 'chip-teal' : ''}">${A.projectLink(n.project, deal ? 'Estimation' : '')}</span>` : `<span class="chip">${esc(n.type)}</span>`}
+          ${n.action ? `<span class="chip">${esc(n.action)}</span>` : ''}</div>
+          <div class="feed-body">${esc(n.note)}</div></div>`;
+      }).join('') || '<div class="muted pad">No notes match.</div>';
+    }
+    $('#addNoteBtn').addEventListener('click', () => {
+      const m = A.modal('Add a note', `<form class="stack">
+          <div class="form-group"><label>Project (optional)</label><input name="project" list="noteProjects" placeholder="Leave empty for a general update" />
+            <datalist id="noteProjects">${active().map(d => `<option value="${esc(d.name)}">`).join('')}</datalist></div>
+          <div class="form-group"><label>Note *</label><textarea name="note" rows="5" required placeholder="Paste or type the update. Several lines stay as one note."></textarea></div>
+          <div class="modal-actions"><button type="button" data-close>Cancel</button><button class="btn-primary">Save note</button></div>
+        </form>`);
+      $('form', m.el).addEventListener('submit', async e => {
+        e.preventDefault();
+        const fd = Object.fromEntries(new FormData(e.target).entries());
+        try {
+          await A.ensureMe();
+          const r = await A.apiPost('addNote', fd);
+          A.toast(r.added ? 'Note saved' : 'Same note was saved in the last 10 minutes — skipped');
+          m.close(); load(true);
+        } catch (err) { A.toast(err.message, true); }
+      });
+    });
+
+    /* ---------- filters & refresh ---------- */
+    ['#q', '#fStage', '#fEstimator', '#fVendor', '#fSource', '#fTime', '#fHp'].forEach(id => $(id).addEventListener('input', () => { renderKpis(); renderBoard(); }));
+    $('#fSort').addEventListener('change', () => { sortTouched = true; renderBoard(); });
+    $('#qCompleted').addEventListener('input', renderCompleted);
+    ['#fNoteMember', '#qNotes'].forEach(id => $(id).addEventListener('input', renderNotes));
+    $('#refreshBtn').addEventListener('click', () => load());
+    setInterval(() => { if (!document.querySelector('.modal-backdrop') && !document.hidden) load(true); }, 5 * 60 * 1000);
+
+    load();
+  })();
+  </script>
+</body>
+</html>

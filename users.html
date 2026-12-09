@@ -1,0 +1,97 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="light">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>ABCO Glazing — Team access</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Red+Hat+Display:wght@400;500;600;700&display=swap" />
+  <link rel="icon" href="logo.webp" />
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <aside class="rail" aria-label="Main">
+    <a class="rail-logo" href="index.html" title="ABCO Glazing"><img src="logo-light.webp" alt="ABCO Glazing" /></a>
+    <a class="rail-link" href="index.html"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 10.5 12 3l9 7.5"/><path d="M5 9.5V21h14V9.5"/><path d="M10 21v-6h4v6"/></svg><span>Hub</span></a>
+    <a class="rail-link" href="estimation.html"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="5" height="16" rx="1.5"/><rect x="10" y="4" width="5" height="11" rx="1.5"/><rect x="17" y="4" width="4" height="7" rx="1.5"/></svg><span>Estimation</span></a>
+    <a class="rail-link" href="pm.html"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="3" width="16" height="18" rx="1.5"/><path d="M4 9h16M4 15h16M12 3v18"/></svg><span>Project Management</span></a>
+    <a class="rail-link" href="calendar.html"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/><path d="M8 14h2M14 14h2M8 17h2"/></svg><span>Calendar</span></a>
+    <a class="rail-link" href="tracking.html"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20V10M10 20V4M16 20v-8M22 20H2"/></svg><span>Tracking</span></a>
+    <a class="rail-link" href="files.html"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg><span>Files</span></a>
+    <a class="rail-link active admin-only hidden" href="users.html"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c1-3.5 3.6-5 6.5-5s5.5 1.5 6.5 5"/><circle cx="17" cy="9" r="2.5"/><path d="M16 14.2c2.4.2 4.3 1.6 5.2 4.3"/></svg><span>Team</span></a>
+    <div class="rail-spacer"></div>
+    <button id="themeToggle" class="rail-btn" title="Light / dark mode"></button>
+    <button id="logoutBtn" class="rail-btn" title="Sign out">⎋</button>
+  </aside>
+  <header class="topbar">
+    <div class="title-wrap">
+      <button id="railToggle" class="rail-toggle" type="button" title="Hide / show the side menu" aria-label="Hide or show the side menu"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 6h16M4 12h16M4 18h16"/></svg></button>
+      <h1 class="page-title">Team access <small>Who can sign in</small></h1>
+    </div>
+    <div class="topbar-actions">
+      <button id="refreshBtn" title="Reload data">⟳ Refresh</button>
+      <button id="meChip" class="me-chip" title="Your account"></button>
+      <button class="btn-primary admin-only hidden" id="addUserBtn">+ Person</button>
+    </div>
+  </header>
+
+  <main class="container">
+    <section class="panel" style="padding:0"><div class="table-wrap" id="users"><div class="loading">Loading…</div></div></section>
+  </main>
+  <script src="config.js"></script>
+  <script src="app.js"></script>
+  <script>
+  (() => {
+    const A = ABCO, $ = A.$, $$ = A.$$, esc = A.esc;
+    if (!A.initPage()) return;
+    let users = [];
+
+    async function load() {
+      if (!A.isAdmin()) { $('#users').innerHTML = '<div class="error-box">Only admins can see this page.</div>'; return; }
+      const btn = $('#refreshBtn');
+      A.busy(btn, true, '⟳ Loading…');
+      try { const r = await A.apiGet('users'); users = r.users; render(); }
+      catch (err) { $('#users').innerHTML = `<div class="error-box">${esc(err.message)}</div>`; }
+      finally { A.busy(btn, false); }
+    }
+
+    function render() {
+      const sorted = users.slice().sort((a, b) => (b.active - a.active) || a.name.localeCompare(b.name));
+      $('#users').innerHTML = `<table><thead><tr><th>Name</th><th>Email</th><th>Role</th><th>Status</th><th>Last sign-in</th><th></th></tr></thead><tbody>
+        ${sorted.map(u => `<tr data-email="${esc(u.email)}"><td><b>${esc(u.name)}</b></td><td>${esc(u.email)}</td>
+          <td>${u.role === 'Admin' ? '<span class="chip chip-teal">Admin</span>' : '<span class="chip">Member</span>'}</td>
+          <td>${u.active ? 'Active' : '<span class="muted">Turned off</span>'}</td><td class="muted small">${esc(u.lastLogin || 'Never')}</td>
+          <td><button type="button" class="btn-sm edit">Edit</button></td></tr>`).join('')}</tbody></table>`;
+      $$('.edit').forEach(b => b.addEventListener('click', () => edit(users.find(u => u.email === b.closest('tr').dataset.email))));
+    }
+
+    function edit(u) {
+      const isNew = !u;
+      u = u || { email: '', name: '', role: 'Member', active: true };
+      const m = A.modal(isNew ? 'Add a person' : 'Edit ' + u.name, `<form class="form-grid">
+          <div class="form-group"><label>Name *</label><input name="name" required value="${esc(u.name)}" placeholder="e.g. Joe" /></div>
+          <div class="form-group"><label>Work email *</label><input name="email" type="email" required value="${esc(u.email)}" placeholder="name@abcoglazing.com" ${isNew ? '' : 'readonly'} /></div>
+          <div class="form-group"><label>Role</label><select name="role">${A.options(['Member', 'Admin'], u.role)}</select></div>
+          <div class="form-group" style="justify-content:flex-end"><label class="check"><input type="checkbox" name="active" ${u.active ? 'checked' : ''}/> Can sign in</label></div>
+          <p class="muted small form-full" style="margin:0">The name is what shows on notes and changes. Use the same spelling the team already uses (e.g. "Alex Razzaq") so their work lines up.</p>
+          <div class="modal-actions form-full"><button type="button" data-close>Cancel</button><button class="btn-primary">${isNew ? 'Add person' : 'Save'}</button></div>
+        </form>`);
+      $('form', m.el).addEventListener('submit', async e => {
+        e.preventDefault();
+        const f = e.target;
+        try {
+          await A.apiPost('saveUser', { user: { name: f.name.value, email: f.email.value, role: f.role.value, active: f.active.checked } });
+          A.toast(isNew ? 'Person added — they can sign in now' : 'Saved');
+          m.close(); load();
+        } catch (err) { A.toast(err.message, true); }
+      });
+    }
+
+    $('#addUserBtn').addEventListener('click', () => edit(null));
+    $('#refreshBtn').addEventListener('click', load);
+    load();
+  })();
+  </script>
+</body>
+</html>

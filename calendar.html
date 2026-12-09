@@ -1,0 +1,176 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="light">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>ABCO Glazing — Calendar</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Red+Hat+Display:wght@400;500;600;700&display=swap" />
+  <link rel="icon" href="logo.webp" />
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <aside class="rail" aria-label="Main">
+    <a class="rail-logo" href="index.html" title="ABCO Glazing"><img src="logo-light.webp" alt="ABCO Glazing" /></a>
+    <a class="rail-link" href="index.html"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 10.5 12 3l9 7.5"/><path d="M5 9.5V21h14V9.5"/><path d="M10 21v-6h4v6"/></svg><span>Hub</span></a>
+    <a class="rail-link" href="estimation.html"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="5" height="16" rx="1.5"/><rect x="10" y="4" width="5" height="11" rx="1.5"/><rect x="17" y="4" width="4" height="7" rx="1.5"/></svg><span>Estimation</span></a>
+    <a class="rail-link" href="pm.html"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="3" width="16" height="18" rx="1.5"/><path d="M4 9h16M4 15h16M12 3v18"/></svg><span>Project Management</span></a>
+    <a class="rail-link active" href="calendar.html"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/><path d="M8 14h2M14 14h2M8 17h2"/></svg><span>Calendar</span></a>
+    <a class="rail-link" href="tracking.html"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20V10M10 20V4M16 20v-8M22 20H2"/></svg><span>Tracking</span></a>
+    <a class="rail-link" href="files.html"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg><span>Files</span></a>
+    <a class="rail-link admin-only hidden" href="users.html"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c1-3.5 3.6-5 6.5-5s5.5 1.5 6.5 5"/><circle cx="17" cy="9" r="2.5"/><path d="M16 14.2c2.4.2 4.3 1.6 5.2 4.3"/></svg><span>Team</span></a>
+    <div class="rail-spacer"></div>
+    <button id="themeToggle" class="rail-btn" title="Light / dark mode"></button>
+    <button id="logoutBtn" class="rail-btn" title="Sign out">⎋</button>
+  </aside>
+  <header class="topbar">
+    <div class="title-wrap">
+      <button id="railToggle" class="rail-toggle" type="button" title="Hide / show the side menu" aria-label="Hide or show the side menu"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 6h16M4 12h16M4 18h16"/></svg></button>
+      <h1 class="page-title">Calendar <small>Bid due dates &amp; tasks</small></h1>
+    </div>
+    <div class="topbar-actions">
+      <button id="refreshBtn" title="Reload data">⟳ Refresh</button>
+      <button id="meChip" class="me-chip" title="Your account"></button>
+      <button class="btn-primary" id="addTaskBtn">+ Assign task</button>
+    </div>
+  </header>
+
+  <main class="container">
+    <div class="toolbar">
+      <div class="filters">
+        <div class="seg" style="margin:0"><button type="button" data-who="me" class="on">Mine</button><button type="button" data-who="all">Everyone</button></div>
+        <select id="fPerson"></select>
+        <label class="check"><input type="checkbox" id="showBids" checked /> Bid due dates</label>
+        <label class="check"><input type="checkbox" id="showTasks" checked /> Tasks</label>
+      </div>
+      <div class="filters">
+        <button type="button" id="prevBtn" aria-label="Previous month">‹</button>
+        <strong id="monthLabel" style="min-width:150px;text-align:center"></strong>
+        <button type="button" id="nextBtn" aria-label="Next month">›</button>
+        <button type="button" id="todayBtn">Today</button>
+      </div>
+    </div>
+    <section class="cal" id="cal"><div class="loading">Loading…</div></section>
+    <section class="panel" style="margin-top:1rem">
+      <h2>Next 14 days</h2>
+      <div id="agenda"></div>
+    </section>
+  </main>
+
+  <script src="config.js"></script>
+  <script src="app.js"></script>
+  <script>
+  (() => {
+    const A = ABCO, $ = A.$, $$ = A.$$, esc = A.esc, clean = A.clean;
+    if (!A.initPage()) return;
+    let S = { team: [], users: [], deals: [], reminders: [] };
+    let who = 'me';
+    const t0 = new Date();
+    let view = new Date(t0.getFullYear(), t0.getMonth(), 1);
+    const iso = d => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+
+    async function load() {
+      const btn = $('#refreshBtn');
+      A.busy(btn, true, '⟳ Loading…');
+      try {
+        S = await A.apiGet('calendar');
+        A.setTeam(S.team);
+        const p = $('#fPerson').value;
+        $('#fPerson').innerHTML = A.options(S.users.map(u => u.name), p, 'Anyone');
+        render();
+      } catch (err) { $('#cal').innerHTML = `<div class="error-box">${esc(err.message)}</div>`; }
+      finally { A.busy(btn, false); }
+    }
+
+    function items() {
+      const me = A.me(), person = $('#fPerson').value;
+      const match = name => (who === 'me' ? name === me : true) && (!person || name === person);
+      const out = [];
+      if ($('#showBids').checked) S.deals.filter(d => match(d.estimator) && d.stage !== 'Proposal Sent').forEach(d => out.push({
+        kind: 'bid', date: d.dueIso, time: d.dueTime, title: d.name, who: d.estimator || 'Unassigned', sub: d.gc, stage: d.stage, row: d.row }));
+      if ($('#showTasks').checked) S.reminders.filter(r => r.status === 'Open' && /^\d{4}-\d{2}-\d{2}/.test(r.due) && match(r.assignedTo)).forEach(r => out.push({
+        kind: 'task', date: r.due.slice(0, 10), time: r.due.slice(11, 16), title: r.text, who: r.assignedTo, sub: r.project, from: r.createdBy, id: r.id }));
+      return out.sort((a, b) => (a.date + (a.time || '99')).localeCompare(b.date + (b.time || '99')));
+    }
+    const t12 = (date, time) => time ? new Date(date + 'T' + time + ':00').toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' }) : '';
+    const chipCls = it => { const d = A.daysUntil(it.date); return 'cal-item cal-' + it.kind + (d !== null && d < 0 ? ' cal-over' : ''); };
+
+    function render() {
+      $('#monthLabel').textContent = view.toLocaleDateString('en-US', { month: 'long', year: 'numeric' });
+      const list = items();
+      const byDay = {};
+      list.forEach(it => { (byDay[it.date] = byDay[it.date] || []).push(it); });
+      const start = new Date(view); start.setDate(1 - start.getDay());
+      const today = A.todayIso();
+      let html = '<div class="cal-head">' + ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'].map(d => `<div>${d}</div>`).join('') + '</div><div class="cal-grid">';
+      for (let i = 0; i < 42; i++) {
+        const d = new Date(start); d.setDate(start.getDate() + i);
+        const k = iso(d), its = byDay[k] || [];
+        html += `<div class="cal-day ${d.getMonth() !== view.getMonth() ? 'out' : ''} ${k === today ? 'today' : ''}">
+          <div class="cal-num">${d.getDate()}</div>
+          ${its.slice(0, 4).map(it => `<button type="button" class="${chipCls(it)}" data-k="${esc(it.kind + '|' + (it.id || it.row) + '|' + it.date)}" title="${esc(it.title)}">
+            ${it.time ? `<b>${esc(t12(it.date, it.time))}</b> ` : ''}${esc(it.title)}</button>`).join('')}
+          ${its.length > 4 ? `<span class="muted small">+${its.length - 4} more</span>` : ''}
+        </div>`;
+      }
+      $('#cal').innerHTML = html + '</div>';
+      const soon = list.filter(it => { const x = A.daysUntil(it.date); return x !== null && x >= 0 && x <= 14; });
+      $('#agenda').innerHTML = soon.length ? soon.map(it => `<div class="rem-item" style="cursor:pointer" data-k="${esc(it.kind + '|' + (it.id || it.row) + '|' + it.date)}">
+          <span class="chip ${it.kind === 'bid' ? 'chip-teal' : 'chip-purple'}">${it.kind === 'bid' ? 'Bid due' : 'Task'}</span>
+          <div class="rem-main"><div class="rem-text">${it.kind === 'bid' ? A.projectLink(it.title, 'Estimation') : esc(it.title)}</div>
+          <div class="rem-meta">${esc(A.dueInfo(it.date + (it.time ? ' ' + it.time : '')).label)} · ${esc(it.who)}${it.sub ? ' · ' + (it.kind === 'task' ? A.projectLink(it.sub) : esc(it.sub)) : ''}</div></div></div>`).join('')
+        : '<div class="muted">Nothing due in the next 14 days.</div>';
+      $$('[data-k]').forEach(el => el.addEventListener('click', e => e.target.closest('a') || open(list.find(it => it.kind + '|' + (it.id || it.row) + '|' + it.date === el.dataset.k))));
+    }
+
+    function gcalUrl(it) {
+      const d = it.date.replace(/-/g, '');
+      let dates;
+      if (it.time) {
+        const [h, m] = it.time.split(':').map(Number);
+        const e = h * 60 + m + 30;
+        dates = `${d}T${it.time.replace(':', '')}00/${d}T${String(Math.floor(e / 60)).padStart(2, '0')}${String(e % 60).padStart(2, '0')}00`;
+      } else {
+        const n = new Date(it.date + 'T12:00:00'); n.setDate(n.getDate() + 1);
+        dates = `${d}/${iso(n).replace(/-/g, '')}`;
+      }
+      const title = (it.kind === 'bid' ? 'Bid due: ' : 'Task: ') + it.title;
+      const details = [it.sub, it.kind === 'bid' ? 'Estimator: ' + it.who + ' · Stage: ' + it.stage : 'Assigned to ' + it.who + (it.from ? ' by ' + it.from : '')].filter(Boolean).join('\n');
+      return A.gLink('https://calendar.google.com/calendar/render?action=TEMPLATE&text=' + encodeURIComponent(title) + '&dates=' + dates +
+        '&ctz=America%2FNew_York&details=' + encodeURIComponent(details));
+    }
+
+    function open(it) {
+      if (!it) return;
+      const due = it.date + (it.time ? ' ' + it.time : '');
+      const m = A.modal(it.kind === 'bid' ? 'Bid due' : 'Task', `<div class="stack">
+          <div><div class="set-name" style="font-size:1rem">${it.kind === 'bid' ? A.projectLink(it.title, 'Estimation') : esc(it.title)}</div>
+          <div class="muted">${esc(A.dueInfo(due).label)} · ${esc(it.who)}${it.sub ? ' · ' + (it.kind === 'task' ? A.projectLink(it.sub) : esc(it.sub)) : ''}${it.from ? ' · from ' + esc(it.from) : ''}</div></div>
+          <p class="muted small" style="margin:0">Put it on your own Google Calendar (${esc((A.session() || {}).email || '')}):</p>
+          <div class="modal-actions" style="justify-content:flex-start;margin-top:0">
+            <a class="btn btn-primary" href="${esc(gcalUrl(it))}" target="_blank" rel="noopener">Add to my Google Calendar ↗</a>
+            <button type="button" class="btn" data-mail>Email me an invite</button>
+            ${it.kind === 'bid' ? `<a class="btn" href="estimation.html?open=${encodeURIComponent(it.title)}">Open the bid</a>` : it.sub ? `<a class="btn" href="estimation.html?open=${encodeURIComponent(it.sub)}">Open the project</a>` : ''}
+          </div></div>`);
+      $('[data-mail]', m.el).addEventListener('click', async e => {
+        try {
+          A.busy(e.target, true, 'Sending…');
+          const r = await A.apiPost('emailInvite', { title: (it.kind === 'bid' ? 'Bid due: ' : 'Task: ') + it.title, due, details: [it.sub, 'From the ABCO team site'].filter(Boolean).join('\n') });
+          A.toast('Invite sent to ' + r.sentTo); m.close();
+        } catch (err) { A.busy(e.target, false); A.toast(err.message, true); }
+      });
+    }
+
+    $$('[data-who]').forEach(b => b.addEventListener('click', () => { who = b.dataset.who; $$('[data-who]').forEach(x => x.classList.toggle('on', x === b)); render(); }));
+    ['#fPerson', '#showBids', '#showTasks'].forEach(id => $(id).addEventListener('input', render));
+    $('#prevBtn').addEventListener('click', () => { view.setMonth(view.getMonth() - 1); render(); });
+    $('#nextBtn').addEventListener('click', () => { view.setMonth(view.getMonth() + 1); render(); });
+    $('#todayBtn').addEventListener('click', () => { view = new Date(t0.getFullYear(), t0.getMonth(), 1); render(); });
+    $('#addTaskBtn').addEventListener('click', () => A.reminderForm({ team: S.team, onSaved: load }));
+    $('#refreshBtn').addEventListener('click', load);
+    load();
+  })();
+  </script>
+</body>
+</html>

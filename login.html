@@ -1,0 +1,96 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="light">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>ABCO Glazing — Sign in</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Red+Hat+Display:wght@400;500;600;700&display=swap" />
+  <link rel="icon" href="logo.webp" />
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body class="login-body">
+  <main class="login">
+    <section class="login-brand">
+      <img class="login-logo" src="logo-light.webp" alt="ABCO Glazing" />
+      <div>
+        <p class="login-eyebrow">ABCO Glazing team</p>
+        <h1>Where light meets <span>craftsmanship.</span></h1>
+        <p class="login-sub">Bids, projects, notes and reminders for the whole team, in one place.</p>
+      </div>
+      <p class="login-foot">NY · NJ · PA</p>
+    </section>
+    <section class="login-panel">
+      <form class="login-card" id="emailStep">
+        <h2>Sign in</h2>
+        <p class="muted">Use your ABCO work email. We'll email you a 6-digit code.</p>
+        <div class="form-group"><label for="email">Work email</label><input id="email" name="email" type="email" autocomplete="email" placeholder="name@abcoglazing.com" required /></div>
+        <button class="btn-primary login-btn" id="sendBtn">Email me a code</button>
+        <div id="googleWrap" class="hidden"><div class="login-or"><span>or</span></div><div id="googleBtn"></div></div>
+      </form>
+      <form class="login-card hidden" id="codeStep">
+        <h2>Check your email</h2>
+        <p class="muted" id="codeHelp"></p>
+        <div class="form-group"><label for="code">6-digit code</label><input id="code" name="code" inputmode="numeric" autocomplete="one-time-code" maxlength="7" placeholder="123456" required /></div>
+        <p class="demo-code hidden" id="demoCode"></p>
+        <button class="btn-primary login-btn" id="verifyBtn">Sign in</button>
+        <div class="login-links"><button type="button" class="link-btn" id="backBtn">Use a different email</button><button type="button" class="link-btn" id="resendBtn">Send a new code</button></div>
+      </form>
+    </section>
+  </main>
+  <script src="config.js"></script>
+  <script src="app.js"></script>
+  <script>
+  (() => {
+    const A = ABCO, $ = A.$;
+    A.initPage();
+    const next = new URLSearchParams(location.search).get('next') || 'index.html';
+    const go = () => { location.href = /^[\w.-]+\.html(#[\w-]*)?$/.test(next) ? next : 'index.html'; };
+    if (A.session()) return go();
+    let email = '';
+
+    async function sendCode(btn) {
+      try {
+        A.busy(btn, true, 'Sending…');
+        const r = await A.apiPost('requestCode', { email });
+        $('#emailStep').classList.add('hidden');
+        $('#codeStep').classList.remove('hidden');
+        $('#codeHelp').innerHTML = `Hi ${A.esc(r.name)}, we sent a code to <b>${A.esc(email)}</b>. It works for 10 minutes.`;
+        const demo = $('#demoCode');
+        demo.classList.toggle('hidden', !r.demoCode);
+        if (r.demoCode) demo.innerHTML = `Demo only: your code is <b>${A.esc(r.demoCode)}</b> (the real site emails it).`;
+        setTimeout(() => $('#code').focus(), 50);
+      } catch (err) { A.toast(err.message, true); }
+      finally { A.busy(btn, false); }
+    }
+    function signedIn(r) { A.setSession({ token: r.token, ...r.user }); A.toast('Welcome, ' + r.user.name); setTimeout(go, 300); }
+
+    $('#emailStep').addEventListener('submit', e => { e.preventDefault(); email = $('#email').value.trim().toLowerCase(); sendCode($('#sendBtn')); });
+    $('#resendBtn').addEventListener('click', e => sendCode(e.target));
+    $('#backBtn').addEventListener('click', () => { $('#codeStep').classList.add('hidden'); $('#emailStep').classList.remove('hidden'); });
+    $('#codeStep').addEventListener('submit', async e => {
+      e.preventDefault();
+      const btn = $('#verifyBtn');
+      try { A.busy(btn, true, 'Checking…'); signedIn(await A.apiPost('verifyCode', { email, code: $('#code').value })); }
+      catch (err) { A.busy(btn, false); A.toast(err.message, true); }
+    });
+
+    // Optional "Sign in with Google" — shows only when GOOGLE_CLIENT_ID is set in Apps Script
+    A.apiGet('config').then(c => {
+      if (!c.googleClientId) return;
+      const s = document.createElement('script');
+      s.src = 'https://accounts.google.com/gsi/client';
+      s.onload = () => {
+        google.accounts.id.initialize({ client_id: c.googleClientId, hd: 'abcoglazing.com', callback: async res => {
+          try { signedIn(await A.apiPost('verifyGoogle', { credential: res.credential })); } catch (err) { A.toast(err.message, true); }
+        } });
+        google.accounts.id.renderButton($('#googleBtn'), { theme: 'outline', size: 'large', width: 320, text: 'signin_with' });
+        $('#googleWrap').classList.remove('hidden');
+      };
+      document.head.appendChild(s);
+    }).catch(() => {});
+  })();
+  </script>
+</body>
+</html>

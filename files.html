@@ -1,0 +1,154 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="light">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>ABCO Glazing — Files</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Red+Hat+Display:wght@400;500;600;700&display=swap" />
+  <link rel="icon" href="logo.webp" />
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <aside class="rail" aria-label="Main">
+    <a class="rail-logo" href="index.html" title="ABCO Glazing"><img src="logo-light.webp" alt="ABCO Glazing" /></a>
+    <a class="rail-link" href="index.html"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 10.5 12 3l9 7.5"/><path d="M5 9.5V21h14V9.5"/><path d="M10 21v-6h4v6"/></svg><span>Hub</span></a>
+    <a class="rail-link" href="estimation.html"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="5" height="16" rx="1.5"/><rect x="10" y="4" width="5" height="11" rx="1.5"/><rect x="17" y="4" width="4" height="7" rx="1.5"/></svg><span>Estimation</span></a>
+    <a class="rail-link" href="pm.html"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="3" width="16" height="18" rx="1.5"/><path d="M4 9h16M4 15h16M12 3v18"/></svg><span>Project Management</span></a>
+    <a class="rail-link" href="calendar.html"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/><path d="M8 14h2M14 14h2M8 17h2"/></svg><span>Calendar</span></a>
+    <a class="rail-link" href="tracking.html"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20V10M10 20V4M16 20v-8M22 20H2"/></svg><span>Tracking</span></a>
+    <a class="rail-link active" href="files.html"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg><span>Files</span></a>
+    <a class="rail-link admin-only hidden" href="users.html"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c1-3.5 3.6-5 6.5-5s5.5 1.5 6.5 5"/><circle cx="17" cy="9" r="2.5"/><path d="M16 14.2c2.4.2 4.3 1.6 5.2 4.3"/></svg><span>Team</span></a>
+    <div class="rail-spacer"></div>
+    <button id="themeToggle" class="rail-btn" title="Light / dark mode"></button>
+    <button id="logoutBtn" class="rail-btn" title="Sign out">⎋</button>
+  </aside>
+  <header class="topbar">
+    <div class="title-wrap">
+      <button id="railToggle" class="rail-toggle" type="button" title="Hide / show the side menu" aria-label="Hide or show the side menu"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 6h16M4 12h16M4 18h16"/></svg></button>
+      <h1 class="page-title">Files <small>Drawings, quotes, proposals and project documents</small></h1>
+    </div>
+    <div class="topbar-actions">
+      <button id="refreshBtn" title="Reload data">⟳ Refresh</button>
+      <button id="meChip" class="me-chip" title="Your account"></button>
+    </div>
+  </header>
+
+  <main class="container">
+    <div class="toolbar">
+      <div class="filters">
+        <input id="q" type="text" placeholder="Search files or projects…" />
+        <div class="seg" style="margin:0" id="boardSeg">
+          <button type="button" data-b="" class="on">All</button><button type="button" data-b="Estimation">Estimation</button><button type="button" data-b="PM">Project Management</button>
+        </div>
+        <select id="fProject"></select>
+      </div>
+      <div class="filters">
+        <button type="button" id="driveBtn" class="btn-primary">Open ABCO Drive ↗</button>
+      </div>
+    </div>
+
+    <section class="panel">
+      <h2>Upload to a project</h2>
+      <div class="up-row">
+        <label>Board<select id="uBoard"><option value="Estimation">Estimation</option><option value="PM">Project Management</option></select></label>
+        <label>Project<select id="uProject"></select></label>
+        <label>Drive folder<select id="uSub"></select></label>
+        <label class="btn-primary up-pick">Choose files…<input id="uFiles" type="file" multiple hidden /></label>
+        <button type="button" id="uOpen">Open project folder ↗</button>
+      </div>
+      <div class="x-path" id="uPath" style="margin-top:.8rem"></div>
+      <div class="drop-files" id="drop">…or drop files here</div>
+    </section>
+
+    <section class="panel">
+      <h2>All files <span class="muted small" id="count"></span></h2>
+      <div class="table-wrap" id="tbl"><div class="loading">Loading…</div></div>
+    </section>
+  </main>
+
+  <script src="config.js"></script>
+  <script src="app.js"></script>
+  <script>
+  (() => {
+    const A = ABCO, $ = A.$, $$ = A.$$, esc = A.esc;
+    if (!A.initPage()) return;
+    let S = null, board = '';
+    const P = new URLSearchParams(location.search);
+
+    async function load() {
+      const btn = $('#refreshBtn');
+      A.busy(btn, true, '⟳ Loading…');
+      try {
+        S = await A.apiGet('files');
+        if (P.get('board')) { $('#uBoard').value = P.get('board'); }
+        fillUpload();
+        if (P.get('project')) { $('#uProject').value = P.get('project'); $('#q').value = P.get('project'); showPath(); }
+        render();
+      } catch (err) { $('#tbl').innerHTML = `<div class="error-box">${esc(err.message)}</div>`; }
+      finally { A.busy(btn, false); }
+    }
+    function fillUpload() {
+      const b = $('#uBoard').value, cur = $('#uProject').value, sub = $('#uSub').value;
+      $('#uProject').innerHTML = A.options([...new Set(S.projects[b] || [])].sort((x, y) => x.localeCompare(y)), cur, 'Pick a project…');
+      $('#uSub').innerHTML = A.options(S.subfolders[b] || [], sub);
+      showPath();
+      const all = [...new Set(S.files.filter(f => !board || f.board === board).map(f => f.project).filter(Boolean))].sort((x, y) => x.localeCompare(y));
+      const fp = $('#fProject').value;
+      $('#fProject').innerHTML = A.options(all, fp, 'All projects');
+    }
+    function showPath() {
+      const p = $('#uProject').value, sub = $('#uSub').value;
+      $('#uPath').innerHTML = p ? `Saves to 📁 ${[S.rootName || 'ABCO GLAZING HUB', sub, p].filter(Boolean).map(esc).join(' <span class="muted">›</span> ')}
+          <span class="muted small">— the project's folder inside ${esc(sub)} is made automatically the first time a file goes in.</span>`
+        : `<span class="muted">Pick a project. Files go into ${esc(S.rootName || 'ABCO GLAZING HUB')} › Takeoffs / Quotes / Invoice … › project name.</span>`;
+    }
+    const kind = f => { const n = (f.name || '').toLowerCase(), t = (f.type || '').toLowerCase();
+      if (/pdf/.test(t) || n.endsWith('.pdf')) return '📄'; if (/image/.test(t) || /\.(png|jpe?g|heic|gif|webp)$/.test(n)) return '🖼️';
+      if (/sheet|excel|csv/.test(t) || /\.(xlsx?|csv)$/.test(n)) return '📊'; if (/dwg|cad/.test(t) || /\.(dwg|dxf)$/.test(n)) return '📐';
+      if (/link/.test(t)) return '🔗'; if (/mail|eml/.test(t)) return '✉️'; return '📎'; };
+    function render() {
+      $$('#boardSeg button').forEach(b => b.classList.toggle('on', b.dataset.b === board));
+      const q = A.norm($('#q').value), proj = $('#fProject').value;
+      const list = S.files.filter(f => (!board || f.board === board) && (!proj || f.project === proj) && (!q || A.norm([f.name, f.project, f.by, f.note].join(' ')).includes(q)));
+      $('#count').textContent = `${list.length} of ${S.files.length}`;
+      $('#tbl').innerHTML = list.length ? `<table class="num-table files-table"><thead><tr><th></th><th>File</th><th>Project</th><th>Board</th><th>Added</th><th>By</th><th>Size</th></tr></thead><tbody>${list.slice(0, 500).map(f => `<tr>
+          <td>${kind(f)}</td><td class="f-name">${f.url ? `<a href="${esc(A.gLink(f.url))}" target="_blank" rel="noopener">${esc(f.name || 'file')}</a>` : esc(f.name)}${f.note ? `<div class="muted small clamp">${esc(f.note)}</div>` : ''}</td>
+          <td>${A.projectLink(f.project, f.board)} <button type="button" class="link-btn f-proj small" data-b="${esc(f.board)}" data-p="${esc(f.project)}" title="Show only this project's files">filter</button></td>
+          <td><span class="chip ${f.board === 'PM' ? 'chip-purple' : 'chip-teal'}">${f.board === 'PM' ? 'Project Mgmt' : 'Estimation'}</span></td>
+          <td>${esc(A.prettyDate(String(f.added || '').slice(0, 10)))}</td><td>${esc(f.by || '')}</td><td>${f.sizeKb ? esc(f.sizeKb >= 1024 ? (f.sizeKb / 1024).toFixed(1) + ' MB' : Math.round(f.sizeKb) + ' KB') : ''}</td></tr>`).join('')}</tbody></table>`
+        : '<div class="muted">No files match. Upload one above, or open the Drive folder.</div>';
+      $$('.f-proj').forEach(b => b.addEventListener('click', () => { $('#uBoard').value = b.dataset.b === 'PM' ? 'PM' : 'Estimation'; fillUpload(); $('#uProject').value = b.dataset.p; $('#fProject').value = b.dataset.p; showPath(); render(); }));
+    }
+    async function doUpload(files) {
+      const project = $('#uProject').value;
+      if (!project) { A.toast('Pick the project first', true); $('#uProject').focus(); return; }
+      if (!files.length) return;
+      try { const n = await A.uploadFiles([...files], { board: $('#uBoard').value, project, sub: $('#uSub').value }); if (n) { A.toast(`${n} file${n === 1 ? '' : 's'} saved to Drive`); load(); } }
+      catch (err) { A.toast(err.message, true); }
+    }
+
+    $$('#boardSeg button').forEach(b => b.addEventListener('click', () => { board = b.dataset.b; $('#fProject').value = ''; fillUpload(); render(); }));
+    $('#q').addEventListener('input', render);
+    $('#fProject').addEventListener('input', render);
+    $('#uBoard').addEventListener('input', fillUpload);
+    ['#uProject', '#uSub'].forEach(id => $(id).addEventListener('input', showPath));
+    $('#uFiles').addEventListener('change', e => { doUpload(e.target.files); e.target.value = ''; });
+    const drop = $('#drop');
+    ['dragenter', 'dragover'].forEach(t => drop.addEventListener(t, e => { e.preventDefault(); drop.classList.add('over'); }));
+    ['dragleave', 'drop'].forEach(t => drop.addEventListener(t, () => drop.classList.remove('over')));
+    drop.addEventListener('drop', e => { e.preventDefault(); doUpload(e.dataTransfer.files); });
+    $('#driveBtn').addEventListener('click', () => { if (S && S.rootUrl) window.open(A.gLink(S.rootUrl), '_blank', 'noopener'); else A.toast('Drive folder not set up yet', true); });
+    $('#uOpen').addEventListener('click', async () => {
+      const project = $('#uProject').value; if (!project) { A.toast('Pick the project first', true); return; }
+      const w = window.open('about:blank', '_blank');
+      try { const r = await A.apiPost('dealFolder', { board: $('#uBoard').value, project, sub: $('#uSub').value }); if (w) w.location = A.gLink(r.url); else window.open(A.gLink(r.url), '_blank'); }
+      catch (err) { if (w) w.close(); A.toast(err.message, true); }
+    });
+    $('#refreshBtn').addEventListener('click', load);
+    load();
+  })();
+  </script>
+</body>
+</html>

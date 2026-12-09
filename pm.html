@@ -1,0 +1,372 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="light">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>ABCO Glazing — Project Management Pipeline</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Red+Hat+Display:wght@400;500;600;700&display=swap" />
+  <link rel="icon" href="logo.webp" />
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <aside class="rail" aria-label="Main">
+    <a class="rail-logo" href="index.html" title="ABCO Glazing"><img src="logo-light.webp" alt="ABCO Glazing" /></a>
+    <a class="rail-link" href="index.html"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 10.5 12 3l9 7.5"/><path d="M5 9.5V21h14V9.5"/><path d="M10 21v-6h4v6"/></svg><span>Hub</span></a>
+    <a class="rail-link" href="estimation.html"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="5" height="16" rx="1.5"/><rect x="10" y="4" width="5" height="11" rx="1.5"/><rect x="17" y="4" width="4" height="7" rx="1.5"/></svg><span>Estimation</span></a>
+    <a class="rail-link active" href="pm.html"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="3" width="16" height="18" rx="1.5"/><path d="M4 9h16M4 15h16M12 3v18"/></svg><span>Project Management</span></a>
+    <a class="rail-link" href="calendar.html"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/><path d="M8 14h2M14 14h2M8 17h2"/></svg><span>Calendar</span></a>
+    <a class="rail-link" href="tracking.html"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20V10M10 20V4M16 20v-8M22 20H2"/></svg><span>Tracking</span></a>
+    <a class="rail-link" href="files.html"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg><span>Files</span></a>
+    <a class="rail-link admin-only hidden" href="users.html"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c1-3.5 3.6-5 6.5-5s5.5 1.5 6.5 5"/><circle cx="17" cy="9" r="2.5"/><path d="M16 14.2c2.4.2 4.3 1.6 5.2 4.3"/></svg><span>Team</span></a>
+    <div class="rail-spacer"></div>
+    <button id="themeToggle" class="rail-btn" title="Light / dark mode"></button>
+    <button id="logoutBtn" class="rail-btn" title="Sign out">⎋</button>
+  </aside>
+  <header class="topbar">
+    <div class="title-wrap">
+      <button id="railToggle" class="rail-toggle" type="button" title="Hide / show the side menu" aria-label="Hide or show the side menu"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 6h16M4 12h16M4 18h16"/></svg></button>
+      <h1 class="page-title">Project Management Pipeline <small>Active projects</small></h1>
+    </div>
+    <div class="topbar-actions">
+      <button id="refreshBtn" title="Reload data">⟳ Refresh</button>
+      <button id="meChip" class="me-chip" title="Change who you are"></button>
+      <button class="btn-primary" id="newPmBtn">+ Project</button>
+    </div>
+  </header>
+
+  <main class="container">
+    <section class="kpi-grid" id="kpis"></section>
+
+    <div class="toolbar">
+      <div class="filters">
+        <input type="text" id="q" placeholder="Search project, GC, next actions, notes…" />
+        <select id="fStage"></select>
+        <select id="fPm"></select>
+        <select id="fPriority"></select>
+        <select id="fSourceP"><option value="">All projects</option><option value="won">Won from Estimation</option><option value="quiet">No update in 7+ days</option></select>
+      </div>
+      <span class="muted small" id="loadedAt"></span>
+    </div>
+
+    <div class="tabs">
+      <button class="tab-btn active" data-tab="tBoard">Board</button>
+      <button class="tab-btn" data-tab="tNext">What to do next</button>
+      <button class="tab-btn" data-tab="tUpdates">PM Updates</button>
+      <button class="tab-btn" data-tab="tParser">Email &amp; Notes Parser <span class="badge-count hidden" id="parseBadge"></span></button>
+      <button class="tab-btn" data-tab="tRemind">Tasks &amp; Alerts <span class="badge-count hidden" id="remBadge"></span></button>
+    </div>
+
+    <section id="tBoard" class="tab-panel">
+      <div class="table-bar"><div class="seg view-seg" id="viewSeg"></div><button type="button" class="btn-sm hidden" id="csvBtn">⬇ Export to Excel (CSV)</button></div>
+      <div class="kanban-board" id="board"><div class="loading">Loading projects…</div></div>
+      <div class="table-scroll hidden" id="tableView"></div>
+    </section>
+
+    <section id="tNext" class="tab-panel panel hidden"></section>
+
+    <section id="tUpdates" class="tab-panel panel hidden">
+      <div class="toolbar"><div class="filters"><select id="fUpdProject"></select><input type="text" id="qUpd" placeholder="Search updates…" /></div></div>
+      <div id="updates"></div>
+    </section>
+
+    <section id="tParser" class="tab-panel hidden"></section>
+
+    <section id="tRemind" class="tab-panel hidden">
+      <div class="two-col">
+        <div class="panel"><h2>Needs attention</h2><div id="alerts"></div></div>
+        <div class="panel"><h2>Tasks <button class="btn-sm" id="addRemBtn">+ Assign task</button></h2><div id="reminders"></div></div>
+      </div>
+    </section>
+  </main>
+
+  <script src="config.js"></script>
+  <script src="app.js"></script>
+  <script>
+  (() => {
+    const A = ABCO, I = A.icons, cfg = A.cfg, $ = A.$, $$ = A.$$, esc = A.esc, clean = A.clean;
+    let S = { team: [], projects: [], updates: [], pmStages: [], reminders: [], alerts: [], settings: [], parserEmails: [], dealNames: [] };
+    let dragged = null;
+    let kpiF = '';
+    let view = () => 'board';
+    let opened = false;
+
+    if (!A.initPage()) return;
+    view = A.viewSwitch($('#viewSeg'), 'pm', v => {
+      $('#board').classList.toggle('hidden', v === 'table'); $('#tableView').classList.toggle('hidden', v !== 'table'); $('#csvBtn').classList.toggle('hidden', v !== 'table');
+      if (S.projects.length) renderBoard();
+    });
+    A.setOpener('PM', name => { const p = A.findByName(S.projects, name); if (p) { openProject(p.row); return true; } return false; });
+    let nextMounted = false;
+    A.wireTabs(document, tab => {
+      if (tab === 'tNext') { if (!nextMounted) { nextMounted = true; A.mountNextUp($('#tNext'), { board: 'PM', onOpen: it => openProject(it.row) }); } else $('#tNext')._redraw(); }
+    });
+
+    async function load(quiet = false) {
+      const btn = $('#refreshBtn');
+      A.busy(btn, true, '⟳ Loading…');
+      try {
+        S = await A.apiGet('pm');
+        A.setTeam(S.team);
+        fillFilters();
+        renderAll();
+        if (!opened) { opened = true; A.handleOpenParam('PM', name => { const p = A.findByName(S.projects, name); if (p) { openProject(p.row); return true; } return false; }); }
+        $('#loadedAt').textContent = 'Updated ' + new Date().toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
+      } catch (err) {
+        if (!quiet) $('#board').innerHTML = `<div class="error-box">${esc(err.message)}</div>`;
+        A.toast(err.message, true);
+      } finally { A.busy(btn, false); }
+    }
+    const uniq = arr => [...new Set(arr.filter(Boolean))];
+    const team = () => S.team.map(t => t.name);
+    const pmPeople = () => uniq([...S.team.filter(t => /project/i.test(t.dept)).map(t => t.name), ...team()]);
+    const projectNames = () => S.projects.map(p => p.name);
+
+    function fillFilters() {
+      const sg = $('#fStage').value, a = $('#fPm').value, b = $('#fPriority').value, c = $('#fUpdProject').value;
+      $('#fStage').innerHTML = A.options(S.pmStages, sg, 'All stages');
+      $('#fPm').innerHTML = A.options([...pmPeople(), 'Unassigned'], a, 'All project managers');
+      $('#fPriority').innerHTML = A.options(cfg.PM_PRIORITIES, b, 'All priorities');
+      $('#fUpdProject').innerHTML = A.options(uniq([...projectNames(), ...S.updates.map(u => u.project)]), c, 'All projects');
+    }
+    function renderAll() { renderKpis(); renderBoard(); renderUpdates(); renderRemindTab(); renderParser(); }
+
+    function renderKpis() {
+      const p = S.projects;
+      const total = p.reduce((s, x) => s + (x.amount || 0), 0);
+      const tiles = [
+        ['Active Projects', p.length, '', ''],
+        ['Pipeline Value', A.money(total), '', ''],
+        ['Urgent / High', p.filter(x => ['Urgent', 'High'].includes(x.priority)).length, 'warn', 'urgent'],
+        ['Blocked / Hold', p.filter(x => x.stage === 'Blocked / Hold').length, 'danger', 'blocked'],
+        ['No PM', p.filter(x => !x.pm).length, '', 'nopm'],
+        ['Updates This Week', S.updates.filter(u => { const d = A.daysUntil(u.date.slice(0, 10)); return d !== null && d >= -7; }).length, '', 'updates'],
+      ];
+      $('#kpis').innerHTML = tiles.map(([l, v, c, f]) => `<div class="kpi-tile clickable ${v && c ? c : ''} ${kpiF && kpiF === f ? 'on' : ''}" data-f="${f}" title="Click to filter">
+        <div class="kpi-label">${esc(l)}</div><div class="kpi-value">${esc(v)}</div></div>`).join('');
+      $$('#kpis .kpi-tile').forEach(t => t.addEventListener('click', () => {
+        const f = t.dataset.f;
+        if (f === 'updates') { $('[data-tab="tUpdates"]').click(); return; }
+        kpiF = kpiF === f ? '' : f;
+        $('[data-tab="tBoard"]').click();
+        renderKpis(); renderBoard();
+      }));
+    }
+
+    function filtered() {
+      const q = $('#q').value.toLowerCase().trim();
+      const pm = $('#fPm').value, pr = $('#fPriority').value, sg = $('#fStage').value, sp = $('#fSourceP').value;
+      return S.projects.filter(p =>
+        (!sg || p.stage === sg) && (!sp || (sp === 'won' ? !!p.source : quietDays(p) === null || quietDays(p) >= 7)) &&
+        (!pm || (pm === 'Unassigned' ? !p.pm : p.pm === pm)) && (!pr || p.priority === pr) &&
+        (!kpiF || (kpiF === 'urgent' ? ['Urgent', 'High'].includes(p.priority) : kpiF === 'blocked' ? p.stage === 'Blocked / Hold' : kpiF === 'nopm' ? !p.pm : true)) &&
+        (!q || [p.name, p.gc, p.pm, p.next, p.notes, p.updates].join(' ').toLowerCase().includes(q)));
+    }
+
+    const lastUpd = p => p.lastUpdate || ((S.updates.find(u => A.norm(u.project) === A.norm(p.name)) || {}).date || '').slice(0, 10);
+    function quietDays(p) { const x = A.daysUntil(lastUpd(p)); return x === null ? null : -x; }
+    const TCOLS = [
+      { key: 'name', label: 'Project', get: p => p.name, html: p => A.projectLink(p.name, 'PM'), cls: 't-name' },
+      { key: 'stage', label: 'Stage', get: p => p.stage, sort: p => S.pmStages.indexOf(p.stage) },
+      { key: 'pm', label: 'Project manager', get: p => p.pm || 'Unassigned' },
+      { key: 'amount', label: 'Amount', get: p => p.amount ? A.money(p.amount) : '', sort: p => p.amount || 0, num: true, csv: p => p.amount || '' },
+      { key: 'gc', label: 'GC / Client', get: p => p.gc, cls: 't-wrap' },
+      { key: 'priority', label: 'Priority', get: p => p.priority || 'Normal', sort: p => ['Urgent', 'High', 'Medium', 'Normal', 'Low'].indexOf(p.priority || 'Normal'),
+        html: p => `<span class="pill pill-${esc((p.priority || 'Normal').toLowerCase())}">${esc(p.priority || 'Normal')}</span>` },
+      { key: 'next', label: 'Next action', get: p => p.next, cls: 't-wrap' },
+      { key: 'upd', label: 'Last update', get: p => { const q = quietDays(p); return q === null ? '' : q === 0 ? 'Today' : q + 'd ago'; }, sort: p => { const q = quietDays(p); return q === null ? 9999 : q; }, num: true,
+        html: p => { const q = quietDays(p); return q === null ? '<span class="due-soon">never</span>' : `<span class="${q >= 7 ? 'due-soon' : ''}">${q === 0 ? 'Today' : q + 'd ago'}</span>`; } },
+      { key: 'days', label: 'Days in stage', get: p => { const x = A.daysUntil(p.stageSince); return x === null ? '' : -x; }, sort: p => { const x = A.daysUntil(p.stageSince); return x === null ? -1 : -x; }, num: true },
+      { key: 'source', label: 'From Estimation', get: p => p.source ? 'Yes' : '', html: p => p.source ? `<span class="chip chip-teal" title="${esc(p.source)}">🏆 Won</span>` : '' },
+    ];
+    function renderTable() { A.dataTable($('#tableView'), { cols: TCOLS, rows: filtered(), onRow: p => openProject(p.row), key: 'pm', empty: 'No projects match these filters.' }); }
+    $('#csvBtn').addEventListener('click', () => A.downloadCsv(`ABCO Project Management ${A.todayIso()}.csv`, TCOLS, filtered()));
+    function renderBoard() {
+      if (view() === 'table') { renderTable(); return; }
+      const items = filtered();
+      const cols = S.pmStages.map(s => [s, items.filter(p => p.stage === s)]);
+      const other = items.filter(p => !S.pmStages.includes(p.stage));
+      if (other.length) cols.push(['⚠ Other stage', other]);
+      $('#board').innerHTML = cols.map(([stage, list]) => `
+        <div class="kanban-col ${stage.startsWith('⚠') ? 'col-warn' : ''}" data-stage="${esc(stage)}">
+          <div class="col-header"><span class="col-title">${esc(stage)}</span>
+            <span class="col-meta">${A.money(list.reduce((s, p) => s + (p.amount || 0), 0))} · ${list.length} project${list.length === 1 ? '' : 's'}</span></div>
+          <div class="col-cards">${list.map(card).join('') || '<div class="col-empty">No projects</div>'}</div>
+        </div>`).join('');
+    }
+
+    function card(p) {
+      const pr = p.priority || 'Normal';
+      const last = S.updates.find(u => A.norm(u.project) === A.norm(p.name));
+      return `<div class="card" draggable="true" data-row="${p.row}">
+        <div class="card-head"><div class="card-title">${esc(p.name)}</div><span class="pill pill-${esc(pr.toLowerCase())}">${esc(pr)}</span></div>
+        ${p.amount ? `<div class="card-amount">${A.money(p.amount)}</div>` : ''}
+        <div class="card-line">${I.user}${p.pm ? esc(p.pm) : '<i>Unassigned</i>'}</div>
+        ${p.gc ? `<div class="card-line">${I.gc}<span class="ellip">${esc(p.gc)}</span></div>` : ''}
+        ${p.next ? `<div class="note-box">${esc(p.next)}</div>` : ''}
+        ${p.source ? '<div class="card-chip-row"><span class="chip chip-teal" title="' + esc(p.source) + '">🏆 Won from Estimation</span></div>' : ''}
+        ${(() => { const lu = p.lastUpdate || (last ? last.date.slice(0, 10) : ''); const q = lu ? -A.daysUntil(lu) : null;
+          const ss = p.stageSince ? -A.daysUntil(p.stageSince) : null;
+          return lu || ss !== null ? `<div class="card-foot"><span class="${q !== null && q >= 7 ? 'due-soon' : 'muted'}">${lu ? (q === 0 ? 'Updated today' : `Updated ${q}d ago`) : ''}</span>${ss !== null ? `<span class="muted">${ss}d in stage</span>` : ''}</div>` : ''; })()}
+      </div>`;
+    }
+
+    const board = $('#board');
+    board.addEventListener('click', e => { const c = e.target.closest('.card'); if (c) openProject(+c.dataset.row); });
+    board.addEventListener('dragstart', e => { const c = e.target.closest('.card'); if (!c) return; dragged = +c.dataset.row; c.classList.add('dragging'); });
+    board.addEventListener('dragend', e => { const c = e.target.closest('.card'); if (c) c.classList.remove('dragging'); });
+    board.addEventListener('dragover', e => { const col = e.target.closest('.kanban-col'); if (col) { e.preventDefault(); col.classList.add('drag-over'); } });
+    board.addEventListener('dragleave', e => { const col = e.target.closest('.kanban-col'); if (col && !col.contains(e.relatedTarget)) col.classList.remove('drag-over'); });
+    board.addEventListener('drop', async e => {
+      const col = e.target.closest('.kanban-col');
+      if (!col) return;
+      e.preventDefault();
+      col.classList.remove('drag-over');
+      const stage = col.dataset.stage;
+      const p = S.projects.find(x => x.row === dragged);
+      if (!p || stage.startsWith('⚠') || p.stage === stage) return;
+      const prev = p.stage;
+      p.stage = stage;
+      renderKpis(); renderBoard();
+      try { await savePm(p, { stage }, `Moved to ${stage}`); load(true); }
+      catch (err) { p.stage = prev; renderKpis(); renderBoard(); A.toast(err.message, true); }
+    });
+
+    async function savePm(p, changes, msg) {
+      await A.ensureMe();
+      const r = await A.apiPost('updatePm', { row: p.row, name: p.name, changes });
+      A.toast(r.changed ? msg : 'No changes');
+      return r;
+    }
+
+    function openProject(row) {
+      const p = S.projects.find(x => x.row === row);
+      if (!p) return A.toast('Project not found — press Refresh', true);
+      const ups = S.updates.filter(u => A.norm(u.project) === A.norm(p.name)).slice(0, 10);
+      const openRem = S.reminders.filter(r => r.status === 'Open' && A.norm(r.project) === A.norm(p.name));
+      const m = A.modal(p.name, `
+        <form id="pmForm" class="form-grid three">
+          <div class="form-group form-full"><label>Project name *</label><input name="name" value="${esc(p.name)}" /></div>
+          <div class="form-group"><label>Stage</label><select name="stage">${A.options(uniq([...S.pmStages, p.stage]), p.stage)}</select></div>
+          <div class="form-group"><label>Project manager</label><select name="pm">${A.options(uniq([...pmPeople(), p.pm]), p.pm, 'Unassigned')}</select></div>
+          <div class="form-group"><label>Priority</label><select name="priority">${A.options(uniq([...cfg.PM_PRIORITIES, p.priority]), p.priority || 'Normal')}</select></div>
+          <div class="form-group"><label>Amount</label><input name="amount" value="${esc(p.amountText)}" placeholder="$0" /></div>
+          <div class="form-group" style="grid-column: span 2"><label>GC / Client</label><input name="gc" value="${esc(p.gc)}" /></div>
+          <div class="form-group form-full"><label>Next actions (shown on the card)</label><textarea name="next" rows="3">${esc(p.next)}</textarea></div>
+          <div class="form-group form-full"><label>Notes (address, order numbers…)</label><textarea name="notes" rows="2">${esc(p.notes)}</textarea></div>
+          <div class="form-group form-full"><label>Updates</label><input name="updates" value="${esc(p.updates)}" /></div>
+          <div class="modal-actions form-full"><button type="button" data-close>Close</button><button class="btn-primary" id="savePmBtn">Save changes</button></div>
+        </form>
+
+        <div class="section-title">Daily update</div>
+        <form id="updForm" class="form-grid">
+          <div class="form-group form-full"><label>What happened today?</label><textarea name="update" rows="2" placeholder="e.g. Glass delivered to site, install starts Monday"></textarea></div>
+          <div class="form-group form-full"><label>Next actions / blockers</label><textarea name="next" rows="2"></textarea></div>
+          <div class="form-group form-full" style="flex-direction:row;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:.5rem">
+            <label class="check"><input type="checkbox" name="replaceNext" checked /> Also put these next actions on the card</label>
+            <div class="filters"><button type="button" class="btn-sm" id="pRem">Assign task</button><button class="btn-primary btn-sm">Log update</button></div>
+          </div>
+        </form>
+        ${openRem.length ? `<div class="rem-list" style="margin-top:.5rem">${openRem.map(r => `<div class="rem-item"><span class="muted">•</span><div class="rem-main"><div class="rem-text">${esc(r.text)}</div><div class="rem-meta">${esc(r.assignedTo)} · ${esc(A.dueInfo(r.due).label)}</div></div></div>`).join('')}</div>` : ''}
+        <div style="margin-top:.6rem">${ups.length ? ups.map(u => `<div class="feed-item"><div class="feed-meta"><b>${esc(u.date)}</b> · ${esc(u.pm)} ${u.stage ? `<span class="chip chip-teal">${esc(u.stage)}</span>` : ''}</div>
+          <div class="feed-body">${esc(u.update)}</div>${u.next && u.next !== u.update ? `<div class="note-box">${esc(u.next)}</div>` : ''}</div>`).join('') : '<div class="muted small">No updates logged yet.</div>'}</div>
+
+        <div class="section-title">Files &amp; emails</div>
+        <div id="pExtras"></div>`, { wide: true });
+
+      A.mountExtras($('#pExtras', m.el), { board: 'PM', project: p.name });
+
+      $('#pmForm', m.el).addEventListener('submit', async e => {
+        e.preventDefault();
+        const fd = new FormData(e.target);
+        const changes = {};
+        const cur = { name: p.name, stage: p.stage, pm: p.pm, priority: p.priority || 'Normal', amount: p.amountText, gc: p.gc, next: p.next, notes: p.notes, updates: p.updates };
+        Object.keys(cur).forEach(k => { const v = String(fd.get(k) ?? '').trim(); if (v !== clean(cur[k])) changes[k] = v; });
+        if (changes.name === '') return A.toast('Project name is required', true);
+        if (!Object.keys(changes).length) return A.toast('Nothing changed');
+        const btn = $('#savePmBtn', m.el);
+        try { A.busy(btn, true, 'Saving…'); await savePm(p, changes, 'Saved'); m.close(); load(true); }
+        catch (err) { A.busy(btn, false); A.toast(err.message, true); }
+      });
+      $('#updForm', m.el).addEventListener('submit', async e => {
+        e.preventDefault();
+        const fd = Object.fromEntries(new FormData(e.target).entries());
+        if (!fd.update.trim() && !fd.next.trim()) return A.toast('Write an update first', true);
+        try {
+          await A.ensureMe();
+          await A.apiPost('addPmUpdate', { row: p.row, name: p.name, update: fd.update, next: fd.next, replaceNext: !!fd.replaceNext });
+          A.toast('Update logged');
+          m.close(); await load(true); openProject(row);
+        } catch (err) { A.toast(err.message, true); }
+      });
+      $('#pRem', m.el).addEventListener('click', () => A.reminderForm({
+        team: S.team, project: p.name, projects: projectNames(), preset: { assignedTo: p.pm || A.me() }, onSaved: () => load(true),
+      }));
+    }
+
+    $('#newPmBtn').addEventListener('click', () => {
+      const m = A.modal('New PM project', `<form class="form-grid">
+          <div class="form-group form-full"><label>Project name *</label><input name="name" required /></div>
+          <div class="form-group"><label>Stage</label><select name="stage">${A.options(S.pmStages, S.pmStages[0])}</select></div>
+          <div class="form-group"><label>Project manager</label><select name="pm">${A.options(pmPeople(), A.me(), 'Unassigned')}</select></div>
+          <div class="form-group"><label>Amount</label><input name="amount" placeholder="$0" /></div>
+          <div class="form-group"><label>Priority</label><select name="priority">${A.options(cfg.PM_PRIORITIES, 'Normal')}</select></div>
+          <div class="form-group form-full"><label>GC / Client</label><input name="gc" /></div>
+          <div class="form-group form-full"><label>Next actions</label><textarea name="next" rows="2"></textarea></div>
+          <div class="form-group form-full"><label>Notes (address, order numbers…)</label><textarea name="notes" rows="2"></textarea></div>
+          <div class="modal-actions form-full"><button type="button" data-close>Cancel</button><button class="btn-primary">Add project</button></div>
+        </form>`);
+      $('form', m.el).addEventListener('submit', async e => {
+        e.preventDefault();
+        const project = Object.fromEntries(new FormData(e.target).entries());
+        const btn = $('.btn-primary', m.el);
+        try { await A.ensureMe(); A.busy(btn, true, 'Adding…'); await A.apiPost('createPm', { project }); A.toast('Project added'); m.close(); load(true); }
+        catch (err) { A.busy(btn, false); A.toast(err.message, true); }
+      });
+    });
+
+    function renderUpdates() {
+      const proj = $('#fUpdProject').value;
+      const q = $('#qUpd').value.toLowerCase().trim();
+      const list = S.updates.filter(u => (!proj || u.project === proj) && (!q || [u.project, u.update, u.next, u.pm].join(' ').toLowerCase().includes(q))).slice(0, 300);
+      $('#updates').innerHTML = list.map(u => {
+        const p = S.projects.find(x => A.norm(x.name) === A.norm(u.project));
+        return `<div class="feed-item"><div class="feed-meta">
+          <span class="chip ${p ? 'chip-teal' : ''}">${A.projectLink(u.project, p ? 'PM' : '')}</span>
+          · ${esc(u.pm)} · ${esc(u.date)} ${u.stage ? `<span class="chip">${esc(u.stage)}</span>` : ''}</div>
+          <div class="feed-body">${esc(u.update)}</div>${u.next && u.next !== u.update ? `<div class="note-box">${esc(u.next)}</div>` : ''}</div>`;
+      }).join('') || '<div class="muted pad">No updates match.</div>';
+    }
+
+    function renderRemindTab() {
+      A.renderAlerts($('#alerts'), S.alerts, { board: 'PM', onOpen: ds => openProject(+ds.row) });
+      const names = new Set(projectNames().map(A.norm));
+      A.renderReminders($('#reminders'), { reminders: S.reminders, filter: r => !r.project || names.has(A.norm(r.project)), onChange: () => load(true) });
+      const today = A.todayIso();
+      const n = S.reminders.filter(r => r.status === 'Open' && r.assignedTo === A.me() && r.due && r.due.slice(0, 10) <= today && names.has(A.norm(r.project))).length;
+      $('#remBadge').textContent = n;
+      $('#remBadge').classList.toggle('hidden', !n);
+    }
+    $('#addRemBtn').addEventListener('click', () => A.reminderForm({ team: S.team, projects: projectNames(), onSaved: () => load(true) }));
+
+
+    /* ---------- email & notes parser ---------- */
+    function renderParser() {
+      const n = A.mountParser($('#tParser'), { board: 'PM', pmNames: S.projects.map(p => p.name), dealNames: S.dealNames, pmStages: S.pmStages,
+        estStages: [], settings: S.settings, parserEmails: S.parserEmails, onChange: () => load(true) });
+      $('#parseBadge').textContent = n;
+      $('#parseBadge').classList.toggle('hidden', !n);
+    }
+    if (location.hash === '#parser') setTimeout(() => $('[data-tab="tParser"]').click(), 0);
+
+    ['#q', '#fStage', '#fPm', '#fPriority', '#fSourceP'].forEach(id => $(id).addEventListener('input', () => renderBoard()));
+    ['#fUpdProject', '#qUpd'].forEach(id => $(id).addEventListener('input', renderUpdates));
+    $('#refreshBtn').addEventListener('click', () => load());
+    setInterval(() => { if (!document.querySelector('.modal-backdrop') && !document.hidden) load(true); }, 5 * 60 * 1000);
+
+    load();
+  })();
+  </script>
+</body>
+</html>

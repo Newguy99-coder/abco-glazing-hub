@@ -1,0 +1,472 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="light">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>ABCO Glazing — Tracking</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Red+Hat+Display:wght@400;500;600;700&display=swap" />
+  <link rel="icon" href="logo.webp" />
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <aside class="rail" aria-label="Main">
+    <a class="rail-logo" href="index.html" title="ABCO Glazing"><img src="logo-light.webp" alt="ABCO Glazing" /></a>
+    <a class="rail-link" href="index.html"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 10.5 12 3l9 7.5"/><path d="M5 9.5V21h14V9.5"/><path d="M10 21v-6h4v6"/></svg><span>Hub</span></a>
+    <a class="rail-link" href="estimation.html"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="5" height="16" rx="1.5"/><rect x="10" y="4" width="5" height="11" rx="1.5"/><rect x="17" y="4" width="4" height="7" rx="1.5"/></svg><span>Estimation</span></a>
+    <a class="rail-link" href="pm.html"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="3" width="16" height="18" rx="1.5"/><path d="M4 9h16M4 15h16M12 3v18"/></svg><span>Project Management</span></a>
+    <a class="rail-link" href="calendar.html"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/><path d="M8 14h2M14 14h2M8 17h2"/></svg><span>Calendar</span></a>
+    <a class="rail-link active" href="tracking.html"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20V10M10 20V4M16 20v-8M22 20H2"/></svg><span>Tracking</span></a>
+    <a class="rail-link" href="files.html"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg><span>Files</span></a>
+    <a class="rail-link admin-only hidden" href="users.html"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c1-3.5 3.6-5 6.5-5s5.5 1.5 6.5 5"/><circle cx="17" cy="9" r="2.5"/><path d="M16 14.2c2.4.2 4.3 1.6 5.2 4.3"/></svg><span>Team</span></a>
+    <div class="rail-spacer"></div>
+    <button id="themeToggle" class="rail-btn" title="Light / dark mode"></button>
+    <button id="logoutBtn" class="rail-btn" title="Sign out">⎋</button>
+  </aside>
+  <header class="topbar">
+    <div class="title-wrap">
+      <button id="railToggle" class="rail-toggle" type="button" title="Hide / show the side menu" aria-label="Hide or show the side menu"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 6h16M4 12h16M4 18h16"/></svg></button>
+      <h1 class="page-title">Tracking <small>Estimation &amp; management — by day, week, month and person</small></h1>
+    </div>
+    <div class="topbar-actions">
+      <button id="refreshBtn" title="Reload data">⟳ Refresh</button>
+      <button id="meChip" class="me-chip" title="Your account"></button>
+    </div>
+  </header>
+
+  <main class="container">
+    <div class="toolbar">
+      <div class="filters">
+        <div class="seg" style="margin:0" id="viewSeg">
+          <button type="button" data-view="plog" class="on">Project log</button><button type="button" data-view="tlog">Team log</button><button type="button" data-view="est">Estimation numbers</button><button type="button" data-view="pm">Project Mgmt numbers</button><button type="button" data-view="team">Team numbers</button>
+        </div>
+        <div class="seg" style="margin:0" id="modeSeg">
+          <button type="button" data-mode="day">Daily</button><button type="button" data-mode="week" class="on">Weekly</button><button type="button" data-mode="month">Monthly</button>
+        </div>
+        <select id="fPerson"></select>
+      </div>
+      <div class="filters">
+        <button type="button" id="prevBtn" aria-label="Previous period">‹</button>
+        <strong id="periodLabel" style="min-width:210px;text-align:center"></strong>
+        <button type="button" id="nextBtn" aria-label="Next period">›</button>
+        <button type="button" id="nowBtn">This period</button>
+      </div>
+    </div>
+
+    <!-- Project log: every note, update, task, file and email for one project, in order -->
+    <div id="vPlog" class="plog">
+      <aside class="panel plog-list">
+        <input type="text" id="pq" placeholder="Find a project…" />
+        <div class="seg" style="margin:.5rem 0" id="pBoard"><button type="button" data-b="" class="on">All</button><button type="button" data-b="Estimation">Estimation</button><button type="button" data-b="PM">Project Mgmt</button><button type="button" data-b="Other">Closed</button></div>
+        <div id="plist" class="plist"><div class="loading">Loading…</div></div>
+      </aside>
+      <section class="panel plog-main" id="pmain"><div class="muted">Pick a project on the left to see everything written about it.</div></section>
+    </div>
+
+    <!-- Team log: what everyone wrote and did, day by day -->
+    <section class="panel hidden" id="vTlog">
+      <div class="toolbar" style="margin-bottom:.4rem">
+        <div class="filters">
+          <input type="text" id="tq" placeholder="Search notes, updates, tasks…" />
+          <select id="tType"><option value="">Everything</option><option value="note">Notes &amp; updates</option><option value="task">Tasks</option><option value="stage">Stage moves &amp; wins</option><option value="file">Files &amp; emails</option></select>
+          <select id="tBoard"><option value="">Both boards</option><option value="Estimation">Estimation</option><option value="PM">Project Management</option></select>
+        </div>
+        <span class="muted small" id="tCount"></span>
+      </div>
+      <div id="tlog"></div>
+    </section>
+
+    <div id="vNums" class="hidden">
+    <section class="kpi-grid" id="kpis"><div class="loading">Loading…</div></section>
+
+    <div class="two-col">
+      <section class="panel"><h2 id="c1t"></h2><div class="bars" id="c1"></div></section>
+      <section class="panel"><h2 id="c2t"></h2><div class="bars" id="c2"></div></section>
+    </div>
+
+    <section class="panel"><h2 id="tblTitle"></h2><div class="table-wrap" id="tbl"></div></section>
+
+    <div class="two-col">
+      <section class="panel"><h2 id="nowTitle"></h2><div class="table-wrap" id="nowTbl"></div></section>
+      <section class="panel"><h2>What happened <span class="muted small" id="feedCount"></span></h2><div id="feed" class="feed-scroll"></div></section>
+    </div>
+    </div>
+  </main>
+
+  <script src="config.js"></script>
+  <script src="app.js"></script>
+  <script>
+  (() => {
+    const A = ABCO, $ = A.$, $$ = A.$$, esc = A.esc, clean = A.clean;
+    if (!A.initPage()) return;
+    let S = null, events = [], log = [], view = 'plog', pSel = '', pBoard = '', mode = 'week', anchor = A.todayIso();
+
+    /* ---------- periods ---------- */
+    const pad = n => String(n).padStart(2, '0');
+    const iso = d => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+    const dt = s => new Date(s + 'T12:00:00');
+    function range(m, a) {
+      const d = dt(a);
+      if (m === 'day') return [iso(d), iso(d)];
+      if (m === 'week') { const s = new Date(d); s.setDate(d.getDate() - ((d.getDay() + 6) % 7)); const e = new Date(s); e.setDate(s.getDate() + 6); return [iso(s), iso(e)]; }
+      return [iso(new Date(d.getFullYear(), d.getMonth(), 1)), iso(new Date(d.getFullYear(), d.getMonth() + 1, 0))];
+    }
+    function shift(m, a, n) { const d = dt(a); if (m === 'day') d.setDate(d.getDate() + n); else if (m === 'week') d.setDate(d.getDate() + 7 * n); else { d.setDate(1); d.setMonth(d.getMonth() + n); } return iso(d); }
+    function label(m, a) {
+      const [s, e] = range(m, a), f = (x, o) => dt(x).toLocaleDateString('en-US', o);
+      if (m === 'day') return f(s, { weekday: 'long', month: 'short', day: 'numeric', year: 'numeric' });
+      if (m === 'week') return `Week of ${f(s, { month: 'short', day: 'numeric' })} – ${f(e, { month: 'short', day: 'numeric', year: 'numeric' })}`;
+      return f(s, { month: 'long', year: 'numeric' });
+    }
+    const short = (m, a) => { const [s] = range(m, a); return m === 'month' ? dt(s).toLocaleDateString('en-US', { month: 'short' }) : dt(s).toLocaleDateString('en-US', { month: 'numeric', day: 'numeric' }); };
+    const inR = (e, [s, t]) => e.day >= s && e.day <= t;
+    const isoOk = x => /^\d{4}-\d{2}-\d{2}$/.test(x || '');
+    const daysAgo = x => isoOk(x) ? -A.daysUntil(x) : null;
+
+    /* ---------- events: Activity Log, plus older history from notes & updates ---------- */
+    function buildEvents() {
+      const out = [];
+      const logStart = S.activity.reduce((m, a) => { const d = a.time.slice(0, 10); return isoOk(d) && d < m ? d : m; }, '9999-12-31');
+      S.activity.forEach(a => { const day = a.time.slice(0, 10); if (isoOk(day)) out.push({ day, person: a.person, board: a.board, kind: a.event, project: a.project, from: a.from, to: a.to, amount: a.amount || 0, text: a.note }); });
+      const pmNames = new Set(S.projects.map(p => A.norm(p.name)));
+      const stageRe = /Stage(?: changed from)?:?\s*"([^"]*)"\s*(?:→|->|to)\s*"([^"]*)"/i;
+      S.notes.forEach(n => {
+        const day = (n.time || '').slice(0, 10);
+        if (!isoOk(day) || day >= logStart) return;
+        const base = { day, person: n.member || 'Unknown', board: pmNames.has(A.norm(n.project)) ? 'PM' : 'Estimation', project: n.project, text: n.note, amount: 0 };
+        if (/^New deal added/i.test(n.note)) out.push({ ...base, kind: 'new' });
+        else if (/^Moved to Completed/i.test(n.note)) out.push({ ...base, kind: 'completed' });
+        else if (/^Moved to Red|^Moved to Not/i.test(n.note)) out.push({ ...base, kind: 'notdoing' });
+        else { const m = n.note.match(stageRe); out.push(m ? { ...base, kind: clean(m[2]) === 'Proposal Sent' ? 'sent' : 'stage', from: clean(m[1]), to: clean(m[2]) } : { ...base, kind: 'note' }); }
+      });
+      S.pmUpdates.forEach(u => {
+        const day = (u.date || '').slice(0, 10);
+        if (!isoOk(day) || day >= logStart) return;
+        const who = (u.notes.match(/\(([^)]+)\)\s*$/) || [])[1] || (/parser/i.test(u.notes) ? 'Email parser' : u.pm || 'Unassigned');
+        const m = u.update.match(/Stage: "([^"]*)" -> "([^"]*)"/);
+        if (m) out.push({ day, person: who, board: 'PM', kind: 'pm_stage', project: u.project, from: m[1], to: m[2], amount: 0, text: u.update });
+        out.push({ day, person: who, board: 'PM', kind: 'pm_update', project: u.project, amount: 0, text: u.update });
+      });
+      S.reminders.forEach(r => {
+        const c = (r.created || '').slice(0, 10), d = (r.completedAt || '').slice(0, 10);
+        if (isoOk(c) && c < logStart) out.push({ day: c, person: r.createdBy, board: 'Task', kind: 'task_new', project: r.project, to: r.assignedTo, amount: 0, text: r.text });
+        if (r.status === 'Done' && isoOk(d) && d < logStart) out.push({ day: d, person: r.completedBy || r.assignedTo, board: 'Task', kind: 'task_done', project: r.project, amount: 0, text: r.text });
+      });
+      return out;
+    }
+
+    async function load() {
+      const btn = $('#refreshBtn');
+      A.busy(btn, true, '⟳ Loading…');
+      try {
+        S = await A.apiGet('tracking');
+        A.setTeam(S.team);
+        events = buildEvents();
+        log = buildLog();
+        const p = $('#fPerson').value;
+        const people = [...new Set([...S.team.map(t => t.name), ...events.map(e => e.person)].filter(Boolean))];
+        $('#fPerson').innerHTML = A.options(people, p, 'Whole team');
+        render();
+      } catch (err) { $('#kpis').innerHTML = `<div class="error-box">${esc(err.message)}</div>`; }
+      finally { A.busy(btn, false); }
+    }
+
+    /* ---------- helpers ---------- */
+    const who = () => $('#fPerson').value;
+    const mine = e => !who() || e.person === who();
+    const cnt = (list, k) => list.filter(e => e.kind === k).length;
+    const sum = (list, k) => list.filter(e => e.kind === k).reduce((t, e) => t + (e.amount || 0), 0);
+    const prevName = () => mode === 'day' ? 'yesterday' : mode === 'week' ? 'last week' : 'last month';
+    function tile(l, a, b, fmt = x => x, cls = '') {
+      const d = typeof b === 'number' ? a - b : null;
+      return `<div class="kpi-tile ${cls}"><div class="kpi-label">${esc(l)}</div><div class="kpi-value">${esc(fmt(a))}</div>
+        <div class="kpi-delta ${d > 0 ? 'up' : d < 0 ? 'down' : ''}">${d === null ? esc(b || '') : d === 0 ? 'same as ' + prevName() : (d > 0 ? '+' : '−') + fmt(Math.abs(d)) + ' vs ' + prevName()}</div></div>`;
+    }
+    const money = n => A.money(n).replace('.00', '');
+    const kmoney = n => n >= 1e6 ? '$' + (n / 1e6).toFixed(1) + 'M' : n >= 1e3 ? '$' + Math.round(n / 1e3) + 'K' : '$' + Math.round(n);
+    function trend(fn, val = () => 1) {
+      const out = [];
+      for (let i = 11; i >= 0; i--) { const a = shift(mode, anchor, -i), r = range(mode, a); out.push({ label: short(mode, a), full: label(mode, a), v: events.filter(e => mine(e) && inR(e, r) && fn(e)).reduce((t, e) => t + val(e), 0) }); }
+      return out;
+    }
+    const unit = () => mode === 'day' ? 'day' : mode === 'week' ? 'week' : 'month';
+    function table(cols, rows) {
+      return `<table class="num-table"><thead><tr>${cols.map(c => `<th>${c}</th>`).join('')}</tr></thead><tbody>${rows.map(r => `<tr>${r.map(c => `<td>${c === 0 || c === '' || c == null ? '' : c}</td>`).join('')}</tr>`).join('')}</tbody></table>`;
+    }
+
+    function render() {
+      $$('#viewSeg button').forEach(b => b.classList.toggle('on', b.dataset.view === view));
+      $('#vPlog').classList.toggle('hidden', view !== 'plog');
+      $('#vTlog').classList.toggle('hidden', view !== 'tlog');
+      $('#vNums').classList.toggle('hidden', ['plog', 'tlog'].includes(view));
+      ['#modeSeg', '#prevBtn', '#nextBtn', '#nowBtn', '#periodLabel'].forEach(id => $(id).classList.toggle('hidden', view === 'plog'));
+      $('#fPerson').classList.toggle('hidden', view === 'plog');
+      if (view === 'plog') return renderPlog();
+      if (view === 'tlog') { $('#periodLabel').textContent = label(mode, anchor); $$('#modeSeg button').forEach(b => b.classList.toggle('on', b.dataset.mode === mode)); return renderTlog(); }
+      $$('#modeSeg button').forEach(b => b.classList.toggle('on', b.dataset.mode === mode));
+      $('#periodLabel').textContent = label(mode, anchor);
+      const cur = range(mode, anchor), prev = range(mode, shift(mode, anchor, -1));
+      const now = events.filter(e => mine(e) && inR(e, cur)), before = events.filter(e => mine(e) && inR(e, prev));
+      if (view === 'est') renderEst(now, before);
+      else if (view === 'pm') renderPm(now, before);
+      else renderTeam(now, before);
+      renderFeed(now);
+    }
+
+    /* ---------- Estimation ---------- */
+    function renderEst(now, before) {
+      const E = x => x.filter(e => e.board === 'Estimation' || ['new', 'sent', 'won', 'notdoing', 'completed'].includes(e.kind));
+      const n = E(now), b = E(before);
+      const rate = l => { const w = cnt(l, 'won'), lost = cnt(l, 'notdoing'); return w + lost ? Math.round(w / (w + lost) * 100) : null; };
+      const r1 = rate(n), r0 = rate(b);
+      const deals = S.deals.filter(d => !who() || d.estimator === who());
+      const today = A.todayIso();
+      const overdue = deals.filter(d => d.stage !== 'Proposal Sent' && d.dueIso && d.dueIso < today).length;
+      $('#kpis').innerHTML = [
+        tile('New bids', cnt(n, 'new'), cnt(b, 'new')),
+        tile('Proposals sent', cnt(n, 'sent'), cnt(b, 'sent')),
+        tile('Value sent', sum(n, 'sent'), sum(b, 'sent'), kmoney),
+        tile('Won → Project Mgmt', cnt(n, 'won'), cnt(b, 'won')),
+        tile('Value won', sum(n, 'won'), sum(b, 'won'), kmoney),
+        tile('Not doing', cnt(n, 'notdoing'), cnt(b, 'notdoing')),
+        tile('Win rate', r1 === null ? '—' : r1 + '%', r0 === null ? 'won ÷ (won + not doing)' : 'was ' + r0 + '%'),
+        tile('Bids on board', deals.length, 'right now'),
+        tile('Bids overdue', overdue, 'not sent, date passed', x => x, overdue ? 'danger' : ''),
+      ].join('');
+      $('#c1t').innerHTML = `Proposals sent <span class="muted small">per ${unit()}</span>`;
+      $('#c2t').innerHTML = `Won → Project Management <span class="muted small">per ${unit()}</span>`;
+      bars($('#c1'), trend(e => e.kind === 'sent'), 'c1', 'proposals sent');
+      bars($('#c2'), trend(e => e.kind === 'won'), 'c2', 'won');
+      // by estimator
+      const ests = [...new Set([...S.team.filter(t => /estimat/i.test(t.dept)).map(t => t.name), ...S.deals.map(d => d.estimator).filter(Boolean)])].filter(p => !who() || p === who());
+      const stuckDays = { 'New Lead': 2, 'Takeoff in Progress': 4, 'Takeoff Complete': 2, 'Pricing': 3, 'Addendum Received': 2, 'Proposal in Progress': 2 };
+      const rows = ests.map(p => {
+        const ev = now.filter(e => e.person === p), mineDeals = S.deals.filter(d => d.estimator === p);
+        const od = mineDeals.filter(d => d.stage !== 'Proposal Sent' && d.dueIso && d.dueIso < today).length;
+        const stuck = mineDeals.filter(d => stuckDays[d.stage] && daysAgo(d.stageSince) >= stuckDays[d.stage]).length;
+        const open = S.reminders.filter(r => r.status === 'Open' && r.assignedTo === p);
+        return { p, total: ev.length, cells: [`<b>${esc(p)}</b>`, mineDeals.length, cnt(ev, 'new'), cnt(ev, 'stage') + cnt(ev, 'sent'), cnt(ev, 'sent'), sum(ev, 'sent') ? kmoney(sum(ev, 'sent')) : '',
+          cnt(ev, 'won'), cnt(ev, 'notdoing'), cnt(ev, 'note'), od ? `<span class="due-over">${od}</span>` : '', stuck || '', open.length, open.filter(r => r.due && r.due.slice(0, 10) < today).length] };
+      }).sort((a, b) => b.total - a.total || b.cells[1] - a.cells[1]);
+      $('#tblTitle').innerHTML = `By estimator <span class="muted small">— ${esc(label(mode, anchor))}</span>`;
+      $('#tbl').innerHTML = table(['Estimator', 'On board', 'New', 'Stage moves', 'Sent', 'Value sent', 'Won', 'Not doing', 'Notes', 'Overdue bids', 'Stuck', 'Open tasks', 'Late tasks'], rows.map(r => r.cells));
+      // funnel now
+      $('#nowTitle').innerHTML = 'Board right now <span class="muted small">by stage</span>';
+      $('#nowTbl').innerHTML = table(['Stage', 'Bids', 'Value', 'Avg days in stage', 'Overdue'], S.stages.map(st => {
+        const l = deals.filter(d => d.stage === st), ages = l.map(d => daysAgo(d.stageSince)).filter(x => x !== null);
+        const v = l.reduce((t, d) => t + (d.amount || 0), 0);
+        return [`<b>${esc(st)}</b>`, l.length, v ? kmoney(v) : '', ages.length ? Math.round(ages.reduce((a, b2) => a + b2, 0) / ages.length) : '—', l.filter(d => st !== 'Proposal Sent' && d.dueIso && d.dueIso < today).length];
+      }));
+    }
+
+    /* ---------- Project Management ---------- */
+    function renderPm(now, before) {
+      const P = x => x.filter(e => e.board === 'PM');
+      const n = P(now), b = P(before);
+      const projects = S.projects.filter(p => !who() || p.pm === who());
+      const value = projects.reduce((t, p) => t + (p.amount || 0), 0);
+      const quiet = projects.filter(p => { const q = daysAgo(p.lastUpdate || lastUpdate(p.name)); return q === null || q >= 7; }).length;
+      const closed = l => l.filter(e => e.kind === 'pm_stage' && e.to === 'Closeout').length;
+      $('#kpis').innerHTML = [
+        tile('Active projects', projects.length, 'right now'),
+        tile('Pipeline value', value, 'right now', kmoney),
+        tile('New projects', cnt(n, 'pm_new'), cnt(b, 'pm_new')),
+        tile('New project value', sum(n, 'pm_new'), sum(b, 'pm_new'), kmoney),
+        tile('Stage moves', cnt(n, 'pm_stage'), cnt(b, 'pm_stage')),
+        tile('Reached closeout', closed(n), closed(b)),
+        tile('Updates logged', cnt(n, 'pm_update'), cnt(b, 'pm_update')),
+        tile('Quiet 7+ days', quiet, 'no update in a week', x => x, quiet ? 'warn' : ''),
+        tile('Blocked / hold', projects.filter(p => p.stage === 'Blocked / Hold').length, 'right now', x => x, projects.some(p => p.stage === 'Blocked / Hold') ? 'danger' : ''),
+      ].join('');
+      $('#c1t').innerHTML = `Project updates logged <span class="muted small">per ${unit()}</span>`;
+      $('#c2t').innerHTML = `New project value <span class="muted small">won from Estimation, per ${unit()}</span>`;
+      bars($('#c1'), trend(e => e.kind === 'pm_update'), 'c1', 'updates');
+      bars($('#c2'), trend(e => e.kind === 'pm_new', e => e.amount || 0), 'c2', '', kmoney);
+      const pms = [...new Set([...S.team.filter(t => /project/i.test(t.dept)).map(t => t.name), ...S.projects.map(p => p.pm).filter(Boolean)])].filter(p => !who() || p === who());
+      const today = A.todayIso();
+      const rows = pms.map(p => {
+        const ev = now.filter(e => e.person === p && (e.board === 'PM' || e.kind.startsWith('pm_'))), mineP = S.projects.filter(x => x.pm === p);
+        const q = mineP.filter(x => { const d = daysAgo(x.lastUpdate || lastUpdate(x.name)); return d === null || d >= 7; }).length;
+        const open = S.reminders.filter(r => r.status === 'Open' && r.assignedTo === p);
+        return { p, total: ev.length, cells: [`<b>${esc(p)}</b>`, mineP.length, (v => v ? kmoney(v) : '')(mineP.reduce((t, x) => t + (x.amount || 0), 0)), cnt(ev, 'pm_update'), cnt(ev, 'pm_stage'), cnt(ev, 'pm_new'),
+          q ? `<span class="due-soon">${q}</span>` : '', mineP.filter(x => x.stage === 'Blocked / Hold').length, open.length, open.filter(r => r.due && r.due.slice(0, 10) < today).length] };
+      }).sort((a, b) => b.total - a.total || b.cells[1] - a.cells[1]);
+      $('#tblTitle').innerHTML = `By project manager <span class="muted small">— ${esc(label(mode, anchor))}</span>`;
+      $('#tbl').innerHTML = table(['Project manager', 'Projects', 'Value managed', 'Updates', 'Stage moves', 'New', 'Quiet 7+ d', 'Blocked', 'Open tasks', 'Late tasks'], rows.map(r => r.cells));
+      $('#nowTitle').innerHTML = 'Projects right now <span class="muted small">by stage</span>';
+      $('#nowTbl').innerHTML = table(['Stage', 'Projects', 'Value', 'Avg days in stage', 'Quiet 7+ d'], S.pmStages.map(st => {
+        const l = projects.filter(p => p.stage === st), ages = l.map(p => daysAgo(p.stageSince)).filter(x => x !== null);
+        return [`<b>${esc(st)}</b>`, l.length, l.length ? kmoney(l.reduce((t, p) => t + (p.amount || 0), 0)) : '', ages.length ? Math.round(ages.reduce((a, b2) => a + b2, 0) / ages.length) : '—',
+          l.filter(p => { const d = daysAgo(p.lastUpdate || lastUpdate(p.name)); return d === null || d >= 7; }).length];
+      }));
+    }
+    function lastUpdate(name) {
+      return S.pmUpdates.filter(u => A.norm(u.project) === A.norm(name)).map(u => u.date.slice(0, 10)).filter(isoOk).sort().pop() || '';
+    }
+
+    /* ---------- Team activity ---------- */
+    function renderTeam(now, before) {
+      const K = [['new', 'New bids'], ['sent', 'Proposals sent'], ['won', 'Won'], ['note', 'Notes'], ['pm_update', 'Project updates'], ['task_done', 'Tasks done']];
+      const today = A.todayIso();
+      const late = S.reminders.filter(r => r.status === 'Open' && r.due && r.due.slice(0, 10) < today && (!who() || r.assignedTo === who())).length;
+      $('#kpis').innerHTML = K.map(([k, l]) => tile(l, cnt(now, k), cnt(before, k))).join('') +
+        tile('All activity', now.length, before.length) + tile('Tasks overdue', late, 'right now', x => x, late ? 'danger' : '');
+      $('#c1t').innerHTML = `All activity <span class="muted small">per ${unit()}</span>`;
+      $('#c2t').innerHTML = `Tasks done <span class="muted small">per ${unit()}</span>`;
+      bars($('#c1'), trend(() => true), 'c1', 'actions');
+      bars($('#c2'), trend(e => e.kind === 'task_done'), 'c2', 'tasks done');
+      const people = [...new Set([...S.team.map(t => t.name), ...now.map(e => e.person)])].filter(p => p && (!who() || p === who()));
+      const rows = people.map(p => { const ev = now.filter(e => e.person === p); const open = S.reminders.filter(r => r.status === 'Open' && r.assignedTo === p);
+        return { t: ev.length, cells: [`<b>${esc(p)}</b>`, ...K.map(([k]) => cnt(ev, k)), cnt(ev, 'stage') + cnt(ev, 'pm_stage'), ev.length, open.length, open.filter(r => r.due && r.due.slice(0, 10) < today).length] }; })
+        .sort((a, b) => b.t - a.t);
+      $('#tblTitle').innerHTML = `By person <span class="muted small">— ${esc(label(mode, anchor))}</span>`;
+      $('#tbl').innerHTML = table(['Person', ...K.map(k => k[1]), 'Stage moves', 'Total', 'Open tasks', 'Late tasks'], rows.map(r => r.cells));
+      $('#nowTitle').innerHTML = 'Open tasks right now <span class="muted small">by person</span>';
+      const tp = [...new Set(S.reminders.filter(r => r.status === 'Open').map(r => r.assignedTo))].filter(p => !who() || p === who());
+      $('#nowTbl').innerHTML = table(['Person', 'Open', 'Due today', 'Overdue', 'Next due'], tp.map(p => { const l = S.reminders.filter(r => r.status === 'Open' && r.assignedTo === p);
+        const next = l.map(r => r.due).filter(Boolean).sort()[0]; return [`<b>${esc(p)}</b>`, l.length, l.filter(r => (r.due || '').slice(0, 10) === today).length, l.filter(r => r.due && r.due.slice(0, 10) < today).length, next ? esc(A.dueInfo(next).label) : '']; }));
+    }
+
+    /* ---------- the full log: every note, update, task, file, email and move ---------- */
+    const T = x => String(x || '').replace('T', ' ').slice(0, 16);
+    function buildLog() {
+      const out = [];
+      const alias = {};   // a won bid's old name → its Project Management name
+      S.activity.filter(a => a.event === 'won' && a.to).forEach(a => { alias[A.norm(a.project)] = a.to; });
+      const pmSet = new Set(S.projects.map(p => A.norm(p.name)));
+      const estSet = new Set(S.deals.map(d => A.norm(d.name)));
+      const boardOf = p => pmSet.has(A.norm(p)) ? 'PM' : estSet.has(A.norm(p)) ? 'Estimation' : '';
+      const add = (time, person, project, kind, title, body, extra = {}) => {
+        if (!T(time)) return;
+        out.push({ time: T(time), day: T(time).slice(0, 10), person: person || '—', project: project || '', key: A.norm(alias[A.norm(project)] || project), board: extra.board || boardOf(project), kind, title, body: body || '', ...extra });
+      };
+      S.notes.forEach(n => {
+        const k = /^New deal added/i.test(n.note) ? 'new' : /Stage|Moved to|→|->/.test(n.note) && n.action !== 'Logged' && n.action !== 'Note' ? 'stage' : 'note';
+        add(n.time, n.member, n.project, k, k === 'note' ? 'Note' : k === 'new' ? 'New bid' : (n.action || 'Change'), n.note);
+      });
+      S.pmUpdates.forEach(u => {
+        const by = (u.notes.match(/\(([^)]+)\)\s*$/) || [])[1] || (/parser/i.test(u.notes) ? 'Email parser' : u.pm);
+        add(u.date, by, u.project, /Stage: "/.test(u.update) ? 'stage' : 'note', /Stage: "/.test(u.update) ? 'Project stage' : 'Project update', u.update + (u.next && u.next !== u.update ? '\nNext: ' + u.next : ''), { board: 'PM' });
+      });
+      S.reminders.forEach(r => {
+        add(r.created, r.createdBy, r.project, 'task', 'Task → ' + (r.assignedTo || 'Unassigned'), r.text + (r.due ? '  (due ' + A.dueInfo(r.due, false).label + ')' : ''));
+        if (r.status === 'Done') add(r.completedAt, r.completedBy || r.assignedTo, r.project, 'task_done', '✓ Task done', r.text + (r.doneNote ? '\n“' + r.doneNote + '”' : '') + (r.createdBy && r.createdBy !== (r.completedBy || r.assignedTo) ? '\n(assigned by ' + r.createdBy + ')' : ''));
+      });
+      (S.files || []).forEach(f => add(f.time, f.by, f.project, 'file', 'File', f.name + (f.note ? ' · ' + f.note : ''), { url: f.url }));
+      (S.emails || []).forEach(e => add(e.time, e.by, e.project, 'email', 'Email', e.subject + (e.from ? ' — from ' + e.from : '')));
+      S.activity.filter(a => ['won', 'pm_new', 'restored', 'convert'].includes(a.event)).forEach(a =>
+        add(a.time, a.person, a.event === 'won' ? a.to || a.project : a.project, 'stage', a.event === 'won' ? '🏆 Won → Project Management' : a.event === 'pm_new' ? 'New project' : 'Back on the board',
+          [a.from && a.to ? a.from + ' → ' + a.to : '', a.note, a.amount ? kmoney(a.amount) : ''].filter(Boolean).join(' · ')));
+      return out.sort((a, b) => b.time.localeCompare(a.time));
+    }
+    const ICON = { note: '📝', stage: '➡️', new: '✨', task: '📌', task_done: '✅', file: '📎', email: '✉️' };
+    function entryHtml(e, showProject) {
+      return `<div class="log-item log-${e.kind}"><span class="log-ico">${ICON[e.kind] || '•'}</span><div class="log-main">
+        <div class="log-meta"><b>${esc(e.person)}</b> <span class="muted">${esc(A.prettyDate(e.day))}${e.time.length > 10 ? ' · ' + esc(new Date(e.time.replace(' ', 'T') + ':00').toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' })) : ''}</span>
+          <span class="chip">${esc(e.title)}</span>${showProject && e.project ? `<span class="chip ${e.board === 'PM' ? 'chip-purple' : 'chip-teal'}">${A.projectLink(e.project, e.board)}</span>` : ''}</div>
+        <div class="log-body">${e.url ? `<a href="${esc(A.gLink(e.url))}" target="_blank" rel="noopener">${esc(e.body)}</a>` : A.linkify(e.body)}</div></div></div>`;
+    }
+
+    function projectsIndex() {
+      const map = new Map();
+      const put = (name, board, stage, owner, extra = {}) => { const k = A.norm(name); if (!k || map.has(k)) return; map.set(k, { name, key: k, board, stage, owner, ...extra }); };
+      S.projects.forEach(p => put(p.name, 'PM', p.stage, p.pm, { amount: p.amount, gc: p.gc, next: p.next, source: p.source }));
+      S.deals.forEach(d => put(d.name, 'Estimation', d.stage, d.estimator, { amount: d.amount, gc: d.gc, due: d.dueIso }));
+      log.forEach(e => { if (e.project && !/^general|unlinked/i.test(e.project)) put(e.project, 'Other', 'Completed / not doing', ''); });
+      const last = {}, count = {};
+      log.forEach(e => { if (!last[e.key]) last[e.key] = e; count[e.key] = (count[e.key] || 0) + 1; });
+      return [...map.values()].map(p => ({ ...p, last: last[p.key], count: count[p.key] || 0 }))
+        .sort((a, b) => (b.last ? b.last.time : '').localeCompare(a.last ? a.last.time : '') || a.name.localeCompare(b.name));
+    }
+    function renderPlog() {
+      $$('#pBoard button').forEach(b => b.classList.toggle('on', b.dataset.b === pBoard));
+      const q = A.norm($('#pq').value);
+      const list = projectsIndex().filter(p => (!pBoard || p.board === pBoard) && (!q || A.norm([p.name, p.owner, p.gc].join(' ')).includes(q)));
+      $('#plist').innerHTML = list.slice(0, 400).map(p => {
+        const quiet = p.last ? -A.daysUntil(p.last.day) : null;
+        return `<button type="button" class="plist-item ${p.key === pSel ? 'on' : ''}" data-k="${esc(p.key)}">
+          <div class="plist-name">${esc(p.name)}</div>
+          <div class="plist-meta"><span class="chip ${p.board === 'PM' ? 'chip-purple' : p.board === 'Estimation' ? 'chip-teal' : ''}">${esc(p.stage || '')}</span>${p.owner ? esc(p.owner) : ''}</div>
+          <div class="plist-last ${quiet !== null && quiet >= 7 && p.board !== 'Other' ? 'due-soon' : 'muted'}">${p.last ? `${quiet === 0 ? 'Today' : quiet === 1 ? 'Yesterday' : quiet + 'd ago'} · ${esc(p.last.person)}: ${esc(p.last.body.slice(0, 70))}` : 'Nothing written yet'}</div></button>`;
+      }).join('') || '<div class="muted pad">No projects match.</div>';
+      $$('.plist-item').forEach(b => b.addEventListener('click', () => { pSel = b.dataset.k; renderPlog(); }));
+      const p = list.find(x => x.key === pSel) || projectsIndex().find(x => x.key === pSel);
+      if (!p) { $('#pmain').innerHTML = '<div class="muted">Pick a project on the left to see everything written about it — notes, updates, tasks, files and emails, by everyone.</div>'; return; }
+      const items = log.filter(e => e.key === p.key);
+      const people = [...new Set(items.map(e => e.person))];
+      const openTasks = S.reminders.filter(r => r.status === 'Open' && A.norm(r.project) === p.key);
+      $('#pmain').innerHTML = `<div class="plog-head">
+          <div><h2 style="margin:0">${p.board === 'Other' ? esc(p.name) : A.projectLink(p.name, p.board)}</h2>
+            <div class="muted small">${[p.board === 'PM' ? 'Project Management' : p.board === 'Estimation' ? 'Estimation' : 'Closed', p.stage, p.owner, p.gc, p.amount ? kmoney(p.amount) : '', p.due ? 'Bid due ' + A.prettyDate(p.due) : ''].filter(Boolean).map(esc).join(' · ')}</div></div>
+          <div class="filters">${p.board !== 'Other' ? `<button type="button" class="btn-sm" id="pNote">+ Add note</button><button type="button" class="btn-sm" id="pTask">Assign task</button>` : ''}</div></div>
+        ${p.next ? `<div class="note-box"><b>Next:</b> ${esc(p.next)}</div>` : ''}
+        <div class="plog-stats"><span><b>${items.length}</b> entries</span><span><b>${items.filter(e => e.kind === 'note').length}</b> notes &amp; updates</span><span><b>${openTasks.length}</b> open task${openTasks.length === 1 ? '' : 's'}</span><span>Written by ${people.map(esc).join(', ') || '—'}</span></div>
+        ${openTasks.length ? `<div class="plog-open">${openTasks.map(r => `<div>📌 <b>${esc(r.assignedTo)}</b>: ${esc(r.text)} <span class="${A.dueInfo(r.due).cls}">${esc(A.dueInfo(r.due).label)}</span> <span class="muted">(from ${esc(r.createdBy)})</span></div>`).join('')}</div>` : ''}
+        <div class="log-list">${items.map(e => entryHtml(e, false)).join('') || '<div class="muted">Nothing written about this project yet.</div>'}</div>`;
+      const n = $('#pNote');
+      if (n) n.addEventListener('click', async () => {
+        const note = await A.ask('Add a note — ' + p.name, { textarea: true, placeholder: 'What happened / what is next?', okText: 'Save note' });
+        if (!note) return;
+        try { await A.apiPost('addNote', { project: p.name, note }); A.toast('Note saved'); load(); } catch (err) { A.toast(err.message, true); }
+      });
+      const t = $('#pTask');
+      if (t) t.addEventListener('click', () => A.reminderForm({ team: S.team, project: p.name, projects: [p.name], preset: { assignedTo: p.owner || A.me() }, onSaved: load }));
+    }
+
+    function renderTlog() {
+      const cur = range(mode, anchor);
+      const q = A.norm($('#tq').value), ty = $('#tType').value, bd = $('#tBoard').value;
+      const groups = { note: ['note'], task: ['task', 'task_done'], stage: ['stage', 'new'], file: ['file', 'email'] };
+      const list = log.filter(e => e.day >= cur[0] && e.day <= cur[1] && (!who() || e.person === who()) && (!ty || groups[ty].includes(e.kind)) && (!bd || e.board === bd) &&
+        (!q || A.norm([e.body, e.project, e.person, e.title].join(' ')).includes(q)));
+      $('#tCount').textContent = `${list.length} entr${list.length === 1 ? 'y' : 'ies'}`;
+      const days = [...new Set(list.map(e => e.day))];
+      $('#tlog').innerHTML = days.map(d => { const l = list.filter(e => e.day === d);
+        const ppl = [...new Set(l.map(e => e.person))];
+        return `<div class="log-day"><div class="log-day-head"><b>${esc(new Date(d + 'T12:00:00').toLocaleDateString('en-US', { weekday: 'long', month: 'short', day: 'numeric' }))}</b>
+          <span class="muted small">${l.length} entries · ${ppl.map(esc).join(', ')}</span></div>${l.map(e => entryHtml(e, true)).join('')}</div>`; }).join('')
+        || '<div class="muted pad">Nothing written in this period. Use ‹ › to look at another day, week or month.</div>';
+    }
+
+    /* ---------- feed & bars ---------- */
+    const NAMES = { new: 'New bid', stage: 'Stage', sent: 'Proposal sent', won: 'Won → PM', completed: 'Completed', notdoing: 'Not doing', restored: 'Back on board', note: 'Note', edit: 'Edited', file: 'File',
+      task_new: 'Task', task_done: 'Task done', pm_new: 'New project', pm_stage: 'Project stage', pm_update: 'Project update', pm_edit: 'Project edited' };
+    function renderFeed(now) {
+      const list = now.filter(e => view === 'team' || (view === 'est' ? e.board !== 'PM' : e.board === 'PM')).sort((a, b) => b.day.localeCompare(a.day));
+      $('#feedCount').textContent = list.length ? `${list.length} item${list.length === 1 ? '' : 's'}` : '';
+      $('#feed').innerHTML = list.length ? list.slice(0, 300).map(e => `<div class="feed-item"><div class="feed-meta"><b>${esc(e.person)}</b> · ${esc(A.prettyDate(e.day))}
+          <span class="chip ${['sent', 'won', 'pm_new', 'completed'].includes(e.kind) ? 'chip-teal' : e.kind === 'notdoing' ? 'chip-danger' : ''}">${NAMES[e.kind] || esc(e.kind)}</span>${e.project ? `<span class="chip">${A.projectLink(e.project, e.board === 'PM' ? 'PM' : e.board === 'Estimation' && !['won', 'completed', 'notdoing'].includes(e.kind) ? 'Estimation' : '')}</span>` : ''}</div>
+          <div class="feed-body clamp">${esc(e.from || e.to ? `${e.from ? e.from + ' → ' : ''}${e.to || ''}${e.text ? ' · ' + e.text : ''}` : e.text || '')}${e.amount ? ' · ' + esc(kmoney(e.amount)) : ''}</div></div>`).join('')
+        : '<div class="muted">Nothing logged in this period.</div>';
+    }
+    function bars(el, data, cls, what, fmt = x => x) {
+      const max = Math.max(1, ...data.map(d => d.v));
+      el.innerHTML = `<div class="bars-plot">${data.map((d, i) => `<div class="bar-col" tabindex="0" data-tip="${esc(d.full)}: ${esc(fmt(d.v))} ${what}">
+          <span class="bar-val">${d.v && (i === data.length - 1 || d.v === max) ? esc(fmt(d.v)) : ''}</span>
+          <div class="bar ${cls} ${i === data.length - 1 ? 'cur' : ''}" style="height:${d.v ? Math.max(4, d.v / max * 100) : 0}%"></div>
+          <span class="bar-lbl">${esc(d.label)}</span></div>`).join('')}</div><div class="bar-tip hidden"></div>`;
+      const tip = $('.bar-tip', el);
+      $$('.bar-col', el).forEach(c => {
+        const show = () => { tip.textContent = c.dataset.tip; tip.classList.remove('hidden'); tip.style.left = Math.min(c.offsetLeft, el.clientWidth - 220) + 'px'; };
+        c.addEventListener('mouseenter', show); c.addEventListener('focus', show);
+        c.addEventListener('mouseleave', () => tip.classList.add('hidden')); c.addEventListener('blur', () => tip.classList.add('hidden'));
+      });
+    }
+
+    $$('#viewSeg button').forEach(b => b.addEventListener('click', () => { view = b.dataset.view; render(); }));
+    $$('#modeSeg button').forEach(b => b.addEventListener('click', () => { mode = b.dataset.mode; render(); }));
+    $('#prevBtn').addEventListener('click', () => { anchor = shift(mode, anchor, -1); render(); });
+    $('#nextBtn').addEventListener('click', () => { anchor = shift(mode, anchor, 1); render(); });
+    $('#nowBtn').addEventListener('click', () => { anchor = A.todayIso(); render(); });
+    $('#fPerson').addEventListener('input', render);
+    $('#pq').addEventListener('input', renderPlog);
+    $$('#pBoard button').forEach(b => b.addEventListener('click', () => { pBoard = b.dataset.b; renderPlog(); }));
+    ['#tq', '#tType', '#tBoard'].forEach(id => $(id).addEventListener('input', renderTlog));
+    if (new URLSearchParams(location.search).get('project')) pSel = A.norm(new URLSearchParams(location.search).get('project'));
+    $('#refreshBtn').addEventListener('click', load);
+    load();
+  })();
+  </script>
+</body>
+</html>
