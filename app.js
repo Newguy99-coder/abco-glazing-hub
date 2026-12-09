@@ -999,30 +999,69 @@ window.ABCO = (() => {
   }
 
   /* ---------- what to do next ---------- */
-  function mountNextUp(container, { board = '', onOpen, title = 'What to do next', limit = 12 } = {}) {
-    const st = container._nx || (container._nx = { scope: isAdmin() ? 'team' : 'me', all: false });
+  /**
+   * "What to do next" — MANUAL. Only tasks people assign (or add for themselves); nothing is made up.
+   * Your own list: drag (or ↑ ↓) to put it in your order, ✓ to complete. "Whole team" shows everyone's lists.
+   */
+  function mountNextUp(container, { board = '', title = 'What to do next', limit = 12 } = {}) {
+    const st = container._nx || (container._nx = { scope: 'me', all: false });
+    let items = [];
+    const saveOrder = () => apiPost('nextOrder', { ids: items.map(it => it.id) }).catch(err => toast(err.message, true));
+    const row = (it, i, mine) => {
+      const d = it.due ? dueInfo(it.due) : null;
+      const cls = it.late ? 'nx-hot' : it.today ? 'nx-warm' : '';
+      return `<div class="nx-item ${cls}" data-i="${i}" ${mine ? 'draggable="true"' : ''}>
+        ${mine ? '<span class="nx-grip" title="Drag to reorder">⋮⋮</span>' : ''}<span class="nx-rank">${i + 1}</span>
+        <div class="nx-main"><div class="nx-title">${esc(it.text)}</div>
+          <div class="nx-meta">${d ? `<span class="${it.late ? 'due-over' : it.today ? 'due-soon' : ''}">${esc(it.late ? 'Overdue · ' + d.label : d.label)}</span>` : '<span>No due date</span>'}
+            ${it.project ? ` · <b>${projectLink(it.project, it.board)}</b>` : ''}${it.from && norm(it.from) !== norm(it.who) ? ' · from ' + esc(it.from) : ''}
+            ${it.priority && it.priority !== 'Normal' ? `<span class="chip chip-warn">${esc(it.priority)}</span>` : ''}${it.repeat ? `<span class="chip">↻ ${esc(it.repeat)}</span>` : ''}</div></div>
+        ${mine ? `<div class="nx-acts"><button type="button" class="btn-icon nx-up" title="Move up" ${i === 0 ? 'disabled' : ''}>↑</button><button type="button" class="btn-icon nx-down" title="Move down" ${i === items.length - 1 ? 'disabled' : ''}>↓</button>` : '<div class="nx-acts">'}
+        ${mine || norm(it.who) === norm(me()) ? '<button type="button" class="btn-sm nx-done" title="Mark done">✓ Done</button>' : ''}</div></div>`;
+    };
+    const paint = () => {
+      const mine = st.scope === 'me', list = $('.nx-list', container);
+      if (!items.length) {
+        list.innerHTML = `<div class="muted">${mine ? 'Nothing on your list. Add a task, or someone can assign you one.' : 'No open tasks on the team.'}</div>`;
+        return;
+      }
+      const shown = st.all ? items : items.slice(0, limit);
+      if (mine) list.innerHTML = shown.map((it, i) => row(it, i, true)).join('');
+      else {
+        let who = '';
+        list.innerHTML = shown.map((it, i) => (it.who !== who ? `<div class="nx-person">${avatar((who = it.who))} ${esc(it.who)}</div>` : '') + row(it, i, false)).join('');
+      }
+      if (items.length > limit && !st.all) list.insertAdjacentHTML('beforeend', `<button type="button" class="link-btn nx-more">Show all ${items.length}</button>`);
+      const more = $('.nx-more', container); if (more) more.addEventListener('click', () => { st.all = true; paint(); });
+      $$('.nx-done', list).forEach(b => b.addEventListener('click', async () => {
+        const it = shown[+b.closest('[data-i]').dataset.i];
+        if (await completeTask(it.id, { text: it.text, assignedBy: it.from })) { items = items.filter(x => x !== it); paint(); }
+      }));
+      if (!mine) return;
+      const move = (from, to) => { if (to < 0 || to >= items.length || from === to) return; const [it] = items.splice(from, 1); items.splice(to, 0, it); paint(); saveOrder(); };
+      $$('.nx-up', list).forEach(b => b.addEventListener('click', () => { const i = +b.closest('[data-i]').dataset.i; move(i, i - 1); }));
+      $$('.nx-down', list).forEach(b => b.addEventListener('click', () => { const i = +b.closest('[data-i]').dataset.i; move(i, i + 1); }));
+      let dragFrom = -1;
+      $$('.nx-item', list).forEach(el => {
+        el.addEventListener('dragstart', e => { dragFrom = +el.dataset.i; el.classList.add('nx-dragging'); e.dataTransfer.effectAllowed = 'move'; try { e.dataTransfer.setData('text/plain', el.dataset.i); } catch (x) { /* ok */ } });
+        el.addEventListener('dragend', () => { el.classList.remove('nx-dragging'); $$('.nx-over', list).forEach(x => x.classList.remove('nx-over')); });
+        el.addEventListener('dragover', e => { e.preventDefault(); $$('.nx-over', list).forEach(x => x.classList.remove('nx-over')); el.classList.add('nx-over'); });
+        el.addEventListener('drop', e => { e.preventDefault(); const to = +el.dataset.i; if (dragFrom > -1) move(dragFrom, to); dragFrom = -1; });
+      });
+    };
     const draw = async () => {
       container.innerHTML = `<div class="nx-head"><h2>${esc(title)}</h2>
-          <div class="seg" style="margin:0"><button type="button" data-s="me" class="${st.scope === 'me' ? 'on' : ''}">Mine</button><button type="button" data-s="team" class="${st.scope === 'team' ? 'on' : ''}">Whole team</button></div></div>
-        <div class="nx-list"><div class="muted small">Working out what's next…</div></div>`;
+          <div class="nx-tools"><div class="seg" style="margin:0"><button type="button" data-s="me" class="${st.scope === 'me' ? 'on' : ''}">Mine</button><button type="button" data-s="team" class="${st.scope === 'team' ? 'on' : ''}">Whole team</button></div>
+          <button type="button" class="btn-sm nx-add">+ Add</button></div></div>
+        <div class="muted small nx-hint">${st.scope === 'me' ? 'Your tasks, in your order — drag or use ↑ ↓ to reorder.' : 'Everyone\'s open tasks.'}</div>
+        <div class="nx-list"><div class="muted small">Loading…</div></div>`;
       $$('[data-s]', container).forEach(b => b.addEventListener('click', () => { st.scope = b.dataset.s; st.all = false; draw(); }));
-      let items = [];
-      try { items = (await apiGet('nextup', { scope: st.scope, board })).items; }
+      $('.nx-add', container).addEventListener('click', () => reminderForm({
+        team: teamCache.length ? teamCache : [{ name: me() }], preset: { assignedTo: me() }, onSaved: () => draw(),
+      }));
+      try { items = (await apiGet('nextup', { scope: st.scope, board })).items || []; }
       catch (err) { $('.nx-list', container).innerHTML = `<div class="muted small">${esc(err.message)}</div>`; return; }
-      if (!items.length && st.scope === 'me' && !st.tried) { st.tried = true; st.scope = 'team'; return draw(); }
-      st.tried = true;
-      const shown = st.all ? items : items.slice(0, limit);
-      const tag = b => b === 'PM' ? 'Project' : b === 'Task' ? 'Task' : 'Bid';
-      $('.nx-list', container).innerHTML = items.length ? shown.map((it, i) => `<div class="nx-item ${it.score >= 85 ? 'nx-hot' : it.score >= 65 ? 'nx-warm' : ''}" data-i="${i}">
-          <span class="nx-rank">${i + 1}</span>
-          <div class="nx-main"><div class="nx-title">${esc(it.title)}</div>
-            <div class="nx-meta"><span class="chip ${it.board === 'PM' ? 'chip-purple' : it.board === 'Task' ? '' : 'chip-teal'}">${tag(it.board)}</span>
-            ${it.project ? `<b>${projectLink(it.project, it.board === 'Task' ? '' : it.board)}</b> · ` : ''}${esc(it.why)}${st.scope === 'team' ? ' · ' + esc(it.who) : ''}</div></div>
-          ${onOpen && it.board !== 'Task' ? '<button type="button" class="btn-sm nx-open">Open</button>' : ''}</div>`).join('')
-          + (items.length > limit && !st.all ? `<button type="button" class="link-btn nx-more">Show all ${items.length}</button>` : '')
-        : `<div class="muted">Nothing urgent${st.scope === 'me' ? ' for you' : ''} right now. 👍</div>`;
-      $$('.nx-open', container).forEach(b => b.addEventListener('click', () => onOpen(shown[+b.closest('[data-i]').dataset.i])));
-      const more = $('.nx-more', container); if (more) more.addEventListener('click', () => { st.all = true; draw(); });
+      paint();
     };
     container._redraw = draw;
     draw();

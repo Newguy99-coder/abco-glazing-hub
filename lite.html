@@ -36,7 +36,6 @@
         <div class="lt-card-head"><h2>My tasks</h2><button type="button" class="btn-sm btn-primary" id="addTask">+ Task</button></div>
         <div id="myTasks"><div class="loading">Loading…</div></div>
       </div>
-      <div class="lt-card" id="nextUp"></div>
       <div class="lt-card">
         <div class="lt-card-head"><h2>Waiting on others</h2></div>
         <div id="gave"></div>
@@ -157,7 +156,6 @@
         if (await A.completeTask(r.id, { text: r.text, assignedBy: r.createdBy })) load();
       }));
       $('#gave').innerHTML = L.gave.length ? L.gave.sort((a, b) => (day(a) || '9999').localeCompare(day(b) || '9999')).map(r => taskRow(r, false)).join('') : '<div class="muted pad">You haven\'t given anyone a task.</div>';
-      if (!$('#nextUp')._mounted) { $('#nextUp')._mounted = true; A.mountNextUp($('#nextUp'), { title: 'What to do next', limit: 5, onOpen: it => openProject(it.project, it.board) }); }
     }
     $('#addTask').addEventListener('click', () => A.reminderForm({ team: L ? L.team : [], projects: L ? L.projects.map(p => p.name) : [], onSaved: load }));
 
