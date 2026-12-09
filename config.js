@@ -2,7 +2,7 @@
 // each person types the password once in their browser.
 window.ABCO_CONFIG = {
   // Paste the Web App URL from Apps Script (Deploy → Manage deployments). It ends in /exec
-  API_URL: 'PASTE_YOUR_WEB_APP_URL_HERE',
+  API_URL: 'https://script.google.com/macros/s/AKfycbwvK1tdrVwLeHVL-IOq9af_-b9Zz3PAbPHOTNCKv-efJe0LrRoWaPDrrJo_0y8Uk6Ud/exec',
 
   // High Priority = bid due within this many days, OR sent by one of these people
   // (Project Source or Received Via), OR the High Priority box is ticked.
