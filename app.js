@@ -16,9 +16,49 @@ window.ABCO = (() => {
     del: k => { try { localStorage.removeItem(k); } catch (e) { /* private mode */ } },
   };
 
-  function todayIso() {
-    const d = new Date();
-    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+  /* ---------- time zones: the company clock is Eastern (US). Pakistan is shown alongside for whoever picks it. ---------- */
+  const ET = 'America/New_York', PK = 'Asia/Karachi';
+  const tzPref = () => store.get('abco_tz') || (((Intl.DateTimeFormat().resolvedOptions() || {}).timeZone) === PK ? 'PK' : 'ET');
+  /** A moment → its wall-clock date and time in a zone: { date: 'yyyy-mm-dd', time: 'HH:mm' } */
+  const FMT = {};
+  function wall(d, tz) {
+    const p = {};
+    (FMT[tz] = FMT[tz] || new Intl.DateTimeFormat('en-US', { timeZone: tz, year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hour12: false }))
+      .formatToParts(d).forEach(x => { p[x.type] = x.value; });
+    return { date: `${p.year}-${p.month}-${p.day}`, time: `${p.hour === '24' ? '00' : p.hour}:${p.minute}` };
+  }
+  /** A wall-clock date and time in a zone → the real moment (handles daylight saving). */
+  function fromWall(date, time, tz) {
+    const guess = new Date(`${date}T${time || '00:00'}:00Z`);
+    const w = wall(guess, tz);
+    const off = new Date(`${w.date}T${w.time}:00Z`) - guess;
+    const t = new Date(guess.getTime() - off);
+    const w2 = wall(t, tz);   // second pass for the hour around a clock change
+    return new Date(t.getTime() - (new Date(`${w2.date}T${w2.time}:00Z`) - new Date(`${date}T${time || '00:00'}:00Z`)));
+  }
+  const t12 = time => { const [h, m] = time.split(':').map(Number); return `${(h % 12) || 12}:${String(m).padStart(2, '0')} ${h < 12 ? 'AM' : 'PM'}`; };
+  function todayIso() { return wall(new Date(), ET).date; }   // the company's "today" (Eastern)
+  /**
+   * When something HAPPENED (a note, a message, an email): '2026-12-09 10:13' (Eastern) →
+   * "Today · 10:13 AM", shown in Pakistan time for whoever picked Pakistan. Due times use dueInfo (both clocks).
+   */
+  /** The viewer's calendar day for an Eastern timestamp (Pakistan day if they picked Pakistan). */
+  function dayOf(t) {
+    const m = String(t || '').match(/^(\d{4}-\d{2}-\d{2})[ T](\d{1,2}):(\d{2})/);
+    if (!m || tzPref() !== 'PK') return String(t || '').slice(0, 10);
+    return wall(fromWall(m[1], m[2].padStart(2, '0') + ':' + m[3], ET), PK).date;
+  }
+  function stamp(t, opts = {}) {
+    const m = String(t || '').match(/^(\d{4}-\d{2}-\d{2})[ T](\d{1,2}):(\d{2})/);
+    if (!m) return /^\d{4}-\d{2}-\d{2}$/.test(String(t || '')) ? prettyDate(t) : String(t || '');
+    let date = m[1], time = m[2].padStart(2, '0') + ':' + m[3];
+    const pk = tzPref() === 'PK';
+    if (pk) { const w = wall(fromWall(date, time, ET), PK); date = w.date; time = w.time; }
+    if (opts.timeOnly) return t12(time);
+    const today = pk ? wall(new Date(), PK).date : todayIso();
+    const day = date === today ? 'Today' : date === addDays(today, -1) ? 'Yesterday'
+      : new Date(date + 'T12:00:00').toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: date.slice(0, 4) === today.slice(0, 4) ? undefined : 'numeric' });
+    return day + ' · ' + t12(time);
   }
   function addDays(iso, n) {
     const d = new Date(iso + 'T12:00:00');
@@ -201,6 +241,7 @@ window.ABCO = (() => {
           <button type="button" class="btn" data-app>Add to home screen</button>
           <button type="button" class="btn" data-notif>${notifOn() ? '🔕 Notifications off' : '🔔 Notifications on'}</button>
           ${notifOn() ? `<button type="button" class="btn" data-chatpop>${chatPopMode() === 'all' ? 'Chat pop-ups: all messages' : 'Chat pop-ups: only @mentions & DMs'}</button>` : ''}
+          <button type="button" class="btn" data-tz>🕒 Times: ${tzPref() === 'PK' ? 'Pakistan' : 'Eastern (US)'}</button>
           ${s.role === 'Admin' ? '<a class="btn" href="users.html">Team access</a>' : ''}
           <button type="button" class="btn-danger" data-out>Sign out</button>
         </div></div>`);
@@ -208,7 +249,14 @@ window.ABCO = (() => {
     $('[data-app]', m.el).addEventListener('click', () => { m.close(); installApp(); });
     const cp = $('[data-chatpop]', m.el);
     if (cp) cp.addEventListener('click', () => { store.set('abco_pop_chat', chatPopMode() === 'all' ? 'mentions' : 'all'); toast(chatPopMode() === 'all' ? 'Pop-ups for every chat message' : 'Chat pop-ups only for @mentions and direct messages'); m.close(); });
+    $('[data-tz]', m.el).addEventListener('click', () => { setTz(tzPref() === 'PK' ? 'ET' : 'PK'); m.close(); });
     $('[data-notif]', m.el).addEventListener('click', async () => { m.close(); if (notifOn()) disableNotifications(); else await enableNotifications(); });
+  }
+
+  function setTz(v) {
+    store.set('abco_tz', v);
+    toast(v === 'PK' ? 'Times now shown in Pakistan time (due times show both)' : 'Times shown in Eastern (US) time');
+    setTimeout(() => location.reload(), 700);
   }
 
   /* ---------- page chrome ---------- */
@@ -318,19 +366,20 @@ window.ABCO = (() => {
     const first = !store.get('abco_feed_seen');
     const fresh = feed.filter(f => seen.indexOf(f.id) === -1);
     store.set('abco_feed_seen', JSON.stringify([...new Set([...feed.map(f => f.id), ...seen])].slice(0, 400)));
-    if (first || !notifOn()) return;
+    if (!notifOn()) return;
     const here = location.pathname.endsWith('chat.html') && !document.hidden ? decodeURIComponent((location.search.match(/[?&]c=([^&]+)/) || [])[1] || 'general') : '';
     // @mentions and DMs pop up through the bell (notifyNew), so they're skipped here: one pop-up per thing
-    const due = ['due', 'overdue', 'bid'];
-    fresh.filter(f => due.indexOf(f.kind) !== -1 || f.kind === 'project' || (f.kind === 'chat' && chatPopMode() === 'all' && f.channel !== here))
+    // on a device's first visit only due reminders pop (not old chat); after that, anything new
+    const due = ['due', 'overdue', 'gave_overdue', 'bid'];
+    fresh.filter(f => due.indexOf(f.kind) !== -1 || (!first && (f.kind === 'project' || (f.kind === 'chat' && chatPopMode() === 'all' && f.channel !== here))))
       .slice(0, 5).forEach(f => {
-        const title = f.kind === 'due' ? '⏰ Task due soon' : f.kind === 'overdue' ? '⚠️ Task overdue'
-          : f.kind === 'bid' ? (f.when === 'overdue' ? '⚠️ Bid date passed' : `📅 Bid due ${f.when}`)
+        const title = f.kind === 'due' ? '⏰ Task due soon' : f.kind === 'overdue' ? '⚠️ Task overdue' : f.kind === 'gave_overdue' ? `⚠️ ${f.from}'s task is overdue`
+          : f.kind === 'bid' ? (f.when === 'overdue' ? '⚠️ Bid date passed' : f.mine ? `📅 Your bid is due ${f.when}` : `📅 Bid due ${f.when}`)
           : f.kind === 'project' ? `${f.from} on ${f.project}` : `${f.from} in ${f.where}`;
-        const body = f.kind === 'due' || f.kind === 'overdue' ? `${f.text}${f.project ? ' — ' + f.project : ''} (${dueInfo(f.time).label})`
-          : f.kind === 'bid' ? `${f.project}${f.text ? ' · ' + f.text : ''}` : f.text;
+        const body = f.kind === 'due' || f.kind === 'overdue' || f.kind === 'gave_overdue' ? `${f.text}${f.project ? ' — ' + f.project : ''} (${dueInfo(f.time).label})`
+          : f.kind === 'bid' ? `${f.project}${f.text ? ' · ' + f.text : ''}${f.mine ? '' : ' · ' + (f.estimator || 'Unassigned')}` : f.text;
         const url = f.kind === 'bid' ? 'estimation.html?open=' + encodeURIComponent(f.project)
-          : f.kind === 'due' || f.kind === 'overdue' ? 'index.html'
+          : f.kind === 'due' || f.kind === 'overdue' || f.kind === 'gave_overdue' ? 'index.html'
           : f.kind === 'project' ? 'tracking.html?project=' + encodeURIComponent(f.project) : 'chat.html?c=' + encodeURIComponent(f.channel);
         showNote(title, body, url, f.id);
       });
@@ -351,6 +400,21 @@ window.ABCO = (() => {
     });
   }
 
+  /** The bell's "Today" block: bids due today/tomorrow for everyone, my tasks due today or late, tasks I gave that are late. */
+  function todayBlock(t) {
+    if (!t) return '';
+    const bids = t.bids || [], tasks = t.tasks || [], gave = t.gaveLate || [];
+    if (!bids.length && !tasks.length && !gave.length) return '<div class="bell-today"><div class="bell-today-h">Today</div><div class="muted small">Nothing due today. 👍</div></div>';
+    const row = (ico, main, sub, cls) => `<div class="bell-today-row ${cls || ''}"><span>${ico}</span><div><div>${main}</div><div class="muted small">${sub}</div></div></div>`;
+    return `<div class="bell-today"><div class="bell-today-h">Today</div>
+      ${bids.map(b => row('📅', `<b>Bid due ${b.when}${b.time ? ' ' + esc(b.time) : ''}</b> · ${projectLink(b.project, 'Estimation')}`,
+        esc((b.mine ? 'Yours' : b.estimator) + (b.gc ? ' · ' + b.gc : '')), b.when === 'today' ? 'today' : '')).join('')}
+      ${tasks.map(r => row(r.late ? '⚠️' : '⏰', `<b>${r.late ? 'Overdue' : 'Due today'}:</b> ${esc(r.text)}`,
+        esc(dueInfo(r.due).label + ' · from ' + (r.from || '—')) + (r.project ? ' · ' + projectLink(r.project) : ''), r.late ? 'late' : 'today')).join('')}
+      ${gave.map(r => row('⚠️', `<b>${esc(r.to)}</b>'s task is overdue: ${esc(r.text)}`,
+        esc(dueInfo(r.due).label) + (r.project ? ' · ' + projectLink(r.project) : ''), 'late')).join('')}</div>`;
+  }
+
   /* ---------- notifications bell: tasks given to you, and tasks you gave that are done ---------- */
   function mountBell() {
     const chip = $('#meChip');
@@ -362,6 +426,8 @@ window.ABCO = (() => {
     let data = { items: [], unread: 0, chatUnread: 0 };
     const paint = () => {
       const c = $('.bell-count', btn); c.textContent = data.unread > 9 ? '9+' : data.unread; c.classList.toggle('hidden', !data.unread);
+      const t = data.today || {};
+      btn.classList.toggle('bell-has-today', !data.unread && !!((t.bids || []).some(b => b.when === 'today') || (t.tasks || []).length || (t.gaveLate || []).length));
       const chat = $('.rail-link[href="chat.html"]');
       if (chat) {
         let b = $('.rail-badge', chat);
@@ -386,12 +452,12 @@ window.ABCO = (() => {
             <div class="seg" style="margin:0"><button type="button" data-v="mine" class="${!team ? 'on' : ''}">Mine</button><button type="button" data-v="all" class="${team ? 'on' : ''}">Team</button></div>
             ${!team && data.unread ? '<button type="button" class="link-btn" data-all>Mark all read</button>' : ''}</div>
           ${!notifOn() ? '<button type="button" class="bell-enable" data-enable>🔔 Turn on pop-up notifications for this device</button>' : ''}
-          <div class="bell-list">${team && !everyone ? '<div class="muted pad">Loading…</div>' : list.length ? list.map(n => `<div class="bell-item ${n.read || team ? '' : 'unread'}" data-id="${esc(n.id)}">
+          <div class="bell-list">${!team ? todayBlock(data.today) : ''}${team && !everyone ? '<div class="muted pad">Loading…</div>' : list.length ? list.map(n => `<div class="bell-item ${n.read || team ? '' : 'unread'}" data-id="${esc(n.id)}">
             <div class="bell-ico">${n.type === 'task_done' ? '✅' : n.type === 'mention' || n.type === 'dm' ? '💬' : '📌'}</div><div class="bell-main">
             <div>${team
               ? `<b>${esc(n.from)}</b> ${n.type === 'task_done' ? 'finished a task for' : n.type === 'mention' ? 'mentioned' : n.type === 'dm' ? 'messaged' : 'gave a task to'} <b>${esc(n.to)}</b>${n.read ? '' : ' <span class="chip">not seen yet</span>'}`
               : `<b>${esc(n.from)}</b> ${n.type === 'task_done' ? 'finished a task you gave them' : n.type === 'mention' ? 'mentioned you' : n.type === 'dm' ? 'sent you a message' : 'assigned you a task'}`}${n.project ? ' · ' + projectLink(n.project) : ''}</div>
-            <div class="bell-msg">${esc(n.message)}</div><div class="muted small">${esc(n.time.slice(0, 16))}</div>
+            <div class="bell-msg">${esc(n.message)}</div><div class="muted small">${esc(stamp(n.time))}</div>
             ${!team && n.type === 'task_assigned' && n.taskId ? `<div class="bell-act"><button type="button" class="btn-sm" data-done="${esc(n.taskId)}">✓ Mark done</button></div>` : ''}</div></div>`).join('')
             : '<div class="muted pad">No notifications yet.</div>'}</div>`;
         $$('[data-v]', p).forEach(b => b.addEventListener('click', async ev => {
@@ -494,7 +560,9 @@ window.ABCO = (() => {
         <div class="form-group"><label>Assign to</label><select name="assignedTo">${options(team.map(t => t.name), preset.assignedTo || me())}</select></div>
         <div class="form-group"><label>Priority</label><select name="priority">${options(cfg.REMINDER_PRIORITIES, preset.priority || 'Normal')}</select></div>
         <div class="form-group"><label>Due date</label><input type="date" name="due" value="${esc(preset.due || addDays(todayIso(), 1))}" /></div>
-        <div class="form-group"><label>Due by (time)</label><input type="time" name="time" value="${esc(preset.time || '17:00')}" /></div>
+        <div class="form-group"><label>Due by (time)</label><div class="tz-row"><input type="time" name="time" value="${esc(preset.time || '17:00')}" />
+          <select name="tz" title="Which clock is this time on?"><option value="ET"${(store.get('abco_tz_form') || tzPref()) === 'ET' ? ' selected' : ''}>Eastern (US)</option><option value="PK"${(store.get('abco_tz_form') || tzPref()) === 'PK' ? ' selected' : ''}>Pakistan</option></select></div>
+          <div class="muted small" data-tzhint></div></div>
         <div class="form-group form-full"><label>Project</label>
           <input name="project" list="remProjects" value="${esc(project || preset.project || '')}" placeholder="Optional" />
           <datalist id="remProjects">${projects.map(p => `<option value="${esc(p)}">`).join('')}</datalist></div>
@@ -504,13 +572,26 @@ window.ABCO = (() => {
           <label class="check"><input type="checkbox" name="invite" checked /> Also put it in their Google Calendar (invite)</label></div>
         <div class="modal-actions form-full"><button type="button" data-close>Cancel</button><button class="btn-primary">Assign task</button></div>
       </form>`);
-    $('form', m.el).addEventListener('submit', async e => {
+    const f = $('form', m.el);
+    const hint = () => {
+      const due = f.due.value, time = f.time.value, h = $('[data-tzhint]', m.el);
+      if (!due || !time) { h.textContent = ''; return; }
+      const from = f.tz.value === 'PK' ? PK : ET, to = from === PK ? ET : PK;
+      const o = wall(fromWall(due, time, from), to);
+      h.textContent = `= ${o.date !== due ? new Date(o.date + 'T12:00:00').toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' }) + ', ' : ''}${t12(o.time)} ${to === PK ? 'Pakistan' : 'Eastern'} time`;
+    };
+    ['due', 'time', 'tz'].forEach(n => f[n].addEventListener('input', hint)); f.tz.addEventListener('change', () => { store.set('abco_tz_form', f.tz.value); hint(); });
+    hint();
+    f.addEventListener('submit', async e => {
       e.preventDefault();
       const btn = $('.btn-primary', m.el);
       try {
         await ensureMe();
         busy(btn, true, 'Saving…');
         const reminder = Object.fromEntries(new FormData(e.target).entries());
+        // the site keeps every time on the Eastern clock: a Pakistan time is converted before saving
+        if (reminder.tz === 'PK' && reminder.due && reminder.time) { const o = wall(fromWall(reminder.due, reminder.time, PK), ET); reminder.due = o.date; reminder.time = o.time; }
+        delete reminder.tz;
         reminder.invite = !!reminder.invite;
         reminder.notify = reminder.notify ? true : 'app';
         if (chatChannel) reminder.chatChannel = chatChannel;
@@ -527,16 +608,20 @@ window.ABCO = (() => {
   function dueInfo(due, open = true) {
     const date = String(due || '').slice(0, 10), time = String(due || '').slice(11, 16);
     if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) return { label: due || 'No date', cls: '' };
-    const when = new Date(date + 'T' + (time || '23:59') + ':00');
+    const when = fromWall(date, time || '23:59', ET);   // due times are Eastern
     const d = daysUntil(date);
-    const t12 = time ? new Date(date + 'T' + time + ':00').toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' }) : '';
+    let tt = time ? t12(time) : '';
+    if (tt && tzPref() === 'PK') {
+      const pk = wall(when, PK);
+      tt += ` ET (${pk.date !== date ? new Date(pk.date + 'T12:00:00').toLocaleDateString('en-US', { weekday: 'short' }) + ' ' : ''}${t12(pk.time)} PKT)`;
+    }
     const day = d === 0 ? 'Today' : d === 1 ? 'Tomorrow' : d === -1 ? 'Yesterday' : new Date(date + 'T12:00:00').toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' });
     const mins = Math.round((when - Date.now()) / 60000);
     let rel = '';
     if (open && time && mins < 0) rel = 'overdue';
     else if (open && time && mins < 60 * 24) rel = mins < 60 ? `in ${Math.max(mins, 1)} min` : `in ${Math.round(mins / 60)} h`;
     const over = open && (time ? mins < 0 : d < 0);
-    return { date, time, when, label: day + (t12 ? ' · ' + t12 : ''), rel, cls: over ? 'due-over' : open && d !== null && d <= 1 ? 'due-soon' : '' };
+    return { date, time, when, label: day + (tt ? ' · ' + tt : ''), rel, cls: over ? 'due-over' : open && d !== null && d <= 1 ? 'due-soon' : '' };
   }
 
   function reminderRow(r) {
@@ -1136,7 +1221,7 @@ window.ABCO = (() => {
       try {
         const items = (await apiGet('history', { project, board })).items;
         $('.pf-list', container).innerHTML = items.length ? items.map(e => `<div class="log-item log-${e.kind}"><span class="log-ico">${ICO[e.kind] || '•'}</span><div class="log-main">
-            <div class="log-meta"><b>${esc(e.who)}</b> <span class="muted">${esc(prettyDate(e.time.slice(0, 10)))}${e.time.length > 10 ? ' · ' + esc(e.time.slice(11, 16)) : ''}</span> <span class="chip">${esc(e.title)}</span>
+            <div class="log-meta"><b>${esc(e.who)}</b> <span class="muted">${esc(stamp(e.time))}</span> <span class="chip">${esc(e.title)}</span>
               ${e.kind === 'task' && e.status === 'Open' ? `<span class="chip chip-warn">open</span>` : ''}</div>
             <div class="log-body">${e.url ? `<a href="${esc(gLink(e.url))}" target="_blank" rel="noopener">${esc(e.body)}</a>` : e.kind === 'chat' ? chatHtml(e.body) : esc(e.body)}</div></div></div>`).join('')
           : '<div class="muted pad">Nothing written about this project yet — be the first.</div>';
@@ -1153,7 +1238,7 @@ window.ABCO = (() => {
 
   return {
     cfg, icons, gLink, dueInfo, $, $$, esc, clean, norm, todayIso, addDays, daysUntil, prettyDate, money, options, highPriorityReasons,
-    toast, modal, ask, installApp, getFast, enableNotifications, notifOn, chatPopMode, setChatPopMode: v => store.set('abco_pop_chat', v), confirmBox, busy, apiGet, apiPost, me, isAdmin, session, setSession, ensureMe, setTeam, initPage, wireTabs, signOut,
+    toast, modal, ask, installApp, tzPref, setTz, wall, fromWall, stamp, dayOf, getFast, enableNotifications, notifOn, chatPopMode, setChatPopMode: v => store.set('abco_pop_chat', v), confirmBox, busy, apiGet, apiPost, me, isAdmin, session, setSession, ensureMe, setTeam, initPage, wireTabs, signOut,
     reminderForm, renderReminders, renderAlerts, renderSettings, mountExtras, mountParser, mountNextUp, uploadFiles, completeTask, renderTaskSummary, linkify, projectLink, chatHtml, wireChatTasks, mountComposer, mountProjectFeed, avatar, setOpener, refreshBell: () => A_bellRefresh(), findByName, handleOpenParam, dataTable, downloadCsv, viewSwitch,
   };
 })();

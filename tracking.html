@@ -372,7 +372,7 @@
     const ICON = { note: '📝', stage: '➡️', new: '✨', task: '📌', task_done: '✅', file: '📎', email: '✉️' };
     function entryHtml(e, showProject) {
       return `<div class="log-item log-${e.kind}"><span class="log-ico">${ICON[e.kind] || '•'}</span><div class="log-main">
-        <div class="log-meta"><b>${esc(e.person)}</b> <span class="muted">${esc(A.prettyDate(e.day))}${e.time.length > 10 ? ' · ' + esc(new Date(e.time.replace(' ', 'T') + ':00').toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' })) : ''}</span>
+        <div class="log-meta"><b>${esc(e.person)}</b> <span class="muted">${esc(e.time.length > 10 ? A.stamp(e.time) : A.prettyDate(e.day))}</span>
           <span class="chip">${esc(e.title)}</span>${showProject && e.project ? `<span class="chip ${e.board === 'PM' ? 'chip-purple' : 'chip-teal'}">${A.projectLink(e.project, e.board)}</span>` : ''}</div>
         <div class="log-body">${e.url ? `<a href="${esc(A.gLink(e.url))}" target="_blank" rel="noopener">${esc(e.body)}</a>` : A.linkify(e.body)}</div></div></div>`;
     }

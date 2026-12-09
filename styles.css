@@ -528,6 +528,15 @@ a.proj-link:hover { color: var(--accent); text-decoration-color: currentColor; }
 .bell-panel { position: fixed; z-index: 60; width: min(380px, calc(100vw - 16px)); max-height: 70vh; overflow: hidden; display: flex; flex-direction: column; background: var(--surface); border: 1px solid var(--border); border-radius: 12px; box-shadow: 0 12px 32px rgba(0,0,0,.18); }
 .bell-head { display: flex; justify-content: space-between; align-items: center; padding: 0.7rem 0.9rem; border-bottom: 1px solid var(--border); }
 .bell-list { overflow-y: auto; }
+.tz-row { display: flex; gap: 0.4rem; }
+.tz-row input { flex: 1; min-width: 0; }
+.tz-row select { width: auto; }
+.bell-today { padding: 0.6rem 0.9rem 0.4rem; border-bottom: 1px solid var(--border); background: var(--surface-2, rgba(127,127,127,.05)); }
+.bell-today-h { font-size: 0.72rem; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); margin-bottom: 0.35rem; }
+.bell-today-row { display: flex; gap: 0.55rem; padding: 0.35rem 0; font-size: 0.84rem; border-left: 3px solid transparent; padding-left: 0.4rem; margin-left: -0.4rem; }
+.bell-today-row.today { border-left-color: var(--accent, #1f8fb0); }
+.bell-today-row.late { border-left-color: #d9534f; }
+.bell-btn.bell-has-today::after { content: ''; position: absolute; top: 5px; right: 5px; width: 8px; height: 8px; border-radius: 50%; background: #f0a020; box-shadow: 0 0 0 2px var(--surface); }
 .bell-item { display: flex; gap: 0.6rem; padding: 0.7rem 0.9rem; border-bottom: 1px solid var(--border); font-size: 0.85rem; cursor: default; }
 .bell-item.unread { background: var(--accent-soft); cursor: pointer; }
 .bell-ico { flex: none; }

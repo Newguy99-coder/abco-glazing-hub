@@ -66,7 +66,7 @@
     let S = null, channel = P.get('c') || 'general', rev = '', timer = null, openRoom = !!(P.get('c') || P.get('dm') || P.get('project'));
     const nameOf = c => !S ? c : c === 'general' ? 'Everyone' : c === 'estimation' ? 'Estimation' : c === 'pm' ? 'Project Management'
       : c.indexOf('dm:') === 0 ? c.slice(3).split('|').filter(n => n !== A.me())[0] || A.me() : c.split('|').slice(1).join('|');
-    const time = t => { const d = new Date(String(t).replace(' ', 'T')); return isNaN(d) ? t : d.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' }); };
+    const time = t => A.stamp(t, { timeOnly: true });
 
     async function load(full) {
       try {
@@ -111,7 +111,7 @@
         : `<div class="chat-title">💬 ${esc(nm)}</div><div class="muted small">${c === 'general' ? 'The whole team' : 'Team chat for ' + esc(nm)} · type @ for a person, # for a project</div>`;
       let day = '', prev = null;
       $('#cmsgs').innerHTML = S.messages.length ? S.messages.map(m => {
-        const d = m.time.slice(0, 10), out = [];
+        const d = A.dayOf(m.time), out = [];
         if (d !== day) { day = d; prev = null; out.push(`<div class="chat-day"><span>${esc(new Date(d + 'T12:00:00').toLocaleDateString('en-US', { weekday: 'long', month: 'short', day: 'numeric' }))}</span></div>`); }
         const grouped = prev && prev.from === m.from && m.time.slice(0, 15) === prev.time.slice(0, 15);
         prev = m;

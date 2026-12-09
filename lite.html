@@ -31,6 +31,7 @@
       <div class="lt-card lt-notif hidden" id="notifAsk"><b>Get a pop-up for new tasks and messages?</b>
         <div class="muted small">New tasks, chat messages and updates on your projects — while the app is open or in the background.</div>
         <div class="lt-actions"><button type="button" class="btn-sm btn-primary" id="notifYes">Turn on</button><button type="button" class="btn-sm" id="notifNo">Not now</button></div></div>
+      <div class="lt-card hidden" id="bidsDue"></div>
       <div class="lt-card">
         <div class="lt-card-head"><h2>My tasks</h2><button type="button" class="btn-sm btn-primary" id="addTask">+ Task</button></div>
         <div id="myTasks"><div class="loading">Loading…</div></div>
@@ -71,6 +72,7 @@
         <a class="lt-row" href="calendar.html">📅 <span>Calendar</span><span class="muted">›</span></a>
         <a class="lt-row" href="files.html">📁 <span>Files</span><span class="muted">›</span></a>
         <button type="button" class="lt-row" id="mNotif">🔔 <span>Pop-up notifications</span><span class="muted" id="mNotifVal"></span></button>
+        <button type="button" class="lt-row" id="mTz">🕒 <span>Times shown in</span><span class="muted" id="mTzVal"></span></button>
         <button type="button" class="lt-row" id="mChatPop">💬 <span>Chat pop-ups</span><span class="muted" id="mChatPopVal"></span></button>
         <button type="button" class="lt-row" id="mInstall">📱 <span>Add this app to my home screen</span><span class="muted">›</span></button>
         <button type="button" class="lt-row" id="mTheme">🌓 <span>Dark mode</span><span class="muted" id="mThemeVal"></span></button>
@@ -142,6 +144,13 @@
       const h = new Date().getHours();
       $('#hello').innerHTML = `<div class="lt-hi">${h < 12 ? 'Good morning' : h < 17 ? 'Good afternoon' : 'Good evening'}, ${esc(me)}</div>
         <div class="lt-stats"><span><b>${mine.length}</b> task${mine.length === 1 ? '' : 's'}</span>${over ? `<span class="due-over"><b>${over}</b> overdue</span>` : ''}${dueToday ? `<span class="due-soon"><b>${dueToday}</b> due today</span>` : ''}<span><b>${L.gave.length}</b> waiting on others</span></div>`;
+      // bids due today / tomorrow — the whole team sees these
+      const tmr = (() => { const d = new Date(today + 'T12:00:00'); d.setDate(d.getDate() + 1); return d.toISOString().slice(0, 10); })();
+      const bids = L.projects.filter(p => p.board === 'Estimation' && !p.sent && (p.due === today || p.due === tmr)).sort((a, b) => a.due.localeCompare(b.due));
+      $('#bidsDue').classList.toggle('hidden', !bids.length);
+      $('#bidsDue').innerHTML = bids.length ? `<div class="lt-card-head"><h2>📅 Bids due</h2></div>` + bids.map(p => `<div class="lt-task">
+          <div class="lt-task-main"><div class="lt-task-text">${A.projectLink(p.name, 'Estimation')}</div>
+          <div class="muted small"><span class="${p.due === today ? 'due-soon' : ''}"><b>${p.due === today ? 'Due today' : 'Due tomorrow'}</b></span> · ${esc(p.owner || 'Unassigned')}${p.gc ? ' · ' + esc(p.gc) : ''}</div></div></div>`).join('') : '';
       $('#myTasks').innerHTML = mine.length ? mine.map(r => taskRow(r, true)).join('') : '<div class="muted pad">Nothing on your list. 👍</div>';
       $$('#myTasks .lt-done').forEach(b => b.addEventListener('click', async () => {
         const r = L.tasks.find(x => x.id === b.closest('.lt-task').dataset.id);
@@ -218,7 +227,7 @@
       $('#cTitle').innerHTML = `<b>${c.indexOf('p:') === 0 ? '# ' : ''}${esc(nm)}</b>`;
       const box = $('#cMsgs'), atBottom = box.scrollHeight - box.scrollTop - box.clientHeight < 80;
       box.innerHTML = C.messages.length ? C.messages.map(m => `<div class="msg ${m.from === A.me() ? 'mine' : ''}">${A.avatar(m.from)}<div class="msg-main">
-          <div class="msg-meta"><b>${esc(m.from)}</b> <span class="muted small">${esc(A.prettyDate(m.time.slice(0, 10)))} ${esc(m.time.slice(11, 16))}</span></div>
+          <div class="msg-meta"><b>${esc(m.from)}</b> <span class="muted small">${esc(A.stamp(m.time))}</span></div>
           <div class="msg-text">${A.chatHtml(m.text, { team: C.team, tasks: C.tasks })}</div></div></div>`).join('') : '<div class="chat-empty">No messages yet — say hello 👋</div>';
       A.wireChatTasks(box, () => loadChat(true));
       if (atBottom || !box._seen) { box.scrollTop = box.scrollHeight; box._seen = true; }
@@ -238,6 +247,8 @@
     chatPopVal();
     $('#mChatPop').addEventListener('click', () => { A.setChatPopMode(A.chatPopMode() === 'all' ? 'mentions' : 'all'); chatPopVal(); });
     notifVal();
+    $('#mTzVal').textContent = A.tzPref() === 'PK' ? 'Pakistan' : 'Eastern (US)';
+    $('#mTz').addEventListener('click', () => A.setTz(A.tzPref() === 'PK' ? 'ET' : 'PK'));
     $('#mNotif').addEventListener('click', async () => { if (A.notifOn()) localStorage.setItem('abco_notif_off', '1'); else await A.enableNotifications(); notifVal(); });
     $('#notifYes').addEventListener('click', async () => { await A.enableNotifications(); notifVal(); });
     $('#notifNo').addEventListener('click', () => { localStorage.setItem('abco_notif_ask', 'no'); notifVal(); });

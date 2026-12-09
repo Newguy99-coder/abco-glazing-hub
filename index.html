@@ -141,7 +141,7 @@
       const who = $('#fMember').value;
       const q = $('#qNotes').value.toLowerCase().trim();
       const list = S.notes.filter(n => (!who || n.member === who) && (!q || [n.note, n.member, n.type].join(' ').toLowerCase().includes(q))).slice(0, 300);
-      $('#notes').innerHTML = list.map(n => `<div class="feed-item"><div class="feed-meta"><b>${esc(n.member)}</b> · ${esc(n.time)}
+      $('#notes').innerHTML = list.map(n => `<div class="feed-item"><div class="feed-meta"><b>${esc(n.member)}</b> · ${esc(A.stamp(n.time))}
           <span class="chip ${n.project ? 'chip-teal' : ''}">${n.project ? A.projectLink(n.project) : esc(n.type)}</span>${n.action ? `<span class="chip">${esc(n.action)}</span>` : ''}
 </div>
         <div class="feed-body">${esc(n.note)}</div></div>`).join('') || '<div class="muted pad">No notes match.</div>';

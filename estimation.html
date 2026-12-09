@@ -686,7 +686,7 @@
       const list = S.notes.filter(n => (!who || n.member === who) && (!q || [n.note, n.member, n.type].join(' ').toLowerCase().includes(q))).slice(0, 300);
       $('#notes').innerHTML = list.map(n => {
         const deal = n.project && S.deals.find(d => A.norm(d.name) === A.norm(n.project));
-        return `<div class="feed-item"><div class="feed-meta"><b>${esc(n.member)}</b> · ${esc(n.time)}
+        return `<div class="feed-item"><div class="feed-meta"><b>${esc(n.member)}</b> · ${esc(A.stamp(n.time))}
           ${n.project ? `<span class="chip ${deal ? 'chip-teal' : ''}">${A.projectLink(n.project, deal ? 'Estimation' : '')}</span>` : `<span class="chip">${esc(n.type)}</span>`}
           ${n.action ? `<span class="chip">${esc(n.action)}</span>` : ''}</div>
           <div class="feed-body">${esc(n.note)}</div></div>`;
