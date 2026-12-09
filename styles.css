@@ -91,12 +91,12 @@ h1, h2, h3, h4 { color: var(--heading); }
 /* ---------- left brand rail ---------- */
 .rail {
   position: fixed; inset: 0 auto 0 0; width: 76px; background: var(--rail); z-index: 60;
-  display: flex; flex-direction: column; align-items: center; padding: 12px 0; gap: 4px;
+  display: flex; flex-direction: column; align-items: center; padding: 12px 0; gap: 4px; transition: transform 0.2s ease;
 }
 .rail-logo { display: grid; place-items: center; width: 58px; height: 58px; margin-bottom: 12px; }
 .rail-logo img { width: 58px; height: 58px; display: block; object-fit: contain; }
 .rail-link {
-  width: 66px; text-align: center; line-height: 1.15; padding: 9px 0 7px; border-radius: 8px; color: var(--rail-ink); text-decoration: none;
+  position: relative; width: 66px; text-align: center; line-height: 1.15; padding: 9px 0 7px; border-radius: 8px; color: var(--rail-ink); text-decoration: none;
   display: flex; flex-direction: column; align-items: center; gap: 4px; font-size: 0.68rem; font-weight: 600; letter-spacing: 0.01em;
 }
 .rail-link svg { width: 22px; height: 22px; }
@@ -108,7 +108,6 @@ h1, h2, h3, h4 { color: var(--heading); }
 .rail-btn:hover { color: #fff; background: rgba(255, 255, 255, 0.06); border: none; }
 
 /* ---------- collapsible rail ---------- */
-.rail { transition: transform 0.2s ease; }
 body { transition: padding-left 0.2s ease; }
 body.rail-collapsed { padding-left: 0; }
 body.rail-collapsed .rail { transform: translateX(-100%); }
@@ -207,11 +206,10 @@ select { max-width: 100%; }
 
 .card {
   background: var(--card); border: 1px solid var(--border); border-radius: 6px; padding: 0.65rem 0.7rem;
-  cursor: pointer; transition: box-shadow 0.12s, border-color 0.12s; box-shadow: var(--shadow-sm);
+  cursor: pointer; transition: box-shadow 0.12s, border-color 0.12s; box-shadow: var(--shadow-sm); position: relative;
 }
 .card:hover { border-color: var(--accent-bright); box-shadow: 0 3px 10px rgba(11, 16, 22, 0.08); }
 .card.dragging { opacity: 0.45; }
-.card { position: relative; }
 .add-sheet { position: absolute; top: 6px; right: 6px; padding: 0.15rem 0.45rem; font-size: 0.72rem; opacity: 0; transition: opacity 0.12s; }
 .card:hover .add-sheet, .add-sheet:focus-visible { opacity: 1; }
 @media (hover: none) { .add-sheet { opacity: 1; } }
@@ -424,7 +422,7 @@ tbody tr:hover td { background: var(--card-hover); }
 [data-theme="dark"] { --chart-1: #2fa6bb; --chart-2: #8b6fe0; }
 .kpi-delta { font-size: 0.72rem; color: var(--muted); margin-top: 0.1rem; white-space: nowrap; }
 .kpi-delta.up { color: var(--ok); } .kpi-delta.down { color: var(--danger); }
-.bars { position: relative; }
+.bars { position: relative; padding-bottom: 22px; }
 .bars-plot { display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); gap: 6px; height: 190px; align-items: end; border-bottom: 1px solid var(--border); padding-top: 18px; }
 .bar-col { position: relative; height: 100%; display: flex; flex-direction: column; justify-content: flex-end; align-items: center; outline: none; cursor: default; }
 .bar { width: 100%; max-width: 34px; border-radius: 4px 4px 0 0; opacity: 0.55; transition: opacity 0.12s; }
@@ -432,7 +430,6 @@ tbody tr:hover td { background: var(--card-hover); }
 .bar.cur, .bar-col:hover .bar, .bar-col:focus .bar { opacity: 1; }
 .bar-val { font-size: 0.72rem; font-weight: 700; color: var(--heading); margin-bottom: 2px; }
 .bar-lbl { position: absolute; bottom: -20px; font-size: 0.68rem; color: var(--muted); white-space: nowrap; }
-.bars { padding-bottom: 22px; }
 .bar-tip { position: absolute; top: 0; background: var(--heading); color: var(--bg); font-size: 0.76rem; font-weight: 600; padding: 0.3rem 0.55rem; border-radius: 6px; pointer-events: none; white-space: nowrap; }
 .num-table td:not(:first-child), .num-table th:not(:first-child) { text-align: right; font-variant-numeric: tabular-nums; }
 .link-plain { background: none; border: none; padding: 0; font-weight: 700; color: var(--heading); text-decoration: underline; text-decoration-color: var(--border-strong); }
@@ -553,7 +550,6 @@ a.proj-link:hover { color: var(--accent); text-decoration-color: currentColor; }
 .bid-hit:hover { border-color: var(--accent-bright); }
 
 /* ---------- team chat ---------- */
-.rail-link { position: relative; }
 .rail-badge { position: absolute; top: 4px; right: 8px; min-width: 17px; height: 17px; border-radius: 9px; background: var(--danger); color: #fff; font-size: 0.66rem; font-weight: 700; display: flex; align-items: center; justify-content: center; padding: 0 4px; }
 .avatar { --h: 190; flex: none; width: 32px; height: 32px; border-radius: 50%; display: inline-grid; place-items: center; font-size: 0.74rem; font-weight: 700; color: hsl(var(--h) 55% 28%); background: hsl(var(--h) 60% 88%); }
 [data-theme="dark"] .avatar { color: hsl(var(--h) 60% 85%); background: hsl(var(--h) 35% 26%); }
@@ -727,3 +723,4 @@ body.lite { padding: 0 0 calc(64px + env(safe-area-inset-bottom)) 0 !important; 
 .ts-table th.num, .ts-table td.num { text-align: center; width: 9%; }
 .ts-table th { white-space: normal; line-height: 1.25; vertical-align: bottom; }
 .ts-table tr.ts-quiet td { opacity: 0.5; }
+.bell-enable { display: block; width: calc(100% - 1.6rem); margin: 0.6rem 0.8rem; border-style: dashed; color: var(--accent); font-size: 0.82rem; }

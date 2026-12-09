@@ -28,6 +28,9 @@
     <!-- TODAY -->
     <section class="lt-view" id="vToday">
       <div class="lt-hello" id="hello"></div>
+      <div class="lt-card lt-notif hidden" id="notifAsk"><b>Get a pop-up for new tasks and messages?</b>
+        <div class="muted small">New tasks, chat messages and updates on your projects — while the app is open or in the background.</div>
+        <div class="lt-actions"><button type="button" class="btn-sm btn-primary" id="notifYes">Turn on</button><button type="button" class="btn-sm" id="notifNo">Not now</button></div></div>
       <div class="lt-card">
         <div class="lt-card-head"><h2>My tasks</h2><button type="button" class="btn-sm btn-primary" id="addTask">+ Task</button></div>
         <div id="myTasks"><div class="loading">Loading…</div></div>
@@ -67,6 +70,8 @@
         <a class="lt-row" href="pm.html">🏗️ <span>Project Management board</span><span class="muted">›</span></a>
         <a class="lt-row" href="calendar.html">📅 <span>Calendar</span><span class="muted">›</span></a>
         <a class="lt-row" href="files.html">📁 <span>Files</span><span class="muted">›</span></a>
+        <button type="button" class="lt-row" id="mNotif">🔔 <span>Pop-up notifications</span><span class="muted" id="mNotifVal"></span></button>
+        <button type="button" class="lt-row" id="mChatPop">💬 <span>Chat pop-ups</span><span class="muted" id="mChatPopVal"></span></button>
         <button type="button" class="lt-row" id="mInstall">📱 <span>Add this app to my home screen</span><span class="muted">›</span></button>
         <button type="button" class="lt-row" id="mTheme">🌓 <span>Dark mode</span><span class="muted" id="mThemeVal"></span></button>
         <button type="button" class="lt-row lt-danger" id="mOut">⎋ <span>Sign out</span><span></span></button>
@@ -228,6 +233,14 @@
 
     /* ---------- MORE ---------- */
     $('#mInstall').addEventListener('click', () => A.installApp());
+    const notifVal = () => { $('#mNotifVal').textContent = A.notifOn() ? 'On' : 'Off'; $('#notifAsk').classList.toggle('hidden', A.notifOn() || localStorage.getItem('abco_notif_ask') === 'no'); };
+    const chatPopVal = () => { $('#mChatPopVal').textContent = A.chatPopMode() === 'all' ? 'All messages' : '@mentions & DMs'; };
+    chatPopVal();
+    $('#mChatPop').addEventListener('click', () => { A.setChatPopMode(A.chatPopMode() === 'all' ? 'mentions' : 'all'); chatPopVal(); });
+    notifVal();
+    $('#mNotif').addEventListener('click', async () => { if (A.notifOn()) localStorage.setItem('abco_notif_off', '1'); else await A.enableNotifications(); notifVal(); });
+    $('#notifYes').addEventListener('click', async () => { await A.enableNotifications(); notifVal(); });
+    $('#notifNo').addEventListener('click', () => { localStorage.setItem('abco_notif_ask', 'no'); notifVal(); });
     const themeVal = () => { $('#mThemeVal').textContent = document.documentElement.getAttribute('data-theme') === 'dark' ? 'On' : 'Off'; };
     themeVal();
     $('#mTheme').addEventListener('click', () => {

@@ -199,11 +199,16 @@ window.ABCO = (() => {
         <div class="modal-actions">
           <a class="btn" href="lite.html">📱 Lite app</a>
           <button type="button" class="btn" data-app>Add to home screen</button>
+          <button type="button" class="btn" data-notif>${notifOn() ? '🔕 Notifications off' : '🔔 Notifications on'}</button>
+          ${notifOn() ? `<button type="button" class="btn" data-chatpop>${chatPopMode() === 'all' ? 'Chat pop-ups: all messages' : 'Chat pop-ups: only @mentions & DMs'}</button>` : ''}
           ${s.role === 'Admin' ? '<a class="btn" href="users.html">Team access</a>' : ''}
           <button type="button" class="btn-danger" data-out>Sign out</button>
         </div></div>`);
     $('[data-out]', m.el).addEventListener('click', signOut);
     $('[data-app]', m.el).addEventListener('click', () => { m.close(); installApp(); });
+    const cp = $('[data-chatpop]', m.el);
+    if (cp) cp.addEventListener('click', () => { store.set('abco_pop_chat', chatPopMode() === 'all' ? 'mentions' : 'all'); toast(chatPopMode() === 'all' ? 'Pop-ups for every chat message' : 'Chat pop-ups only for @mentions and direct messages'); m.close(); });
+    $('[data-notif]', m.el).addEventListener('click', async () => { m.close(); if (notifOn()) disableNotifications(); else await enableNotifications(); });
   }
 
   /* ---------- page chrome ---------- */
@@ -278,6 +283,74 @@ window.ABCO = (() => {
     paint();
   }
 
+
+  /* ---------- phone / computer notifications (while the site or app is open or in the background) ---------- */
+  const NOTIF_SEEN = 'abco_notif_seen';
+  const notifSupported = () => 'Notification' in window;
+  const notifOn = () => notifSupported() && Notification.permission === 'granted' && store.get('abco_notif_off') !== '1';
+  async function enableNotifications() {
+    if (!notifSupported()) {
+      const ios = /iphone|ipad|ipod/i.test(navigator.userAgent);
+      toast(ios ? 'On iPhone, add the app to your home screen first (Share → Add to Home Screen), then turn notifications on from the app.' : 'This browser can\'t show notifications.', true, 7000);
+      return false;
+    }
+    if (Notification.permission === 'denied') { toast('Notifications are blocked for this site. Allow them in the browser\'s site settings (the icon left of the address).', true, 8000); return false; }
+    const r = await Notification.requestPermission();
+    if (r !== 'granted') return false;
+    store.del('abco_notif_off');
+    showNote('Notifications are on', 'You\'ll get a pop-up for tasks, chat messages and updates on your projects.', 'index.html', 'abco-test');
+    return true;
+  }
+  function disableNotifications() { store.set('abco_notif_off', '1'); toast('Notifications off on this device'); }
+  async function showNote(title, body, url, tag) {
+    const opts = { body, icon: 'icon-192.png', badge: 'icon-192.png', tag: tag || undefined, data: { url: url || 'index.html' } };
+    try {
+      const reg = navigator.serviceWorker && await navigator.serviceWorker.getRegistration();
+      if (reg && reg.showNotification) { await reg.showNotification(title, opts); return; }
+    } catch (e) { /* fall back below */ }
+    try { const n = new Notification(title, opts); n.onclick = () => { window.focus(); location.href = opts.data.url; n.close(); }; } catch (e) { /* Android needs the service worker */ }
+  }
+  /** Chat and project pop-ups: everything (default) or only @mentions and DMs — per device. */
+  const chatPopMode = () => store.get('abco_pop_chat') || 'all';
+  function notifyFeed(feed) {
+    let seen = [];
+    try { seen = JSON.parse(store.get('abco_feed_seen') || '[]'); } catch (e) { seen = []; }
+    const first = !store.get('abco_feed_seen');
+    const fresh = feed.filter(f => seen.indexOf(f.id) === -1);
+    store.set('abco_feed_seen', JSON.stringify([...new Set([...feed.map(f => f.id), ...seen])].slice(0, 400)));
+    if (first || !notifOn()) return;
+    const here = location.pathname.endsWith('chat.html') && !document.hidden ? decodeURIComponent((location.search.match(/[?&]c=([^&]+)/) || [])[1] || 'general') : '';
+    // @mentions and DMs pop up through the bell (notifyNew), so they're skipped here: one pop-up per thing
+    const due = ['due', 'overdue', 'bid'];
+    fresh.filter(f => due.indexOf(f.kind) !== -1 || f.kind === 'project' || (f.kind === 'chat' && chatPopMode() === 'all' && f.channel !== here))
+      .slice(0, 5).forEach(f => {
+        const title = f.kind === 'due' ? '⏰ Task due soon' : f.kind === 'overdue' ? '⚠️ Task overdue'
+          : f.kind === 'bid' ? (f.when === 'overdue' ? '⚠️ Bid date passed' : `📅 Bid due ${f.when}`)
+          : f.kind === 'project' ? `${f.from} on ${f.project}` : `${f.from} in ${f.where}`;
+        const body = f.kind === 'due' || f.kind === 'overdue' ? `${f.text}${f.project ? ' — ' + f.project : ''} (${dueInfo(f.time).label})`
+          : f.kind === 'bid' ? `${f.project}${f.text ? ' · ' + f.text : ''}` : f.text;
+        const url = f.kind === 'bid' ? 'estimation.html?open=' + encodeURIComponent(f.project)
+          : f.kind === 'due' || f.kind === 'overdue' ? 'index.html'
+          : f.kind === 'project' ? 'tracking.html?project=' + encodeURIComponent(f.project) : 'chat.html?c=' + encodeURIComponent(f.channel);
+        showNote(title, body, url, f.id);
+      });
+  }
+
+  /** Pop up anything new on the bell since the last check (never the old ones from before). */
+  function notifyNew(items) {
+    let seen = [];
+    try { seen = JSON.parse(store.get(NOTIF_SEEN) || '[]'); } catch (e) { seen = []; }
+    const first = !seen.length && !store.get(NOTIF_SEEN);
+    const fresh = items.filter(n => !n.read && seen.indexOf(n.id) === -1);
+    store.set(NOTIF_SEEN, JSON.stringify([...new Set([...items.map(n => n.id), ...seen])].slice(0, 300)));
+    if (first || !notifOn()) return;
+    fresh.slice(0, 4).forEach(n => {
+      const title = n.type === 'task_done' ? `✓ ${n.from} finished your task` : n.type === 'mention' ? `${n.from} mentioned you` : n.type === 'dm' ? `Message from ${n.from}` : `New task from ${n.from}`;
+      const url = n.type === 'mention' || n.type === 'dm' ? 'chat.html' + (n.type === 'dm' ? '?dm=' + encodeURIComponent(n.from) : '') : 'index.html';
+      showNote(title, (n.project ? n.project + ' — ' : '') + n.message, url, n.id);
+    });
+  }
+
   /* ---------- notifications bell: tasks given to you, and tasks you gave that are done ---------- */
   function mountBell() {
     const chip = $('#meChip');
@@ -299,7 +372,7 @@ window.ABCO = (() => {
       try { if (navigator.setAppBadge) { const n = (data.unread || 0) + (data.chatUnread || 0); n ? navigator.setAppBadge(n) : navigator.clearAppBadge(); } } catch (e) { /* not supported */ }
     };
     A_bellRefresh = () => refresh();
-    const refresh = async () => { try { data = await apiGet('notifications'); paint(); } catch (e) { /* offline or signed out */ } };
+    const refresh = async () => { try { data = await apiGet('notifications'); paint(); notifyNew(data.items || []); notifyFeed(data.feed || []); } catch (e) { /* offline or signed out */ } };
     btn.addEventListener('click', async e => {
       e.stopPropagation();
       const old = $('.bell-panel'); if (old) { old.remove(); return; }
@@ -312,6 +385,7 @@ window.ABCO = (() => {
         p.innerHTML = `<div class="bell-head"><b>Notifications</b>
             <div class="seg" style="margin:0"><button type="button" data-v="mine" class="${!team ? 'on' : ''}">Mine</button><button type="button" data-v="all" class="${team ? 'on' : ''}">Team</button></div>
             ${!team && data.unread ? '<button type="button" class="link-btn" data-all>Mark all read</button>' : ''}</div>
+          ${!notifOn() ? '<button type="button" class="bell-enable" data-enable>🔔 Turn on pop-up notifications for this device</button>' : ''}
           <div class="bell-list">${team && !everyone ? '<div class="muted pad">Loading…</div>' : list.length ? list.map(n => `<div class="bell-item ${n.read || team ? '' : 'unread'}" data-id="${esc(n.id)}">
             <div class="bell-ico">${n.type === 'task_done' ? '✅' : n.type === 'mention' || n.type === 'dm' ? '💬' : '📌'}</div><div class="bell-main">
             <div>${team
@@ -324,6 +398,8 @@ window.ABCO = (() => {
           ev.stopPropagation(); view = b.dataset.v; draw();
           if (view === 'all' && !everyone) { try { everyone = (await apiGet('notifications', { scope: 'all' })).everyone || []; } catch (x) { everyone = []; } draw(); }
         }));
+        const en = $('[data-enable]', p);
+        if (en) en.addEventListener('click', async ev => { ev.stopPropagation(); if (await enableNotifications()) draw(); });
         const all = $('[data-all]', p);
         if (all) all.addEventListener('click', async () => { await apiPost('markRead', { all: true }); data.items.forEach(n => { n.read = true; }); data.unread = 0; paint(); draw(); });
         $$('[data-done]', p).forEach(b => b.addEventListener('click', async ev => {
@@ -346,7 +422,7 @@ window.ABCO = (() => {
       setTimeout(() => document.addEventListener('mousedown', close), 0);
     });
     setTimeout(refresh, 1200);   // after the page's own data, so they don't queue behind each other
-    setInterval(refresh, 60000);
+    setInterval(refresh, 45000);
   }
 
   /** Mark a task done, with an optional note. Whoever assigned it is notified. */
@@ -425,7 +501,7 @@ window.ABCO = (() => {
         <div class="form-group"><label>Repeat</label><select name="repeat">${options(cfg.REPEAT_OPTIONS, 'None')}</select></div>
         <div class="form-group" style="justify-content:flex-end;gap:.35rem">
           <label class="check"><input type="checkbox" name="notify" checked /> Notify them (on the site + email)</label>
-          <label class="check"><input type="checkbox" name="invite" /> Also send a calendar invite</label></div>
+          <label class="check"><input type="checkbox" name="invite" checked /> Also put it in their Google Calendar (invite)</label></div>
         <div class="modal-actions form-full"><button type="button" data-close>Cancel</button><button class="btn-primary">Assign task</button></div>
       </form>`);
     $('form', m.el).addEventListener('submit', async e => {
@@ -1077,7 +1153,7 @@ window.ABCO = (() => {
 
   return {
     cfg, icons, gLink, dueInfo, $, $$, esc, clean, norm, todayIso, addDays, daysUntil, prettyDate, money, options, highPriorityReasons,
-    toast, modal, ask, installApp, getFast, confirmBox, busy, apiGet, apiPost, me, isAdmin, session, setSession, ensureMe, setTeam, initPage, wireTabs, signOut,
+    toast, modal, ask, installApp, getFast, enableNotifications, notifOn, chatPopMode, setChatPopMode: v => store.set('abco_pop_chat', v), confirmBox, busy, apiGet, apiPost, me, isAdmin, session, setSession, ensureMe, setTeam, initPage, wireTabs, signOut,
     reminderForm, renderReminders, renderAlerts, renderSettings, mountExtras, mountParser, mountNextUp, uploadFiles, completeTask, renderTaskSummary, linkify, projectLink, chatHtml, wireChatTasks, mountComposer, mountProjectFeed, avatar, setOpener, refreshBell: () => A_bellRefresh(), findByName, handleOpenParam, dataTable, downloadCsv, viewSwitch,
   };
 })();
