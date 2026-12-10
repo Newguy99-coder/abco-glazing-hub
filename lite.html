@@ -262,6 +262,7 @@
 
     load();
     if (location.hash === '#chat') show('Chat');
+    A.onDataChange(() => load());   // someone saved something: refresh quietly
   })();
   </script>
 </body>

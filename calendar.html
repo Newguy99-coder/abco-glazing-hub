@@ -179,6 +179,7 @@
     $('#addTaskBtn').addEventListener('click', () => A.reminderForm({ team: S.team, onSaved: load }));
     $('#refreshBtn').addEventListener('click', load);
     load();
+    A.onDataChange(() => load());   // someone saved something: refresh quietly
   })();
   </script>
 </body>

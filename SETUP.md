@@ -37,3 +37,17 @@ iPhone: Safari → Share → Add to Home Screen. Android: Chrome ⋮ → Install
 Bell → "Turn on pop-up notifications for this device" → Allow. Pop-ups for tasks, finished tasks, @mentions,
 DMs, chat messages, notes on your projects, tasks due soon / overdue, bids due tomorrow / today / passed.
 Each pops up once. Tap your name → Chat pop-ups to limit chat to @mentions and DMs.
+
+## Email: 6-month back-fill and connecting more inboxes (Dec 10)
+
+Run these in Apps Script (Extensions → Apps Script), choosing the function from the dropdown next to ▶ Run.
+Each person runs them **signed in as themselves**: Google only lets a script read the mailbox of the person who runs it.
+
+- `backfillMyInbox` — once per person (Amir, Jessica…). Links every project email from the last 6 months
+  (inbox, archive and sent). It only links emails; it never changes stages. Big mailboxes keep going on their own
+  every minute until done. `backfillStatus` shows progress.
+- `connectMyInbox` — once per person other than Amir, so the hourly check reads their inbox too.
+  (Amir's inbox is already read.) `disconnectMyInbox` stops it.
+
+After that the hourly check also: links new emails, finds older emails for any project added since the last check,
+and keeps the "Waiting on our reply" list (Hub) and reply times (Tracking) up to date. Nothing pops up for replies.

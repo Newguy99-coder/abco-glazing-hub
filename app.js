@@ -416,6 +416,18 @@ window.ABCO = (() => {
   }
 
   /* ---------- notifications bell: tasks given to you, and tasks you gave that are done ---------- */
+  /* ---------- pages refresh themselves: when anyone saves something, open pages reload their data quietly ---------- */
+  const dataWatchers = [];
+  let seenRev = '', changePending = false;
+  function onDataChange(fn) { dataWatchers.push(fn); }
+  function dataChanged() {
+    if (document.hidden || document.querySelector('.modal-backdrop') || document.activeElement && /INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName)) { changePending = true; return; }
+    changePending = false;
+    dataWatchers.forEach(fn => { try { fn(); } catch (e) { /* page handles its own errors */ } });
+  }
+  document.addEventListener('visibilitychange', () => { if (!document.hidden && changePending) setTimeout(dataChanged, 300); });
+  setInterval(() => { if (changePending) dataChanged(); }, 15000);
+
   function mountBell() {
     const chip = $('#meChip');
     if (!chip || $('#bellBtn')) return;
@@ -427,7 +439,7 @@ window.ABCO = (() => {
     const paint = () => {
       const c = $('.bell-count', btn); c.textContent = data.unread > 9 ? '9+' : data.unread; c.classList.toggle('hidden', !data.unread);
       const t = data.today || {};
-      btn.classList.toggle('bell-has-today', !data.unread && !!((t.bids || []).some(b => b.when === 'today') || (t.tasks || []).length || (t.gaveLate || []).length));
+      btn.classList.toggle('bell-has-today', !data.unread && store.get('abco_today_seen') !== todayIso() && !!((t.bids || []).some(b => b.when === 'today') || (t.tasks || []).length || (t.gaveLate || []).length));
       const chat = $('.rail-link[href="chat.html"]');
       if (chat) {
         let b = $('.rail-badge', chat);
@@ -438,10 +450,16 @@ window.ABCO = (() => {
       try { if (navigator.setAppBadge) { const n = (data.unread || 0) + (data.chatUnread || 0); n ? navigator.setAppBadge(n) : navigator.clearAppBadge(); } } catch (e) { /* not supported */ }
     };
     A_bellRefresh = () => refresh();
-    const refresh = async () => { try { data = await apiGet('notifications'); paint(); notifyNew(data.items || []); notifyFeed(data.feed || []); } catch (e) { /* offline or signed out */ } };
+    const refresh = async () => {
+      try {
+        data = await apiGet('notifications'); paint(); notifyNew(data.items || []); notifyFeed(data.feed || []);
+        if (data.rev) { if (seenRev && data.rev !== seenRev) dataChanged(); seenRev = data.rev; }
+      } catch (e) { /* offline or signed out */ }
+    };
     btn.addEventListener('click', async e => {
       e.stopPropagation();
       const old = $('.bell-panel'); if (old) { old.remove(); return; }
+      store.set('abco_today_seen', todayIso()); btn.classList.remove('bell-has-today');
       const p = document.createElement('div');
       p.className = 'bell-panel';
       let view = 'mine', everyone = null;
@@ -450,7 +468,7 @@ window.ABCO = (() => {
         const list = team ? (everyone || []) : data.items;
         p.innerHTML = `<div class="bell-head"><b>Notifications</b>
             <div class="seg" style="margin:0"><button type="button" data-v="mine" class="${!team ? 'on' : ''}">Mine</button><button type="button" data-v="all" class="${team ? 'on' : ''}">Team</button></div>
-            ${!team && data.unread ? '<button type="button" class="link-btn" data-all>Mark all read</button>' : ''}</div>
+            ${!team ? `<button type="button" class="link-btn" data-all ${data.unread || data.chatUnread ? '' : 'disabled'}>✓ Mark all read</button>` : ''}</div>
           ${!notifOn() ? '<button type="button" class="bell-enable" data-enable>🔔 Turn on pop-up notifications for this device</button>' : ''}
           <div class="bell-list">${!team ? todayBlock(data.today) : ''}${team && !everyone ? '<div class="muted pad">Loading…</div>' : list.length ? list.map(n => `<div class="bell-item ${n.read || team ? '' : 'unread'}" data-id="${esc(n.id)}">
             <div class="bell-ico">${n.type === 'task_done' ? '✅' : n.type === 'mention' || n.type === 'dm' ? '💬' : '📌'}</div><div class="bell-main">
@@ -458,7 +476,8 @@ window.ABCO = (() => {
               ? `<b>${esc(n.from)}</b> ${n.type === 'task_done' ? 'finished a task for' : n.type === 'mention' ? 'mentioned' : n.type === 'dm' ? 'messaged' : 'gave a task to'} <b>${esc(n.to)}</b>${n.read ? '' : ' <span class="chip">not seen yet</span>'}`
               : `<b>${esc(n.from)}</b> ${n.type === 'task_done' ? 'finished a task you gave them' : n.type === 'mention' ? 'mentioned you' : n.type === 'dm' ? 'sent you a message' : 'assigned you a task'}`}${n.project ? ' · ' + projectLink(n.project) : ''}</div>
             <div class="bell-msg">${esc(n.message)}</div><div class="muted small">${esc(stamp(n.time))}</div>
-            ${!team && n.type === 'task_assigned' && n.taskId ? `<div class="bell-act"><button type="button" class="btn-sm" data-done="${esc(n.taskId)}">✓ Mark done</button></div>` : ''}</div></div>`).join('')
+            ${!team && n.type === 'task_assigned' && n.taskId ? `<div class="bell-act"><button type="button" class="btn-sm" data-done="${esc(n.taskId)}">✓ Mark task done</button></div>` : ''}</div>
+            ${!team && !n.read ? '<button type="button" class="bell-read" data-read title="Mark as read">✓</button>' : ''}</div>`).join('')
             : '<div class="muted pad">No notifications yet.</div>'}</div>`;
         $$('[data-v]', p).forEach(b => b.addEventListener('click', async ev => {
           ev.stopPropagation(); view = b.dataset.v; draw();
@@ -467,7 +486,18 @@ window.ABCO = (() => {
         const en = $('[data-enable]', p);
         if (en) en.addEventListener('click', async ev => { ev.stopPropagation(); if (await enableNotifications()) draw(); });
         const all = $('[data-all]', p);
-        if (all) all.addEventListener('click', async () => { await apiPost('markRead', { all: true }); data.items.forEach(n => { n.read = true; }); data.unread = 0; paint(); draw(); });
+        if (all) all.addEventListener('click', async ev => {
+          ev.stopPropagation();
+          data.items.forEach(n => { n.read = true; }); data.unread = 0; data.chatUnread = 0; paint(); draw();
+          try { await apiPost('markRead', { all: true, chats: true }); } catch (x) { toast(x.message, true); }
+        });
+        $$('[data-read]', p).forEach(b => b.addEventListener('click', async ev => {
+          ev.stopPropagation();
+          const it = b.closest('.bell-item'), n = data.items.find(x => x.id === it.dataset.id);
+          if (!n || n.read) return;
+          n.read = true; data.unread = Math.max(0, data.unread - 1); it.classList.remove('unread'); b.remove(); paint();
+          try { await apiPost('markRead', { ids: [n.id] }); } catch (x) { /* ignore */ }
+        }));
         $$('[data-done]', p).forEach(b => b.addEventListener('click', async ev => {
           ev.stopPropagation();
           if (await completeTask(b.dataset.done)) { b.closest('.bell-act').innerHTML = '<span class="small" style="color:var(--ok)">Done ✓ — they\'ve been told</span>'; }
@@ -490,6 +520,39 @@ window.ABCO = (() => {
     setTimeout(refresh, 1200);   // after the page's own data, so they don't queue behind each other
     setInterval(refresh, 45000);
   }
+
+  /**
+   * The tasks box in a project's pop-up: open tasks with ✓ Done right there, plus the last few finished ones.
+   * Call again after anything changes; onChange runs after a task is completed.
+   */
+  function mountProjectTasks(el, { project, reminders = [], onChange } = {}) {
+    if (!el) return;
+    let list = reminders.filter(r => norm(r.project) === norm(project));
+    const paint = () => {
+      const open = list.filter(r => r.status === 'Open').sort((a, b) => timeKeyC(a.due).localeCompare(timeKeyC(b.due)));
+      const done = list.filter(r => r.status !== 'Open').sort((a, b) => timeKeyC(b.completedAt).localeCompare(timeKeyC(a.completedAt))).slice(0, 3);
+      if (!open.length && !done.length) { el.innerHTML = ''; return; }
+      el.innerHTML = `<div class="ptasks">
+        <div class="ptasks-h">Tasks <span class="muted">${open.length} open${done.length ? ' · recently done below' : ''}</span></div>
+        ${open.map(r => { const d = r.due ? dueInfo(r.due) : null; return `<div class="ptask" data-id="${esc(r.id)}">
+          <span class="ptask-ico">📌</span><div class="ptask-main"><div class="ptask-text">${esc(r.text)}</div>
+          <div class="muted small">${esc(r.assignedTo || 'Unassigned')}${r.createdBy && norm(r.createdBy) !== norm(r.assignedTo) ? ' · from ' + esc(r.createdBy) : ''}${d ? ` · <span class="${d.rel === 'over' || d.when < new Date() ? 'due-over' : ''}">${esc(d.label)}</span>` : ''}</div></div>
+          <button type="button" class="btn-sm ptask-done">✓ Done</button></div>`; }).join('')}
+        ${done.map(r => `<div class="ptask is-done"><span class="ptask-ico">✅</span><div class="ptask-main"><div class="ptask-text">${esc(r.text)}</div>
+          <div class="muted small">Done by ${esc(r.completedBy || r.assignedTo || '—')}${r.completedAt ? ' · ' + esc(stamp(r.completedAt)) : ''}${r.doneNote ? ' — “' + esc(r.doneNote) + '”' : ''}</div></div></div>`).join('')}
+      </div>`;
+      $$('.ptask-done', el).forEach(b => b.addEventListener('click', async () => {
+        const r = list.find(x => x.id === b.closest('[data-id]').dataset.id);
+        if (!r) return;
+        if (await completeTask(r.id, { text: r.text, assignedBy: r.createdBy })) {
+          r.status = 'Done'; r.completedBy = me(); r.completedAt = wall(new Date(), ET).date + ' ' + wall(new Date(), ET).time; paint();
+          onChange && onChange();
+        }
+      }));
+    };
+    paint();
+  }
+  const timeKeyC = t => { const m = String(t || '').match(/^(\d{4}-\d{2}-\d{2})(?:[ T](\d{1,2}):(\d{2}))?/); return m ? m[1] + ' ' + (m[2] ? m[2].padStart(2, '0') + ':' + m[3] : '23:59') : '9999'; };
 
   /** Mark a task done, with an optional note. Whoever assigned it is notified. */
   function completeTask(id, { text = '', assignedBy = '' } = {}) {
@@ -765,6 +828,44 @@ window.ABCO = (() => {
   }
 
   /* ---------- files & emails for one deal / project ---------- */
+  /** Search the mailbox (last 6 months, incl. archived and sent) for one project; tick the ones to link. */
+  function findProjectEmails({ board, project, onDone }) {
+    const m = modal(`Emails for ${project}`, `<div class="stack">
+        <div class="find-bar"><input type="text" class="find-q" placeholder="Search words — leave empty to search by the project's name" />
+          <button type="button" class="btn-primary btn-sm find-go">Search</button></div>
+        <div class="muted small find-info">Searching the last 6 months…</div>
+        <div class="find-list"><div class="muted pad">Searching…</div></div>
+        <div class="modal-actions"><button type="button" data-close>Close</button><button type="button" class="btn-primary find-link" disabled>Link selected</button></div>
+      </div>`, { wide: true });
+    let items = [];
+    const paint = () => {
+      const fresh = items.filter(x => !x.linked);
+      $('.find-list', m.el).innerHTML = items.length ? items.map((x, i) => `<label class="find-item ${x.linked ? 'is-linked' : ''}">
+          <input type="checkbox" data-i="${i}" ${x.linked ? 'disabled checked' : x.sure ? 'checked' : ''} />
+          <div class="find-main"><b>${esc(x.subject)}</b><span class="muted small">${esc(x.from)} · ${esc(stamp(x.date))}</span>
+            <span class="muted small clamp">${esc(x.snippet)}</span>
+            ${x.linked ? '<span class="chip chip-teal">Already linked</span>' : x.other ? `<span class="chip chip-warn">Looks like it's about ${esc(x.other)}</span>` : x.sure ? '<span class="chip">Matches this project</span>' : '<span class="chip">Mentions it — tick to link</span>'}</div></label>`).join('')
+        : '<div class="muted pad">No emails found. Try other words — for example the GC, the address or a job number.</div>';
+      $('.find-info', m.el).textContent = items.length ? `${items.length} email(s) found · ${fresh.length} not linked yet` : '';
+      const upd = () => { $('.find-link', m.el).disabled = !$$('.find-list input:checked:not(:disabled)', m.el).length; };
+      $$('.find-list input', m.el).forEach(c => c.addEventListener('change', upd)); upd();
+    };
+    const go = async () => {
+      const btn = $('.find-go', m.el);
+      try { busy(btn, true, 'Searching…'); const r = await apiPost('findProjectMail', { board, project, q: $('.find-q', m.el).value.trim() }); items = r.items || []; paint(); }
+      catch (err) { $('.find-list', m.el).innerHTML = `<div class="muted pad">${esc(err.message)}</div>`; }
+      finally { busy(btn, false); }
+    };
+    $('.find-go', m.el).addEventListener('click', go);
+    $('.find-q', m.el).addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); go(); } });
+    $('.find-link', m.el).addEventListener('click', async e => {
+      const ids = $$('.find-list input:checked:not(:disabled)', m.el).map(c => items[+c.dataset.i].id);
+      try { busy(e.target, true, 'Linking…'); await ensureMe(); const r = await apiPost('linkMail', { board, project, ids }); toast(`${r.linked} email(s) linked to ${project}`); m.close(); onDone && onDone(); }
+      catch (err) { toast(err.message, true); busy(e.target, false); }
+    });
+    go();
+  }
+
   async function mountExtras(container, { board, project, allProjects = [] }) {
     container.innerHTML = '<div class="muted">Loading files & emails…</div>';
     let data;
@@ -797,7 +898,7 @@ window.ABCO = (() => {
             <span class="muted small">${esc(e.from)} · ${esc(e.date || e.linked.slice(0, 10))}</span>
             ${e.note ? `<div class="small clamp">${linkify(e.note)}</div>` : ''}
             <button type="button" class="link-btn x-del" data-kind="email" data-id="${esc(e.id)}">remove</button></div>`).join('') || '<div class="muted small">No emails yet.</div>'}
-          <div class="x-actions"><button type="button" class="btn-sm x-email">+ Log an email</button></div>
+          <div class="x-actions"><button type="button" class="btn-sm btn-primary x-find">🔍 Find this project's emails</button><button type="button" class="btn-sm x-email">+ Log an email</button></div>
           ${unmatched.length ? `<details class="x-unmatched"><summary>${unmatched.length} tracked email(s) not matched to any deal</summary>
             ${unmatched.slice(0, 20).map(e => `<div class="x-item"><b>${esc(e.subject)}</b><span class="muted small">${esc(e.from)} · ${esc(e.date)}</span>
               <button type="button" class="btn-sm x-assign" data-id="${esc(e.id)}">Attach to this ${board === 'PM' ? 'project' : 'deal'}</button></div>`).join('')}
@@ -843,6 +944,7 @@ window.ABCO = (() => {
       try { await ensureMe(); await apiPost('linkFile', { board, project, url, fileName }); toast('Link added'); reload(); }
       catch (err) { toast(err.message, true); }
     });
+    $('.x-find', container).addEventListener('click', () => findProjectEmails({ board, project, onDone: reload }));
     $('.x-email', container).addEventListener('click', () => {
       const m = modal('Log an email', `<form class="form-grid">
           <div class="form-group form-full"><label>Subject *</label><input name="subject" required /></div>
@@ -1278,6 +1380,6 @@ window.ABCO = (() => {
   return {
     cfg, icons, gLink, dueInfo, $, $$, esc, clean, norm, todayIso, addDays, daysUntil, prettyDate, money, options, highPriorityReasons,
     toast, modal, ask, installApp, tzPref, setTz, wall, fromWall, stamp, dayOf, getFast, enableNotifications, notifOn, chatPopMode, setChatPopMode: v => store.set('abco_pop_chat', v), confirmBox, busy, apiGet, apiPost, me, isAdmin, session, setSession, ensureMe, setTeam, initPage, wireTabs, signOut,
-    reminderForm, renderReminders, renderAlerts, renderSettings, mountExtras, mountParser, mountNextUp, uploadFiles, completeTask, renderTaskSummary, linkify, projectLink, chatHtml, wireChatTasks, mountComposer, mountProjectFeed, avatar, setOpener, refreshBell: () => A_bellRefresh(), findByName, handleOpenParam, dataTable, downloadCsv, viewSwitch,
+    reminderForm, mountProjectTasks, onDataChange, renderReminders, renderAlerts, renderSettings, mountExtras, mountParser, mountNextUp, uploadFiles, completeTask, renderTaskSummary, linkify, projectLink, chatHtml, wireChatTasks, mountComposer, mountProjectFeed, avatar, setOpener, refreshBell: () => A_bellRefresh(), findByName, handleOpenParam, dataTable, downloadCsv, viewSwitch,
   };
 })();

@@ -277,7 +277,7 @@
             <div class="filters"><button type="button" class="btn-sm" id="pRem">Assign task</button><button class="btn-primary btn-sm">Log update</button></div>
           </div>
         </form>
-        ${openRem.length ? `<div class="rem-list" style="margin-top:.5rem">${openRem.map(r => `<div class="rem-item"><span class="muted">•</span><div class="rem-main"><div class="rem-text">${esc(r.text)}</div><div class="rem-meta">${esc(r.assignedTo)} · ${esc(A.dueInfo(r.due).label)}</div></div></div>`).join('')}</div>` : ''}
+        <div id="pTasks"></div>
         <div class="section-title">History &amp; team chat <span class="muted small" style="text-transform:none;letter-spacing:0">— everything about this project, for everyone</span></div>
         <div id="pExtrasFeed"></div>
 
@@ -286,6 +286,7 @@
 `, { wide: true });
 
       A.mountExtras($('#pExtras', m.el), { board: 'PM', project: p.name });
+      A.mountProjectTasks($('#pTasks', m.el), { project: p.name, reminders: S.reminders, onChange: () => load(true) });
       const feed = A.mountProjectFeed($('#pExtrasFeed', m.el), { board: 'PM', project: p.name, getProjects: () => [...S.projects.map(p => ({ name: p.name, board: 'PM' })), ...(S.dealNames || []).map(n => ({ name: n, board: 'Estimation' }))] });
 
       $('#pmForm', m.el).addEventListener('submit', async e => {
@@ -377,6 +378,7 @@
     setInterval(() => { if (!document.querySelector('.modal-backdrop') && !document.hidden) load(true); }, 5 * 60 * 1000);
 
     load();
+    A.onDataChange(() => load(true));   // someone saved something: refresh quietly
   })();
   </script>
 </body>

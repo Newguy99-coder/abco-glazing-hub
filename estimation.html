@@ -70,7 +70,6 @@
       <button class="tab-btn" data-tab="tParser">Email &amp; Notes Parser <span class="badge-count hidden" id="parseBadge"></span></button>
       <button class="tab-btn" data-tab="tRemind">Tasks &amp; Alerts <span class="badge-count hidden" id="remBadge"></span></button>
       <button class="tab-btn" data-tab="tCompleted">Completed</button>
-      <button class="tab-btn" data-tab="tNotes">Notes &amp; Updates</button>
     </div>
 
     <section id="tBoard" class="tab-panel">
@@ -97,13 +96,6 @@
       <div class="table-wrap" id="completed"></div>
     </section>
 
-    <section id="tNotes" class="tab-panel panel hidden">
-      <div class="toolbar">
-        <div class="filters"><select id="fNoteMember"></select><input type="text" id="qNotes" placeholder="Search notes…" /></div>
-        <button class="btn-primary" id="addNoteBtn">+ Add note</button>
-      </div>
-      <div id="notes"></div>
-    </section>
   </main>
 
   <script src="config.js"></script>
@@ -181,7 +173,7 @@
 
     function fillFilters() {
       const keep = id => $(id).value;
-      const sg = keep('#fStage'), e = keep('#fEstimator'), v = keep('#fVendor'), m = keep('#fNoteMember'), so = keep('#fSource'), ti = keep('#fTime');
+      const sg = keep('#fStage'), e = keep('#fEstimator'), v = keep('#fVendor'), so = keep('#fSource'), ti = keep('#fTime');
       $('#fStage').innerHTML = A.options(S.stages.map(clean), sg, 'All stages');
       $('#fEstimator').innerHTML = A.options(uniq([...team(), ...active().map(d => d.estimator)]), e, 'All estimators');
       const vendorList = uniq([...(S.vendors || []).map(clean), ...cfg.VENDORS]);
@@ -193,10 +185,9 @@
         <option value="next">Due next month</option><option value="overdue">Overdue (not sent)</option><option value="none">No due date</option>
         <optgroup label="Bid due in">${months.map(mo => `<option value="${mo}">${new Date(mo + '-15T12:00:00').toLocaleDateString('en-US', { month: 'long', year: 'numeric' })}</option>`).join('')}</optgroup>`;
       $('#fTime').value = ti;
-      $('#fNoteMember').innerHTML = A.options(team(), m, 'All team members');
     }
 
-    function renderAll() { renderKpis(); renderBoard(); renderRemindTab(); renderCompleted(); renderNotes(); renderParser(); }
+    function renderAll() { renderKpis(); renderBoard(); renderRemindTab(); renderCompleted(); renderParser(); }
     function renderParser() {
       const n = A.mountParser($('#tParser'), { board: 'Estimation', parserAccount: S.parserAccount, pmNames: S.pmNames, dealNames: active().map(d => d.name), pmStages: S.pmStages,
         estStages: S.stages.map(clean), settings: S.settings, parserEmails: S.parserEmails, onChange: () => load(true) });
@@ -219,7 +210,6 @@
         ['High Priority', hp, hp ? 'danger' : '', `Not yet sent and: due within ${cfg.HIGH_PRIORITY_DAYS} days, or from ${cfg.HIGH_PRIORITY_SENDERS.join('/')}, or box ticked — click to filter`, 'hp'],
         ['Revisions', act.filter(d => d.revision).length, '', 'Revision / working noted — click to filter', 'rev'],
         ['Tracked Links', act.filter(d => d.hasLink).length, '', 'Deals with a Google Sheet link — click to filter', 'links'],
-        ['Notes & Updates', S.notes.length, '', 'Team notes — click to open', 'notes'],
       ];
       $('#kpis').innerHTML = tiles.map(([label, val, cls, tip, f]) => `
         <div class="kpi-tile ${cls} clickable ${(f === 'hp' && $('#fHp').checked) || (f === 'week' && $('#fTime').value === 'week') || (kpiF && f === kpiF) ? 'on' : ''}" title="${esc(tip)}" data-f="${f}">
@@ -227,7 +217,6 @@
       $$('.kpi-tile[data-f]').forEach(t => t.addEventListener('click', () => {
         const f = t.dataset.f;
         if (f === 'completed') { $('[data-tab="tCompleted"]').click(); return; }
-        if (f === 'notes') { $('[data-tab="tNotes"]').click(); return; }
         if (f === 'all') { kpiF = ''; $('#fHp').checked = false; ['#q', '#fStage', '#fEstimator', '#fVendor', '#fSource', '#fTime'].forEach(id => { $(id).value = ''; }); }
         else if (f === 'hp') $('#fHp').checked = !$('#fHp').checked;
         else if (f === 'week') $('#fTime').value = $('#fTime').value === 'week' ? '' : 'week';
@@ -335,7 +324,7 @@
         <div class="card-line">${I.user}${d.estimator ? esc(d.estimator) : '<i>Unassigned</i>'}</div>
         ${d.due ? `<div class="card-line">${I.cal}<span class="${dueCls}">${esc(d.dueIso ? A.prettyDate(d.dueIso) : d.due)}</span></div>` : ''}
         ${badges ? `<div class="chips">${badges}</div>` : ''}
-        ${d.projectStage || d.link ? `<div class="card-foot"><span>${esc(d.projectStage)}</span>${d.link ? `<a href="${esc(A.gLink(d.link))}" target="_blank" rel="noopener">Google Sheet ↗</a>` : ''}</div>` : ''}
+        ${d.link ? `<div class="card-foot"><span></span><a href="${esc(A.gLink(d.link))}" target="_blank" rel="noopener">Google Sheet ↗</a></div>` : ''}
         ${d.link ? '' : '<button type="button" class="add-sheet" title="Add this deal\'s Google Sheet link">+ Sheet</button>'}
       </div>`;
     }
@@ -417,8 +406,7 @@
       const m = A.modal(d.name, `
         <form id="dealForm" class="form-grid three">
           ${field('Project name *', 'name', d.name, 'form-full')}
-          <div class="form-group"><label>Stage (board column)</label><select name="stage">${A.options(withCurrent(S.stages.map(clean), d.stage), d.stage)}</select></div>
-          ${sel('Project stage (badge)', 'projectStage', S.projectStages.map(clean), d.projectStage)}
+          <div class="form-group"><label>Stage</label><select name="stage">${A.options(withCurrent(S.stages.map(clean), d.stage), d.stage)}</select></div>
           ${sel('Estimator', 'estimator', team(), d.estimator, 'Unassigned')}
           ${sel('Takeoff reviewed by', 'reviewedBy', team(), d.reviewedBy)}
           ${sel('Project source', 'source', S.sources.map(clean), d.source)}
@@ -463,8 +451,7 @@
         <div id="dExtras"></div>
 `, { wide: true });
 
-      const openRem = S.reminders.filter(r => r.status === 'Open' && A.norm(r.project) === A.norm(d.name));
-      $('#dReminders', m.el).innerHTML = openRem.length ? `<div class="rem-list" style="margin-bottom:.5rem">${openRem.map(r => `<div class="rem-item"><span class="muted">•</span><div class="rem-main"><div class="rem-text">${esc(r.text)}</div><div class="rem-meta">${esc(r.assignedTo)} · ${esc(A.dueInfo(r.due).label)}</div></div></div>`).join('')}</div>` : '';
+      A.mountProjectTasks($('#dReminders', m.el), { project: d.name, reminders: S.reminders, onChange: () => load(true) });
       A.mountExtras($('#dExtras', m.el), { board: 'Estimation', project: d.name });
       const feed = A.mountProjectFeed($('#dExtrasFeed', m.el), { board: 'Estimation', project: d.name, getProjects: () => [...active().map(d => ({ name: d.name, board: 'Estimation' })), ...(S.pmNames || []).map(n => ({ name: n, board: 'PM' }))] });
 
@@ -474,7 +461,7 @@
         e.preventDefault();
         const fd = new FormData(f);
         const changes = {};
-        ['name', 'stage', 'projectStage', 'estimator', 'reviewedBy', 'source', 'gc', 'customer', 'email', 'due', 'vendor', 'revision', 'link', 'location', 'remarks']
+        ['name', 'stage', 'estimator', 'reviewedBy', 'source', 'gc', 'customer', 'email', 'due', 'vendor', 'revision', 'link', 'location', 'remarks']
           .forEach(k => { const v = String(fd.get(k) ?? '').trim(); if (v !== clean(d[k])) changes[k] = v; });
         if (changes.vendor === '__other') delete changes.vendor;
         const amt = String(fd.get('amount') ?? '').trim(); if (amt !== clean(d.amountText)) changes.amount = amt.replace(/[^0-9.]/g, '');
@@ -679,47 +666,16 @@
       $('#completed').innerHTML = table(rows, [['Sr #', 'sr'], ['Project', 'name'], ['Estimator', 'estimator'], ['GC', 'gc'], ['Bid due', 'due'], ['Vendor', 'vendor'], ['Remarks', 'remarks']]);
     }
 
-    /* ---------- notes ---------- */
-    function renderNotes() {
-      const who = $('#fNoteMember').value;
-      const q = $('#qNotes').value.toLowerCase().trim();
-      const list = S.notes.filter(n => (!who || n.member === who) && (!q || [n.note, n.member, n.type].join(' ').toLowerCase().includes(q))).slice(0, 300);
-      $('#notes').innerHTML = list.map(n => {
-        const deal = n.project && S.deals.find(d => A.norm(d.name) === A.norm(n.project));
-        return `<div class="feed-item"><div class="feed-meta"><b>${esc(n.member)}</b> · ${esc(A.stamp(n.time))}
-          ${n.project ? `<span class="chip ${deal ? 'chip-teal' : ''}">${A.projectLink(n.project, deal ? 'Estimation' : '')}</span>` : `<span class="chip">${esc(n.type)}</span>`}
-          ${n.action ? `<span class="chip">${esc(n.action)}</span>` : ''}</div>
-          <div class="feed-body">${esc(n.note)}</div></div>`;
-      }).join('') || '<div class="muted pad">No notes match.</div>';
-    }
-    $('#addNoteBtn').addEventListener('click', () => {
-      const m = A.modal('Add a note', `<form class="stack">
-          <div class="form-group"><label>Project (optional)</label><input name="project" list="noteProjects" placeholder="Leave empty for a general update" />
-            <datalist id="noteProjects">${active().map(d => `<option value="${esc(d.name)}">`).join('')}</datalist></div>
-          <div class="form-group"><label>Note *</label><textarea name="note" rows="5" required placeholder="Paste or type the update. Several lines stay as one note."></textarea></div>
-          <div class="modal-actions"><button type="button" data-close>Cancel</button><button class="btn-primary">Save note</button></div>
-        </form>`);
-      $('form', m.el).addEventListener('submit', async e => {
-        e.preventDefault();
-        const fd = Object.fromEntries(new FormData(e.target).entries());
-        try {
-          await A.ensureMe();
-          const r = await A.apiPost('addNote', fd);
-          A.toast(r.added ? 'Note saved' : 'Same note was saved in the last 10 minutes — skipped');
-          m.close(); load(true);
-        } catch (err) { A.toast(err.message, true); }
-      });
-    });
-
     /* ---------- filters & refresh ---------- */
     ['#q', '#fStage', '#fEstimator', '#fVendor', '#fSource', '#fTime', '#fHp'].forEach(id => $(id).addEventListener('input', () => { renderKpis(); renderBoard(); }));
     $('#fSort').addEventListener('change', () => { sortTouched = true; renderBoard(); });
     $('#qCompleted').addEventListener('input', renderCompleted);
-    ['#fNoteMember', '#qNotes'].forEach(id => $(id).addEventListener('input', renderNotes));
+
     $('#refreshBtn').addEventListener('click', () => load());
     setInterval(() => { if (!document.querySelector('.modal-backdrop') && !document.hidden) load(true); }, 5 * 60 * 1000);
 
     load();
+    A.onDataChange(() => load(true));   // someone saved something: refresh quietly
   })();
   </script>
 </body>

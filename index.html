@@ -34,46 +34,45 @@
   <header class="topbar">
     <div class="title-wrap">
       <button id="railToggle" class="rail-toggle" type="button" title="Hide / show the side menu" aria-label="Hide or show the side menu"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 6h16M4 12h16M4 18h16"/></svg></button>
-      <h1 class="page-title">Team Hub <small>Today at ABCO</small></h1>
+      <h1 class="page-title">Team Hub <small>Start your day here</small></h1>
     </div>
     <div class="topbar-actions">
       <button id="refreshBtn" title="Reload data">⟳ Refresh</button>
-      <button id="meChip" class="me-chip" title="Change who you are"></button>
-      <a class="btn" href="pm.html#parser">Paste project updates</a>
-      <button class="btn-primary" id="addNoteBtn">+ Paste update</button>
+      <button id="meChip" class="me-chip" title="Your account"></button>
+      <button class="btn" id="addRemBtn">+ Assign task</button>
+      <button class="btn-primary" id="addNoteBtn">+ Post an update</button>
     </div>
   </header>
 
   <main class="container">
-    <section class="kpi-grid" id="today"></section>
+    <section class="hub-hero" id="hero"><div class="loading">Loading…</div></section>
 
-    <section class="panel" id="nextUp"></section>
+    <section class="kpi-grid hub-kpis" id="kpis"></section>
+
+    <div class="hub-grid">
+      <div class="hub-col">
+        <section class="panel" id="nextUp"></section>
+        <section class="panel" id="replies"></section>
+      </div>
+      <div class="hub-col">
+        <section class="panel" id="attention"></section>
+        <section class="panel" id="coming"></section>
+      </div>
+      <div class="hub-col">
+        <section class="panel" id="happened"></section>
+      </div>
+    </div>
 
     <section class="panel" id="teamTasks"></section>
 
-    <section class="panel">
-      <h2>Workspaces</h2>
-      <div class="grid-cards" id="home"><div class="loading">Loading…</div></div>
-    </section>
-
     <div class="tabs">
-      <button class="tab-btn active" data-tab="tNotes">Notes &amp; Updates</button>
-      <button class="tab-btn" data-tab="tRemind">My Tasks</button>
-      <button class="tab-btn" data-tab="tWeekly">Weekly Report</button>
+      <button class="tab-btn active" data-tab="tNotes">Team notes</button>
+      <button class="tab-btn" data-tab="tWeekly">Weekly report</button>
     </div>
-
     <section id="tNotes" class="tab-panel panel">
       <div class="toolbar"><div class="filters"><select id="fMember"></select><input type="text" id="qNotes" placeholder="Search notes…" /></div></div>
       <div id="notes"></div>
     </section>
-
-    <section id="tRemind" class="tab-panel hidden">
-      <div class="two-col">
-        <div class="panel"><h2>Tasks <button class="btn-sm" id="addRemBtn">+ Assign task</button></h2><div id="reminders"></div></div>
-        <div class="panel"><h2>Needs attention</h2><div id="alerts"></div></div>
-      </div>
-    </section>
-
     <section id="tWeekly" class="tab-panel panel hidden"><div class="table-wrap" id="weekly"></div></section>
   </main>
 
@@ -81,11 +80,20 @@
   <script src="app.js"></script>
   <script>
   (() => {
-    const A = ABCO, $ = A.$, $$ = A.$$, esc = A.esc;
-    let S = { home: [], team: [], weekly: [], notes: [], reminders: [], alerts: [] };
-
+    const A = ABCO, $ = A.$, $$ = A.$$, esc = A.esc, clean = A.clean, norm = A.norm;
+    let S = null;
     if (!A.initPage()) return;
     A.wireTabs();
+
+    const pad = n => String(n).padStart(2, '0');
+    const iso = d => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+    const dt = s => new Date(s + 'T12:00:00');
+    const day = t => String(t || '').slice(0, 10);
+    const today = () => A.todayIso();
+    const prevWorkday = () => { const d = dt(today()); do { d.setDate(d.getDate() - 1); } while (d.getDay() === 0 || d.getDay() === 6); return iso(d); };
+    const isSent = d => clean(d.stage) === 'Proposal Sent';
+    const money = n => n ? '$' + Math.round(n).toLocaleString('en-US') : '$0';
+    const ageTxt = h => h < 1 ? 'just now' : h < 24 ? Math.round(h) + ' h' : Math.floor(h / 24) + ' d ' + Math.round(h % 24) + ' h';
 
     async function load(quiet = false) {
       const btn = $('#refreshBtn');
@@ -93,106 +101,199 @@
       try {
         await A.getFast('hub', {}, data => {
           S = data;
-          A.setTeam(S.team);
+          A.setTeam(S.team || []);
           const m = $('#fMember').value;
-          $('#fMember').innerHTML = A.options(S.team.map(t => t.name), m, 'All team members');
-          renderToday(); renderHome(); renderNotes(); renderRemind(); renderWeekly();
-          if (!$('#nextUp')._nx) A.mountNextUp($('#nextUp'), { onOpen: it => { location.href = it.board === 'PM' ? 'pm.html' : 'estimation.html'; }, limit: 8 }); else $('#nextUp')._redraw();
+          $('#fMember').innerHTML = A.options((S.team || []).map(t => t.name), m, 'Everyone');
+          paint();
         });
       } catch (err) {
-        if (!quiet) $('#home').innerHTML = `<div class="error-box">${esc(err.message)}</div>`;
+        if (!quiet) $('#hero').innerHTML = `<div class="error-box">${esc(err.message)}</div>`;
         A.toast(err.message, true);
       } finally { A.busy(btn, false); }
     }
 
-    function renderToday() {
-      const me = A.me(), today = A.todayIso();
-      const mine = S.reminders.filter(r => r.status === 'Open' && r.assignedTo === me);
-      const dueNow = mine.filter(r => r.due && r.due.slice(0, 10) <= today).length;
-      const myAlerts = S.alerts.filter(a => a.who === me && (a.type === 'Overdue' || a.type === 'Due soon')).length;
-      const todayNotes = S.notes.filter(n => n.time.startsWith(today)).length;
-      const tiles = [
-        [`Hi ${me || 'there'} 👋`, new Date().toLocaleDateString('en-US', { weekday: 'long', month: 'short', day: 'numeric' }), ''],
-        ['My tasks due', dueNow, dueNow ? 'warn' : ''],
-        ['My open tasks', mine.length, ''],
-        ['My bids due soon / overdue', myAlerts, myAlerts ? 'danger' : ''],
-        ['Team notes today', todayNotes, ''],
-      ];
-      $('#today').innerHTML = tiles.map(([l, v, c], i) => `<div class="kpi-tile ${c} ${i ? 'clickable' : ''}" ${i ? 'data-go="tRemind"' : ''}>
-        <div class="kpi-label">${esc(l)}</div><div class="kpi-value" ${i ? '' : 'style="font-size:1rem"'}>${esc(v)}</div></div>`).join('');
-      $$('[data-go]').forEach(t => t.addEventListener('click', () => $(`[data-tab="${t.dataset.go}"]`).click()));
-    }
-
-    function renderHome() {
-      const pages = [
-        { name: 'Estimation', description: 'Bid board, KPIs, reminders, completed and not-doing bids', url: 'estimation.html', workspace: 'ABCO' },
-        { name: 'Project Management Pipeline', description: 'Project stages, dollar totals, daily PM updates', url: 'pm.html', workspace: 'ABCO' },
-        { name: 'Calendar', description: 'Bid due dates and team tasks, sent to your own Google Calendar', url: 'calendar.html', workspace: 'ABCO' },
-        { name: 'Tracking', description: 'Estimation & management tracking: daily, weekly, monthly, by person', url: 'tracking.html', workspace: 'ABCO' },
-        { name: 'Files', description: 'All deal and project files in the ABCO Drive', url: 'files.html', workspace: 'ABCO' },
-      ];
-      const cards = pages;
-      $('#home').innerHTML = cards.map(c => `<a class="card" style="text-decoration:none;color:inherit" href="${esc(c.url)}" ${/^https?:/.test(c.url) ? 'target="_blank" rel="noopener"' : ''}>
-        <div class="card-head"><div class="card-title">${esc(c.name)}</div><span class="chip chip-teal">${esc(c.workspace)}</span></div>
-        <div class="card-line" style="display:block">${esc(c.description)}</div></a>`).join('');
-    }
-
-    function renderNotes() {
-      const who = $('#fMember').value;
-      const q = $('#qNotes').value.toLowerCase().trim();
-      const list = S.notes.filter(n => (!who || n.member === who) && (!q || [n.note, n.member, n.type].join(' ').toLowerCase().includes(q))).slice(0, 300);
-      $('#notes').innerHTML = list.map(n => `<div class="feed-item"><div class="feed-meta"><b>${esc(n.member)}</b> · ${esc(A.stamp(n.time))}
-          <span class="chip ${n.project ? 'chip-teal' : ''}">${n.project ? A.projectLink(n.project) : esc(n.type)}</span>${n.action ? `<span class="chip">${esc(n.action)}</span>` : ''}
-</div>
-        <div class="feed-body">${esc(n.note)}</div></div>`).join('') || '<div class="muted pad">No notes match.</div>';
-    }
-
-    function renderRemind() {
-      A.renderReminders($('#reminders'), { reminders: S.reminders, onChange: () => load(true) });
+    function paint() {
+      if (!S) return;
+      renderHero(); renderKpis(); renderReplies(); renderAttention(); renderComing(); renderHappened(); renderNotes(); renderWeekly();
       A.renderTaskSummary($('#teamTasks'), S.reminders, { team: S.team });
-      A.renderAlerts($('#alerts'), S.alerts.filter(a => !A.me() || a.who === A.me() || !a.who), {
-        onOpen: ds => { location.href = ds.board === 'PM' ? 'pm.html' : 'estimation.html'; },
-      });
+      if (!$('#nextUp')._nx) A.mountNextUp($('#nextUp'), { title: 'Your tasks', limit: 8 }); else $('#nextUp')._redraw();
     }
 
-    function renderTeam() {
-      $('#team').innerHTML = `<table><thead><tr><th>Name</th><th>Department</th><th>Role / Title</th><th>Core tasks &amp; duties</th><th>Primary KPIs</th></tr></thead>
-        <tbody>${S.team.map(t => `<tr><td><b>${esc(t.name)}</b></td><td>${esc(t.dept)}</td><td>${esc(t.role)}</td><td>${esc(t.duties)}</td><td class="small">${esc(t.kpis)}</td></tr>`).join('')}</tbody></table>`;
+    /* ---------- hello + today's summary ---------- */
+    function myEmail() { return ((S.users || []).find(u => norm(u.name) === norm(A.me())) || {}).email || ''; }
+    function mineWaiting() {
+      const em = myEmail(), me = norm(A.me());
+      const owner = r => { const d = S.deals.find(x => norm(x.name) === norm(r.project)); const p = S.projects.find(x => norm(x.name) === norm(r.project)); return norm((d && d.estimator) || (p && p.pm) || ''); };
+      return (S.replies.waiting || []).filter(r => (em && (r.to || '').toLowerCase().includes(em)) || owner(r) === me);
+    }
+    function renderHero() {
+      const me = A.me() || 'there', h = new Date().getHours();
+      const hi = h < 12 ? 'Good morning' : h < 17 ? 'Good afternoon' : 'Good evening';
+      const t = today(), tmr = A.addDays(t, 1);
+      const myTasks = S.reminders.filter(r => r.status === 'Open' && norm(r.assignedTo) === norm(A.me()) && r.due && day(r.due) <= t);
+      const myBids = S.deals.filter(d => !isSent(d) && norm(d.estimator) === norm(A.me()) && (d.dueIso === t || d.dueIso === tmr));
+      const teamBids = S.deals.filter(d => !isSent(d) && d.dueIso === t);
+      const waiting = mineWaiting();
+      const bits = [
+        myTasks.length ? `<a href="#nextUp" class="hero-chip warn">${myTasks.length} task${myTasks.length > 1 ? 's' : ''} due today</a>` : '<span class="hero-chip ok">No tasks due today</span>',
+        myBids.length ? `<a href="#coming" class="hero-chip">${myBids.length} of your bids due today/tomorrow</a>` : '',
+        teamBids.length ? `<a href="#coming" class="hero-chip">${teamBids.length} team bid${teamBids.length > 1 ? 's' : ''} due today</a>` : '',
+        waiting.length ? `<a href="#replies" class="hero-chip ${waiting.some(r => r.ageH > 24) ? 'danger' : 'warn'}">${waiting.length} email${waiting.length > 1 ? 's' : ''} waiting on your reply</a>` : '',
+        S.replies.late ? `<a href="#replies" class="hero-chip danger">${S.replies.late} team email${S.replies.late > 1 ? 's' : ''} over 1 day</a>` : '',
+      ].filter(Boolean);
+      $('#hero').innerHTML = `<div><div class="hero-hi">${hi}, ${esc(me)}</div>
+        <div class="muted">${new Date().toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric' })}</div></div>
+        <div class="hero-chips">${bits.join('')}</div>`;
     }
 
+    /* ---------- this month at a glance ---------- */
+    function renderKpis() {
+      const t = today(), m0 = t.slice(0, 8) + '01', inM = x => day(x) >= m0 && day(x) <= t;
+      const ev = (types) => (S.activity || []).filter(a => types.includes(a.event) && inM(a.time));
+      const uniq = l => [...new Set(l.map(a => norm(a.project)))];
+      const sent = uniq(ev(['sent'])), won = uniq(ev(['won']));
+      const sentAll = ev(['sent']).filter((a, i, l) => l.findIndex(b => norm(b.project) === norm(a.project)) === i);
+      const timed = sentAll.map(a => ({ a, d: S.deals.find(d => norm(d.name) === norm(a.project)) })).filter(x => x.d && x.d.dueIso);
+      const onTime = timed.filter(x => day(x.a.time) <= x.d.dueIso).length;
+      const open = S.deals.filter(d => !isSent(d));
+      const st = (S.replies && S.replies.stats) || {};
+      const k = [
+        ['Proposals sent this month', sent.length, ''],
+        ['Sent on time', timed.length ? Math.round(onTime / timed.length * 100) + '%' : '—', timed.length && onTime < timed.length ? 'warn' : ''],
+        ['Won this month', won.length, ''],
+        ['Open bids', open.length, ''],
+        ['Active projects', S.projects.length, ''],
+        ['$ in progress', money(S.projects.reduce((s, p) => s + (p.amount || 0), 0)), ''],
+        ['Emails answered within 1 day', st.withinPct == null ? '—' : st.withinPct + '%', st.withinPct != null && st.withinPct < 90 ? 'warn' : ''],
+      ];
+      $('#kpis').innerHTML = k.map(([l, v, c]) => `<a class="kpi-tile clickable ${c}" href="tracking.html" style="text-decoration:none;color:inherit" title="Open Tracking">
+        <div class="kpi-label">${esc(l)}</div><div class="kpi-value">${esc(v)}</div></a>`).join('');
+    }
+
+    /* ---------- emails waiting on our reply (the 1-day rule, no pop-ups) ---------- */
+    function renderReplies() {
+      const all = S.replies.waiting || [], mine = mineWaiting();
+      const st = $('#replies')._st || ($('#replies')._st = { scope: mine.length ? 'me' : 'all' });
+      const list = st.scope === 'me' ? mine : all;
+      $('#replies').innerHTML = `<div class="nx-head"><h2>Waiting on our reply</h2>
+          <div class="seg" style="margin:0"><button type="button" data-s="me" class="${st.scope === 'me' ? 'on' : ''}">Mine ${mine.length ? `(${mine.length})` : ''}</button><button type="button" data-s="all" class="${st.scope === 'all' ? 'on' : ''}">Everyone (${all.length})</button></div></div>
+        <div class="muted small nx-hint">Project emails from customers and vendors with no reply yet — oldest first. Reply within 1 day.</div>
+        ${list.length ? list.slice(0, 12).map(r => `<div class="rw-item ${r.ageH > 24 ? 'late' : r.ageH > 12 ? 'soon' : ''}" data-k="${esc(r.key)}">
+          <span class="rw-age">${esc(ageTxt(r.ageH))}</span>
+          <div class="rw-main"><div class="rw-subj">${esc(r.subject)}</div>
+            <div class="muted small">${esc((r.from || '').replace(/<.*>/, '').replace(/"/g, ''))} · ${A.projectLink(r.project, r.board)}</div></div>
+          <button type="button" class="link-btn rw-skip" title="This one needs no answer">No reply needed</button></div>`).join('')
+        : `<div class="muted pad">${st.scope === 'me' ? 'Nothing waiting on you. 👍' : 'Every project email has been answered. 👍'}</div>`}
+        ${list.length > 12 ? `<a class="link-btn" href="tracking.html">See all ${list.length} on Tracking</a>` : ''}`;
+      $$('#replies [data-s]').forEach(b => b.addEventListener('click', () => { st.scope = b.dataset.s; renderReplies(); }));
+      $$('#replies .rw-skip').forEach(b => b.addEventListener('click', async () => {
+        const k = b.closest('[data-k]').dataset.k;
+        try { await A.ensureMe(); await A.apiPost('replyDismiss', { key: k }); S.replies.waiting = S.replies.waiting.filter(r => r.key !== k); renderReplies(); renderHero(); }
+        catch (err) { A.toast(err.message, true); }
+      }));
+    }
+
+    /* ---------- what needs doing (team) ---------- */
+    function renderAttention() {
+      const t = today();
+      const pastDue = S.deals.filter(d => !isSent(d) && d.dueIso && d.dueIso < t);
+      const lateTasks = S.reminders.filter(r => r.status === 'Open' && r.due && A.dueInfo(r.due).when < new Date());
+      const byWho = {}; lateTasks.forEach(r => { byWho[r.assignedTo || 'Unassigned'] = (byWho[r.assignedTo || 'Unassigned'] || 0) + 1; });
+      const stale = S.projects.filter(p => !p.lastUpdate || (dt(t) - dt(p.lastUpdate)) / 864e5 >= 7);
+      const hold = S.projects.filter(p => /block|hold/i.test(p.stage));
+      const late = (S.replies.waiting || []).filter(r => r.ageH > 24);
+      const row = (ico, title, sub, href, cls = '') => `<a class="att-item ${cls}" href="${href}"><span class="att-ico">${ico}</span><div><div class="att-title">${title}</div>${sub ? `<div class="muted small">${sub}</div>` : ''}</div></a>`;
+      const items = [
+        late.length ? row('✉️', `${late.length} email${late.length > 1 ? 's' : ''} waiting over 1 day`, esc([...new Set(late.map(r => r.project))].slice(0, 3).join(' · ')), '#replies', 'danger') : '',
+        lateTasks.length ? row('⏰', `${lateTasks.length} overdue task${lateTasks.length > 1 ? 's' : ''}`, esc(Object.entries(byWho).map(([k, v]) => `${k} ${v}`).join(' · ')), 'tracking.html', 'danger') : '',
+        pastDue.length ? row('📅', `${pastDue.length} bid${pastDue.length > 1 ? 's' : ''} past due, not marked sent`, 'Mark each Sent, Won or Not doing to clear it', 'estimation.html', 'warn') : '',
+        hold.length ? row('⛔', `${hold.length} project${hold.length > 1 ? 's' : ''} blocked / on hold`, esc(hold.slice(0, 3).map(p => p.name).join(' · ')), 'pm.html', 'warn') : '',
+        stale.length ? row('📝', `${stale.length} project${stale.length > 1 ? 's' : ''} with no update for 7+ days`, esc(stale.slice(0, 3).map(p => p.name).join(' · ')), 'tracking.html', '') : '',
+      ].filter(Boolean);
+      $('#attention').innerHTML = `<h2>Needs attention</h2>${items.join('') || '<div class="muted pad">Nothing needs attention right now. 👍</div>'}`;
+    }
+
+    /* ---------- coming up: next 7 days ---------- */
+    function renderComing() {
+      const t = today(), end = A.addDays(t, 7), by = {};
+      const put = (d, html) => { (by[d] = by[d] || []).push(html); };
+      S.deals.filter(d => !isSent(d) && d.dueIso && d.dueIso >= t && d.dueIso <= end).forEach(d => put(d.dueIso,
+        `<div class="cm-item"><span class="cm-ico">📅</span><div><b>${A.projectLink(d.name, 'Estimation')}</b><div class="muted small">Bid due${/\d{1,2}:\d{2}/.test(d.due || '') ? ' ' + esc((d.due.match(/\d{1,2}:\d{2}\s*[AP]M/i) || [''])[0]) : ''} · ${esc(d.estimator || 'Unassigned')}${d.gc ? ' · ' + esc(d.gc) : ''}</div></div></div>`));
+      S.reminders.filter(r => r.status === 'Open' && r.due && day(r.due) >= t && day(r.due) <= end).forEach(r => put(day(r.due),
+        `<div class="cm-item"><span class="cm-ico">📌</span><div>${esc(r.text)}<div class="muted small">${esc(r.assignedTo || 'Unassigned')}${r.due.length > 10 ? ' · ' + esc(A.dueInfo(r.due).label.split(' · ').slice(1).join(' · ')) : ''}${r.project ? ' · ' + A.projectLink(r.project) : ''}</div></div></div>`));
+      const days = Object.keys(by).sort();
+      $('#coming').innerHTML = `<div class="nx-head"><h2>Coming up · next 7 days</h2><a class="link-btn" href="calendar.html">Calendar →</a></div>
+        ${days.length ? days.map(d => `<div class="cm-day"><div class="cm-dh">${d === t ? 'Today' : d === A.addDays(t, 1) ? 'Tomorrow' : dt(d).toLocaleDateString('en-US', { weekday: 'long', month: 'short', day: 'numeric' })}</div>${by[d].join('')}</div>`).join('')
+          : '<div class="muted pad">Nothing due in the next 7 days.</div>'}`;
+    }
+
+    /* ---------- what happened: today and the last workday ---------- */
+    const EV = {
+      new: ['🆕', 'New bid'], sent: ['📤', 'Proposal sent'], won: ['🏆', 'Won → Project Management'], notdoing: ['✖️', 'Not doing'], completed: ['✔️', 'Moved to completed'],
+      stage: ['➡️', 'Stage'], pm_new: ['🏗️', 'New project'], pm_stage: ['➡️', 'Project stage'], pm_update: ['📝', 'Project update'], task_new: ['📌', 'Task given'],
+      task_done: ['✅', 'Task done'], file: ['📎', 'File'], note: ['💬', 'Note'], restored: ['↩️', 'Brought back'],
+    };
+    function renderHappened() {
+      const t = today(), y = prevWorkday();
+      const list = (S.activity || []).filter(a => EV[a.event] && day(a.time) >= y).sort((a, b) => String(b.time).localeCompare(String(a.time)));
+      const count = (d, e) => list.filter(a => day(a.time) === d && e.includes(a.event)).length;
+      const sum = d => [[count(d, ['new']), 'new bids'], [count(d, ['sent']), 'sent'], [count(d, ['won']), 'won'], [count(d, ['pm_update', 'pm_stage']), 'project updates'], [count(d, ['task_done']), 'tasks done']]
+        .filter(x => x[0]).map(x => `<b>${x[0]}</b> ${x[1]}`).join(' · ') || (list.some(a => day(a.time) === d) ? `<b>${list.filter(a => day(a.time) === d).length}</b> updates` : (d === t ? 'quiet so far' : 'quiet'));
+      const item = a => `<div class="hp-item"><span class="hp-ico">${EV[a.event][0]}</span><div class="hp-main">
+          <div><b>${esc(a.person || '—')}</b> <span class="muted">${esc(EV[a.event][1].toLowerCase())}</span>${a.project ? ' · ' + A.projectLink(a.project, a.board) : ''}
+            ${a.event === 'stage' || a.event === 'pm_stage' ? `<span class="muted small"> ${esc(a.from || '')} → ${esc(a.to || '')}</span>` : ''}</div>
+          ${a.note && !['stage', 'pm_stage', 'new'].includes(a.event) ? `<div class="small clamp">${esc(a.note)}</div>` : ''}
+          <div class="muted small">${esc(A.stamp(a.time))}</div></div></div>`;
+      const group = (d, labelTxt) => { const l = list.filter(a => day(a.time) === d); return `<div class="hp-day"><div class="cm-dh">${labelTxt} <span class="muted small" style="font-weight:400">— ${sum(d)}</span></div>${l.slice(0, 25).map(item).join('')}</div>`; };
+      $('#happened').innerHTML = `<div class="nx-head"><h2>What happened</h2><a class="link-btn" href="tracking.html">Tracking →</a></div>
+        <div class="hp-scroll">${group(t, 'Today')}${group(y, dt(y).toLocaleDateString('en-US', { weekday: 'long' }))}</div>`;
+    }
+
+    /* ---------- team notes + weekly report ---------- */
+    function renderNotes() {
+      const who = $('#fMember').value, q = $('#qNotes').value.toLowerCase().trim();
+      const st = $('#notes')._st || ($('#notes')._st = { n: 30 });
+      const all = (S.notes || []).filter(n => (!who || n.member === who) && (!q || [n.note, n.member, n.type].join(' ').toLowerCase().includes(q)));
+      const list = all.slice(0, st.n);
+      $('#notes').innerHTML = list.map(n => `<div class="feed-item"><div class="feed-meta"><b>${esc(n.member)}</b> · ${esc(A.stamp(n.time))}
+          <span class="chip ${n.project ? 'chip-teal' : ''}">${n.project ? A.projectLink(n.project) : esc(n.type)}</span></div>
+        <div class="feed-body">${esc(n.note)}</div></div>`).join('') + (all.length > list.length ? `<button type="button" class="link-btn" id="moreNotes">Show more (${all.length - list.length})</button>` : '') || '<div class="muted pad">No notes match.</div>';
+      const mb = $('#moreNotes'); if (mb) mb.addEventListener('click', () => { st.n += 40; renderNotes(); });
+    }
     function renderWeekly() {
-      if (!S.weekly.length) { $('#weekly').innerHTML = '<div class="muted">No weekly report yet.</div>'; return; }
+      if (!(S.weekly || []).length) { $('#weekly').innerHTML = '<div class="muted">No weekly report yet.</div>'; return; }
       const width = Math.max(...S.weekly.map(r => r.length));
       $('#weekly').innerHTML = `<table><tbody>${S.weekly.map(r => {
-        const filled = r.filter(c => A.clean(c)).length;
-        if (filled === 1 && A.clean(r[0])) return `<tr><th colspan="${width}" style="font-size:.85rem">${esc(r[0])}</th></tr>`;
+        const filled = r.filter(c => clean(c)).length;
+        if (filled === 1 && clean(r[0])) return `<tr><th colspan="${width}" style="font-size:.85rem">${esc(r[0])}</th></tr>`;
         return `<tr>${r.map(c => `<td style="white-space:pre-wrap">${esc(c)}</td>`).join('')}</tr>`;
       }).join('')}</tbody></table>`;
     }
 
     $('#addNoteBtn').addEventListener('click', () => {
-      const m = A.modal('Paste an update', `<form class="stack">
-          <div class="form-group"><label>Project (optional)</label><input name="project" placeholder="Leave empty for a general update" /></div>
-          <div class="form-group"><label>Update *</label><textarea name="note" rows="6" required placeholder="Paste your update. Several lines stay together as one note. Use @Name to mention someone."></textarea></div>
-          <div class="modal-actions"><button type="button" data-close>Cancel</button><button class="btn-primary">Save</button></div>
+      const m = A.modal('Post an update', `<form class="stack">
+          <div class="form-group"><label>Project (optional)</label><input name="project" list="hubProjects" placeholder="Leave empty for a general update" />
+            <datalist id="hubProjects">${S ? [...S.deals.map(d => d.name), ...S.projects.map(p => p.name)].map(n => `<option value="${esc(n)}">`).join('') : ''}</datalist></div>
+          <div class="form-group"><label>Update *</label><textarea name="note" rows="6" required placeholder="Type or paste your update. Use @Name to mention someone."></textarea></div>
+          <div class="modal-actions"><button type="button" data-close>Cancel</button><button class="btn-primary">Post</button></div>
         </form>`);
       $('form', m.el).addEventListener('submit', async e => {
         e.preventDefault();
-        const fd = Object.fromEntries(new FormData(e.target).entries());
         try {
           await A.ensureMe();
-          const r = await A.apiPost('addNote', fd);
-          A.toast(r.added ? 'Update saved' : 'Same note was saved in the last 10 minutes — skipped');
+          const r = await A.apiPost('addNote', Object.fromEntries(new FormData(e.target).entries()));
+          A.toast(r.added ? 'Update posted' : 'Same note was saved in the last 10 minutes — skipped');
           m.close(); load(true);
         } catch (err) { A.toast(err.message, true); }
       });
     });
-    $('#addRemBtn').addEventListener('click', () => A.reminderForm({ team: S.team, onSaved: () => load(true) }));
+    $('#addRemBtn').addEventListener('click', () => A.reminderForm({ team: (S && S.team) || [], projects: S ? [...S.deals.map(d => d.name), ...S.projects.map(p => p.name)] : [], onSaved: () => load(true) }));
     ['#fMember', '#qNotes'].forEach(id => $(id).addEventListener('input', renderNotes));
     $('#refreshBtn').addEventListener('click', () => load());
-    window.addEventListener('abco-me', () => { renderToday(); renderRemind(); });
+    window.addEventListener('abco-me', () => paint());
 
     load();
+    A.onDataChange(() => load(true));   // someone saved something: refresh quietly
   })();
   </script>
 </body>

@@ -157,6 +157,7 @@
     });
     $('#refreshBtn').addEventListener('click', load);
     load();
+    A.onDataChange(() => load());   // someone saved something: refresh quietly
   })();
   </script>
 </body>
