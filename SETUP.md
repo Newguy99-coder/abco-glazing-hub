@@ -61,3 +61,13 @@ and keeps the "Waiting on our reply" list (Hub) and reply times (Tracking) up to
 - **PM files:** new Drive folder `ABCO PROJECT MANAGEMENT / <project> / Contracts, Shop Drawings & Submittals, Orders & Deliveries, Site Photos, Invoice, Emails`. Made the first time someone opens/uploads. Won bids get a "Bid files (from Estimation)" folder with shortcuts. Share the ABCO PROJECT MANAGEMENT folder with abcoglazing.com.
 - **Uploads:** 35 MB per file, 50 MB per upload. Bigger → "Open the project's Drive folder" button.
 - **Export / Import:** top of Estimation and PM. Export = everyone; Import (CSV) = admins, with a check-first preview (Add / Fill in / Skip). Max 500 rows at a time.
+
+## Weekly report (Dec 10)
+- Made by itself every **Thursday at 7 AM Eastern**, for the 7 days that just ended (**Thursday → Wednesday**). Written as plain values, so it's final and doesn't change later.
+- Each week's headline numbers are added to the **Weekly Report History** tab.
+- Run `weeklyReportNow` any time to see "so far this week". Run `setupTriggers` once to switch on the Thursday report.
+
+## Daily report (Dec 10)
+- Made by itself **every day at 7 AM Eastern** for **yesterday**, on the **Daily Report** tab and the Hub (Daily report tab next to Weekly report).
+- Covers: at a glance numbers, what each person did (with details), proposals sent, new bids, won / Not doing, bids due today, PM updates logged, PM jobs with no update for 7+ days.
+- Run `dailyReport` to remake yesterday's, `dailyReportToday` for "so far today". `setupTriggers` switches on the 7 AM timer.

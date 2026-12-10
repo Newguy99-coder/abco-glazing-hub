@@ -68,12 +68,14 @@
 
     <div class="tabs">
       <button class="tab-btn active" data-tab="tNotes">Team notes</button>
+      <button class="tab-btn" data-tab="tDaily">Daily report</button>
       <button class="tab-btn" data-tab="tWeekly">Weekly report</button>
     </div>
     <section id="tNotes" class="tab-panel panel">
       <div class="toolbar"><div class="filters"><select id="fMember"></select><input type="text" id="qNotes" placeholder="Search notes…" /></div></div>
       <div id="notes"></div>
     </section>
+    <section id="tDaily" class="tab-panel panel hidden"><div class="table-wrap" id="daily"></div></section>
     <section id="tWeekly" class="tab-panel panel hidden"><div class="table-wrap" id="weekly"></div></section>
   </main>
 
@@ -286,10 +288,11 @@
         <div class="feed-body">${esc(n.note)}</div></div>`).join('') + (all.length > list.length ? `<button type="button" class="link-btn" id="moreNotes">Show more (${all.length - list.length})</button>` : '') || '<div class="muted pad">No notes match.</div>';
       const mb = $('#moreNotes'); if (mb) mb.addEventListener('click', () => { st.n += 40; renderNotes(); });
     }
-    function renderWeekly() {
-      if (!(S.weekly || []).length) { $('#weekly').innerHTML = '<div class="muted">No weekly report yet.</div>'; return; }
-      const width = Math.max(...S.weekly.map(r => r.length));
-      $('#weekly').innerHTML = `<table><tbody>${S.weekly.map(r => {
+    function renderWeekly() { renderReport('#weekly', S.weekly, 'No weekly report yet — it is made every Thursday at 7 AM.'); renderReport('#daily', S.daily, 'No daily report yet — it is made every morning at 7 AM.'); }
+    function renderReport(sel, data, empty) {
+      if (!(data || []).length) { $(sel).innerHTML = `<div class="muted">${esc(empty)}</div>`; return; }
+      const width = Math.max(...data.map(r => r.length));
+      $(sel).innerHTML = `<table><tbody>${data.map(r => {
         const filled = r.filter(c => clean(c)).length;
         if (filled === 1 && clean(r[0])) return `<tr><th colspan="${width}" style="font-size:.85rem">${esc(r[0])}</th></tr>`;
         return `<tr>${r.map(c => `<td style="white-space:pre-wrap">${esc(c)}</td>`).join('')}</tr>`;
