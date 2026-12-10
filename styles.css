@@ -815,3 +815,8 @@ body.lite { padding: 0 0 calc(64px + env(safe-area-inset-bottom)) 0 !important; 
 .plist-item .muted { display: block; }
 
 @media (max-width: 700px) { #addRemBtn { display: none; } }
+
+.cal-more{background:none;border:0;padding:2px 4px;font-size:.75rem;color:var(--accent,#2563eb);cursor:pointer;text-align:left;font-weight:600}
+.cal-more:hover{text-decoration:underline}
+
+@media (max-width: 760px) { #xpImp .btn { display: none; } #finBtn { padding-left: .55rem; padding-right: .55rem; } .fin-lbl { display: none; } }

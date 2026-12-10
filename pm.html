@@ -37,8 +37,10 @@
       <h1 class="page-title">Project Management Pipeline <small>Active projects</small></h1>
     </div>
     <div class="topbar-actions">
+      <span id="xpImp" style="display:contents"></span>
       <button id="refreshBtn" title="Reload data">⟳ Refresh</button>
       <button id="meChip" class="me-chip" title="Change who you are"></button>
+      <button id="finBtn" title="Finished and lost jobs">✓<span class="fin-lbl"> Finished</span></button>
       <button class="btn-primary" id="newPmBtn">+ Project</button>
     </div>
   </header>
@@ -265,7 +267,8 @@
           <div class="form-group form-full"><label>Next actions (shown on the card)</label><textarea name="next" rows="3">${esc(p.next)}</textarea></div>
           <div class="form-group form-full"><label>Notes (address, order numbers…)</label><textarea name="notes" rows="2">${esc(p.notes)}</textarea></div>
           <div class="form-group form-full"><label>Updates</label><input name="updates" value="${esc(p.updates)}" /></div>
-          <div class="modal-actions form-full"><button type="button" data-close>Close</button><button class="btn-primary" id="savePmBtn">Save changes</button></div>
+          <div class="modal-actions form-full"><div class="left"><button type="button" id="pFinish">✓ Finished → archive</button><button type="button" id="pLost" class="btn-danger">✕ Lost / cancelled</button></div>
+            <button type="button" data-close>Close</button><button class="btn-primary" id="savePmBtn">Save changes</button></div>
         </form>
 
         <div class="section-title">Daily update</div>
@@ -274,7 +277,7 @@
           <div class="form-group form-full"><label>Next actions / blockers</label><textarea name="next" rows="2"></textarea></div>
           <div class="form-group form-full" style="flex-direction:row;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:.5rem">
             <label class="check"><input type="checkbox" name="replaceNext" checked /> Also put these next actions on the card</label>
-            <div class="filters"><button type="button" class="btn-sm" id="pRem">Assign task</button><button class="btn-primary btn-sm">Log update</button></div>
+            <div class="filters"><button type="button" class="btn-sm" id="pHand" title="Give the job to someone else — they become the PM">🤝 Hand off</button><button type="button" class="btn-sm" id="pRem">Assign task</button><button class="btn-primary btn-sm">Log update</button></div>
           </div>
         </form>
         <div id="pTasks"></div>
@@ -312,6 +315,15 @@
           m.close(); await load(true); openProject(row);
         } catch (err) { A.toast(err.message, true); }
       });
+      $('#pHand', m.el).addEventListener('click', () => A.handOff({ board: 'PM', project: p.name, row: p.row, current: p.pm, team: pmPeople(), onDone: () => { m.close(); load(true); } }));
+      const finish = async outcome => {
+        const note = await A.ask(outcome === 'Lost' ? 'Lost / cancelled — ' + p.name : 'Finished — ' + p.name, { label: 'Anything to note? (optional)', required: false, okText: outcome === 'Lost' ? 'Mark lost' : 'Move to Finished' });
+        if (note === null) return;
+        try { await A.ensureMe(); await A.apiPost('finishPm', { row: p.row, name: p.name, outcome, note }); A.toast(outcome === 'Lost' ? 'Marked lost — moved to Finished' : 'Moved to Finished'); m.close(); load(true); }
+        catch (err) { A.toast(err.message, true); }
+      };
+      $('#pFinish', m.el).addEventListener('click', () => finish('Finished'));
+      $('#pLost', m.el).addEventListener('click', () => finish('Lost'));
       $('#pRem', m.el).addEventListener('click', () => A.reminderForm({
         team: S.team, project: p.name, projects: projectNames(), preset: { assignedTo: p.pm || A.me() }, onSaved: () => { load(true); feed.reload(); }, chatChannel: 'p:PM|' + p.name,
       }));
@@ -375,6 +387,24 @@
     ['#q', '#fStage', '#fPm', '#fPriority', '#fSourceP'].forEach(id => $(id).addEventListener('input', () => renderBoard()));
     ['#fUpdProject', '#qUpd'].forEach(id => $(id).addEventListener('input', renderUpdates));
     $('#refreshBtn').addEventListener('click', () => load());
+    A.mountExportImport($('#xpImp'), { board: 'PM', onDone: () => load(true) });
+    /* Finished jobs (PM Archive): list, history, put back on the board */
+    $('#finBtn').addEventListener('click', () => {
+      const list = S.finished || [];
+      const m = A.modal(`Finished jobs (${list.length})`, `<div class="stack">
+          <input type="search" id="finQ" placeholder="Search finished jobs…" />
+          <div class="table-wrap" style="max-height:60vh;overflow:auto"><table class="data-table"><thead><tr><th>Project</th><th>Outcome</th><th>PM</th><th>GC / Client</th><th>Amount</th><th>Finished</th><th></th></tr></thead><tbody id="finBody"></tbody></table></div></div>`, { wide: true });
+      const paint = () => {
+        const q = A.norm($('#finQ', m.el).value);
+        $('#finBody', m.el).innerHTML = list.filter(x => !q || A.norm(x.name + ' ' + x.gc + ' ' + x.pm).includes(q)).map(x => `<tr>
+          <td><a href="tracking.html?project=${encodeURIComponent(x.name)}" title="Full history">${esc(x.name)}</a></td><td>${esc(x.outcome)}</td><td>${esc(x.pm)}</td><td>${esc(x.gc)}</td><td>${x.amount ? '$' + Number(x.amount).toLocaleString() : ''}</td><td>${esc(x.finished)}</td>
+          <td><button type="button" class="btn-sm" data-back="${esc(x.name)}">↩ Back on board</button></td></tr>`).join('') || '<tr><td colspan="7" class="muted">Nothing here yet.</td></tr>';
+        $$('[data-back]', m.el).forEach(b => b.addEventListener('click', async () => {
+          try { await A.ensureMe(); await A.apiPost('restorePm', { name: b.dataset.back }); A.toast('Back on the board (Closeout)'); m.close(); load(true); } catch (err) { A.toast(err.message, true); }
+        }));
+      };
+      $('#finQ', m.el).addEventListener('input', paint); paint();
+    });
     setInterval(() => { if (!document.querySelector('.modal-backdrop') && !document.hidden) load(true); }, 5 * 60 * 1000);
 
     load();

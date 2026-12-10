@@ -37,6 +37,7 @@
       <h1 class="page-title">Estimation <small>Bid pipeline</small></h1>
     </div>
     <div class="topbar-actions">
+      <span id="xpImp" style="display:contents"></span>
       <button id="refreshBtn" title="Reload data">⟳ Refresh</button>
       <button id="meChip" class="me-chip" title="Change who you are"></button>
       <button class="btn-primary" id="newDealBtn">+ Deal</button>
@@ -441,7 +442,7 @@
 
         <div class="section-title">History &amp; team chat <span class="muted small" style="text-transform:none;letter-spacing:0">— everything about this bid, for everyone</span></div>
         <div class="toolbar" style="margin-bottom:.3rem">
-          <div class="filters"><button type="button" class="btn-sm" id="dNote">+ Add note</button><button type="button" class="btn-sm" id="dRem">Assign task</button></div>
+          <div class="filters"><button type="button" class="btn-sm" id="dNote">+ Add note</button><button type="button" class="btn-sm" id="dRem">Assign task</button><button type="button" class="btn-sm" id="dHand" title="Send it to someone for review / the proposal — they become the owner">🤝 Hand off</button></div>
           <span class="muted small">Sr. # ${esc(d.sr)}</span>
         </div>
         <div id="dReminders"></div>
@@ -486,6 +487,7 @@
         team: S.team, project: d.name, projects: active().map(x => x.name),
         preset: { assignedTo: d.estimator || A.me() }, onSaved: () => { load(true); feed.reload(); }, chatChannel: 'p:Estimation|' + d.name,
       }));
+      $('#dHand', m.el).addEventListener('click', () => A.handOff({ board: 'Estimation', project: d.name, row: d.row, current: d.estimator, team: team(), onDone: () => { m.close(); load(true); } }));
       $('#mvDone', m.el).addEventListener('click', () => moveDeal(d, 'completed', m));
       $('#mvWin', m.el).addEventListener('click', () => { m.close(); convertToPm(d); });
       $('#mvRed', m.el).addEventListener('click', () => moveDeal(d, 'red', m));
@@ -672,6 +674,7 @@
     $('#qCompleted').addEventListener('input', renderCompleted);
 
     $('#refreshBtn').addEventListener('click', () => load());
+    A.mountExportImport($('#xpImp'), { board: 'Estimation', onDone: () => load(true) });
     setInterval(() => { if (!document.querySelector('.modal-backdrop') && !document.hidden) load(true); }, 5 * 60 * 1000);
 
     load();

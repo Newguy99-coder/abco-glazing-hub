@@ -57,6 +57,7 @@
       <div class="hub-col">
         <section class="panel" id="attention"></section>
         <section class="panel" id="coming"></section>
+        <section class="panel hidden" id="stale"></section>
       </div>
       <div class="hub-col">
         <section class="panel" id="happened"></section>
@@ -114,7 +115,7 @@
 
     function paint() {
       if (!S) return;
-      renderHero(); renderKpis(); renderReplies(); renderAttention(); renderComing(); renderHappened(); renderNotes(); renderWeekly();
+      renderHero(); renderKpis(); renderReplies(); renderStale(); renderAttention(); renderComing(); renderHappened(); renderNotes(); renderWeekly();
       A.renderTaskSummary($('#teamTasks'), S.reminders, { team: S.team });
       if (!$('#nextUp')._nx) A.mountNextUp($('#nextUp'), { title: 'Your tasks', limit: 8 }); else $('#nextUp')._redraw();
     }
@@ -191,6 +192,31 @@
         try { await A.ensureMe(); await A.apiPost('replyDismiss', { key: k }); S.replies.waiting = S.replies.waiting.filter(r => r.key !== k); renderReplies(); renderHero(); }
         catch (err) { A.toast(err.message, true); }
       }));
+    }
+
+    /* ---------- stale bids: Proposal Sent 90+ days — clean up in one click ---------- */
+    function renderStale() {
+      const el = $('#stale'), list = S.stale || [], me = A.me();
+      el.classList.toggle('hidden', !list.length);
+      if (!list.length) return;
+      const mine = list.filter(x => x.estimator === me);
+      el.innerHTML = `<div class="nx-head"><h2>Old bids to clean up</h2><span class="muted small">${list.length}</span></div>
+        <div class="muted small nx-hint">Proposal sent 90+ days ago and still on the board. Still alive? Keep it. If not, move it to Not doing.</div>
+        ${(mine.length ? mine : list).slice(0, 8).map(x => `<div class="rw-item" data-n="${esc(x.name)}"><span class="rw-age">${x.days}d</span>
+          <div class="rw-main"><div class="rw-subj">${A.projectLink(x.name, 'Estimation')}</div><div class="muted small">${esc([x.estimator || 'Unassigned', x.gc].filter(Boolean).join(' · '))}</div></div>
+          <button type="button" class="link-btn" data-keep>Keep</button><button type="button" class="link-btn" data-drop>Not doing</button></div>`).join('')}
+        ${A.isAdmin() && list.length > 1 ? `<button type="button" class="btn-sm" id="staleAll" style="margin-top:.5rem">Move all ${list.length} to Not doing</button>` : ''}`;
+      const done = n => { S.stale = S.stale.filter(x => x.name !== n); renderStale(); };
+      $$('#stale [data-keep]').forEach(b => b.addEventListener('click', async () => { const n = b.closest('[data-n]').dataset.n;
+        try { await A.ensureMe(); await A.apiPost('staleKeep', { name: n }); A.toast('Kept — asked again in 60 days'); done(n); } catch (err) { A.toast(err.message, true); } }));
+      $$('#stale [data-drop]').forEach(b => b.addEventListener('click', async () => { const n = b.closest('[data-n]').dataset.n, x = S.stale.find(y => y.name === n);
+        try { await A.ensureMe(); await A.apiPost('moveDeal', { row: x.row, name: n, to: 'red', reason: 'No response ' + x.days + '+ days (cleanup)' }); A.toast('Moved to Not doing'); done(n); } catch (err) { A.toast(err.message, true); } }));
+      const all = $('#staleAll');
+      if (all) all.addEventListener('click', async () => {
+        if (!await A.confirmBox(`Move all ${list.length} old bids to Not doing? (They can be brought back from Not doing.)`, 'Move all')) return;
+        try { A.busy(all, true, 'Moving…'); await A.ensureMe(); const r = await A.apiPost('staleMoveAll', { names: list.map(x => x.name) }); A.toast(r.moved + ' moved to Not doing'); S.stale = []; renderStale(); }
+        catch (err) { A.busy(all, false); A.toast(err.message, true); }
+      });
     }
 
     /* ---------- what needs doing (team) ---------- */

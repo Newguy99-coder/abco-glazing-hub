@@ -120,7 +120,7 @@
           <div class="cal-num">${d.getDate()}</div>
           ${its.slice(0, 4).map(it => `<button type="button" class="${chipCls(it)}" data-k="${esc(it.kind + '|' + (it.id || it.row) + '|' + it.date)}" title="${esc(it.title)}">
             ${it.time ? `<b>${esc(t12(it.date, it.time))}</b> ` : ''}${esc(it.title)}</button>`).join('')}
-          ${its.length > 4 ? `<span class="muted small">+${its.length - 4} more</span>` : ''}
+          ${its.length > 4 ? `<button type="button" class="cal-more" data-day="${k}">+${its.length - 4} more</button>` : ''}
         </div>`;
       }
       $('#cal').innerHTML = html + '</div>';
@@ -131,6 +131,17 @@
           <div class="rem-meta">${esc(A.dueInfo(it.date + (it.time ? ' ' + it.time : '')).label)} · ${esc(it.who)}${it.sub ? ' · ' + (it.kind === 'task' ? A.projectLink(it.sub) : esc(it.sub)) : ''}</div></div></div>`).join('')
         : '<div class="muted">Nothing due in the next 14 days.</div>';
       $$('[data-k]').forEach(el => el.addEventListener('click', e => e.target.closest('a') || open(list.find(it => it.kind + '|' + (it.id || it.row) + '|' + it.date === el.dataset.k))));
+      $$('[data-day]').forEach(el => el.addEventListener('click', () => openDay(el.dataset.day, byDay[el.dataset.day] || [])));
+    }
+
+    /** "+N more": the whole day in a pop-up. */
+    function openDay(day, its) {
+      const label = new Date(day + 'T12:00:00').toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric' });
+      const m = A.modal(label + ' · ' + its.length + ' items', `<div class="stack">${its.map((it, i) => `<div class="rem-item" style="cursor:pointer" data-i="${i}">
+          <span class="chip ${it.kind === 'bid' ? 'chip-teal' : 'chip-purple'}">${it.kind === 'bid' ? 'Bid due' : 'Task'}</span>
+          <div class="rem-main"><div class="rem-text">${it.time ? '<b>' + esc(t12(it.date, it.time)) + '</b> ' : ''}${esc(it.title)}</div>
+          <div class="rem-meta">${esc(it.who)}${it.sub ? ' · ' + esc(it.sub) : ''}${it.stage ? ' · ' + esc(it.stage) : ''}</div></div></div>`).join('')}</div>`);
+      $$('[data-i]', m.el).forEach(el => el.addEventListener('click', () => { m.close(); open(its[+el.dataset.i]); }));
     }
 
     function gcalUrl(it) {

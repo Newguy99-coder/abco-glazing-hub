@@ -51,3 +51,13 @@ Each person runs them **signed in as themselves**: Google only lets a script rea
 
 After that the hourly check also: links new emails, finds older emails for any project added since the last check,
 and keeps the "Waiting on our reply" list (Hub) and reply times (Tracking) up to date. Nothing pops up for replies.
+
+## Dec 10 batch: Pipedrive, hand-offs, PM folders, export/import, housekeeping
+- **Before anything big:** File → Make a copy of the sheet.
+- **Pipedrive import (once):** put `ABCO Pipedrive import.json` anywhere in your Drive → Apps Script → run `importPipedrive`. Safe to run twice (it skips what's in). 2024 deals are left out; bring them in later with Import.
+- **Triggers:** run `setupTriggers` once more → adds the weekly backup (Sunday 2am, Drive › ABCO Backups, last 8 kept) and the yearly archive (runs in January).
+- **Backup now:** run `weeklyBackup` once to see it work.
+- **Archive:** `archiveOld` moves Not doing / Completed / PM Finished older than 12 months, old emails of finished projects, and log rows older than 2 years into a separate "ABCO Archive" sheet. Nothing is deleted. It runs by itself each January.
+- **PM files:** new Drive folder `ABCO PROJECT MANAGEMENT / <project> / Contracts, Shop Drawings & Submittals, Orders & Deliveries, Site Photos, Invoice, Emails`. Made the first time someone opens/uploads. Won bids get a "Bid files (from Estimation)" folder with shortcuts. Share the ABCO PROJECT MANAGEMENT folder with abcoglazing.com.
+- **Uploads:** 35 MB per file, 50 MB per upload. Bigger → "Open the project's Drive folder" button.
+- **Export / Import:** top of Estimation and PM. Export = everyone; Import (CSV) = admins, with a check-first preview (Add / Fill in / Skip). Max 500 rows at a time.

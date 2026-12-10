@@ -240,6 +240,7 @@ window.ABCO = (() => {
           <a class="btn" href="lite.html">📱 Lite app</a>
           <button type="button" class="btn" data-app>Add to home screen</button>
           <button type="button" class="btn" data-notif>${notifOn() ? '🔕 Notifications off' : '🔔 Notifications on'}</button>
+          <button type="button" class="btn" data-ncheck>🩺 Check pop-ups</button>
           ${notifOn() ? `<button type="button" class="btn" data-chatpop>${chatPopMode() === 'all' ? 'Chat pop-ups: all messages' : 'Chat pop-ups: only @mentions & DMs'}</button>` : ''}
           <button type="button" class="btn" data-tz>🕒 Times: ${tzPref() === 'PK' ? 'Pakistan' : 'Eastern (US)'}</button>
           ${s.role === 'Admin' ? '<a class="btn" href="users.html">Team access</a>' : ''}
@@ -251,6 +252,37 @@ window.ABCO = (() => {
     if (cp) cp.addEventListener('click', () => { store.set('abco_pop_chat', chatPopMode() === 'all' ? 'mentions' : 'all'); toast(chatPopMode() === 'all' ? 'Pop-ups for every chat message' : 'Chat pop-ups only for @mentions and direct messages'); m.close(); });
     $('[data-tz]', m.el).addEventListener('click', () => { setTz(tzPref() === 'PK' ? 'ET' : 'PK'); m.close(); });
     $('[data-notif]', m.el).addEventListener('click', async () => { m.close(); if (notifOn()) disableNotifications(); else await enableNotifications(); });
+    $('[data-ncheck]', m.el).addEventListener('click', () => { m.close(); notifCheck(); });
+  }
+
+  /** "Why don't I get pop-ups?" — checks this browser and sends a test, with the fix for Mac / Windows / phones. */
+  async function notifCheck() {
+    const ua = navigator.userAgent, mac = /Macintosh|Mac OS X/.test(ua) && !/iPhone|iPad/.test(ua), win = /Windows/.test(ua), ios = /iPhone|iPad|iPod/.test(ua);
+    const browser = /Edg\//.test(ua) ? 'Microsoft Edge' : /Chrome\//.test(ua) ? 'Google Chrome' : /Safari\//.test(ua) ? 'Safari' : /Firefox\//.test(ua) ? 'Firefox' : 'your browser';
+    const sup = notifSupported(), perm = sup ? Notification.permission : 'unsupported';
+    const off = store.get('abco_notif_off') === '1';
+    const row = (ok, text) => `<div style="display:flex;gap:.5rem;align-items:flex-start"><span>${ok === true ? '✅' : ok === false ? '❌' : '⚠️'}</span><div>${text}</div></div>`;
+    const osFix = mac ? `<b>Mac:</b> Apple menu  → System Settings → Notifications → <b>${esc(browser)}</b> → turn on <b>Allow notifications</b> and pick <b>Alerts</b>. Also check the Focus / Do Not Disturb moon in the top-right menu bar is off.`
+      : win ? `<b>Windows:</b> Start → Settings → System → Notifications → turn on notifications and make sure <b>${esc(browser)}</b> is on. Turn off Focus assist / Do not disturb.`
+      : ios ? '<b>iPhone:</b> add the site to your Home Screen (Share → Add to Home Screen), open it from there, then turn notifications on in the app.'
+      : '<b>Phone:</b> Settings → Apps → your browser → Notifications → allow.';
+    const m = modal('Pop-up check', `<div class="stack">
+        ${row(sup, sup ? esc(browser) + ' can show pop-ups' : esc(browser) + ' can\'t show pop-ups here')}
+        ${row(perm === 'granted' ? true : perm === 'denied' ? false : null, perm === 'granted' ? 'This site is allowed to show pop-ups' : perm === 'denied' ? 'This site is <b>blocked</b> — click the icon left of the web address → Notifications → Allow, then reload' : 'Not switched on yet — press “Turn on” below')}
+        ${row(!off, off ? 'You switched pop-ups off on this device' : 'Pop-ups are on for this device')}
+        ${row(null, 'Pop-ups only come while the site is open in a tab (it can be in the background). Keep one tab open, or install it: Account → Add to home screen.')}
+        <div class="muted small">${osFix}</div>
+        <div class="modal-actions" style="justify-content:flex-start">
+          ${perm !== 'granted' || off ? '<button type="button" class="btn-primary" data-on>Turn on</button>' : ''}
+          <button type="button" class="btn" data-test ${perm === 'granted' ? '' : 'disabled'}>Send a test pop-up</button>
+        </div>
+        <div class="muted small" data-res></div></div>`);
+    const on = $('[data-on]', m.el);
+    if (on) on.addEventListener('click', async () => { m.close(); if (await enableNotifications()) notifCheck(); });
+    $('[data-test]', m.el).addEventListener('click', async () => {
+      await showNote('Test pop-up ✔', 'If you can see this, pop-ups work on this device.', 'index.html', 'abco-test-' + Date.now());
+      $('[data-res]', m.el).innerHTML = 'Sent. <b>Didn\'t see it?</b> The browser allowed it, so your computer is hiding it — follow the steps above.';
+    });
   }
 
   function setTz(v) {
@@ -394,7 +426,7 @@ window.ABCO = (() => {
     store.set(NOTIF_SEEN, JSON.stringify([...new Set([...items.map(n => n.id), ...seen])].slice(0, 300)));
     if (first || !notifOn()) return;
     fresh.slice(0, 4).forEach(n => {
-      const title = n.type === 'task_done' ? `✓ ${n.from} finished your task` : n.type === 'mention' ? `${n.from} mentioned you` : n.type === 'dm' ? `Message from ${n.from}` : `New task from ${n.from}`;
+      const title = n.type === 'handoff' ? `🤝 ${n.from} handed you a project` : n.type === 'task_done' ? `✓ ${n.from} finished your task` : n.type === 'mention' ? `${n.from} mentioned you` : n.type === 'dm' ? `Message from ${n.from}` : `New task from ${n.from}`;
       const url = n.type === 'mention' || n.type === 'dm' ? 'chat.html' + (n.type === 'dm' ? '?dm=' + encodeURIComponent(n.from) : '') : 'index.html';
       showNote(title, (n.project ? n.project + ' — ' : '') + n.message, url, n.id);
     });
@@ -471,10 +503,10 @@ window.ABCO = (() => {
             ${!team ? `<button type="button" class="link-btn" data-all ${data.unread || data.chatUnread ? '' : 'disabled'}>✓ Mark all read</button>` : ''}</div>
           ${!notifOn() ? '<button type="button" class="bell-enable" data-enable>🔔 Turn on pop-up notifications for this device</button>' : ''}
           <div class="bell-list">${!team ? todayBlock(data.today) : ''}${team && !everyone ? '<div class="muted pad">Loading…</div>' : list.length ? list.map(n => `<div class="bell-item ${n.read || team ? '' : 'unread'}" data-id="${esc(n.id)}">
-            <div class="bell-ico">${n.type === 'task_done' ? '✅' : n.type === 'mention' || n.type === 'dm' ? '💬' : '📌'}</div><div class="bell-main">
+            <div class="bell-ico">${n.type === 'handoff' ? '🤝' : n.type === 'task_done' ? '✅' : n.type === 'mention' || n.type === 'dm' ? '💬' : '📌'}</div><div class="bell-main">
             <div>${team
-              ? `<b>${esc(n.from)}</b> ${n.type === 'task_done' ? 'finished a task for' : n.type === 'mention' ? 'mentioned' : n.type === 'dm' ? 'messaged' : 'gave a task to'} <b>${esc(n.to)}</b>${n.read ? '' : ' <span class="chip">not seen yet</span>'}`
-              : `<b>${esc(n.from)}</b> ${n.type === 'task_done' ? 'finished a task you gave them' : n.type === 'mention' ? 'mentioned you' : n.type === 'dm' ? 'sent you a message' : 'assigned you a task'}`}${n.project ? ' · ' + projectLink(n.project) : ''}</div>
+              ? `<b>${esc(n.from)}</b> ${n.type === 'handoff' ? 'handed a project to' : n.type === 'task_done' ? 'finished a task for' : n.type === 'mention' ? 'mentioned' : n.type === 'dm' ? 'messaged' : 'gave a task to'} <b>${esc(n.to)}</b>${n.read ? '' : ' <span class="chip">not seen yet</span>'}`
+              : `<b>${esc(n.from)}</b> ${n.type === 'handoff' ? 'handed you a project' : n.type === 'task_done' ? 'finished a task you gave them' : n.type === 'mention' ? 'mentioned you' : n.type === 'dm' ? 'sent you a message' : 'assigned you a task'}`}${n.project ? ' · ' + projectLink(n.project) : ''}</div>
             <div class="bell-msg">${esc(n.message)}</div><div class="muted small">${esc(stamp(n.time))}</div>
             ${!team && n.type === 'task_assigned' && n.taskId ? `<div class="bell-act"><button type="button" class="btn-sm" data-done="${esc(n.taskId)}">✓ Mark task done</button></div>` : ''}</div>
             ${!team && !n.read ? '<button type="button" class="bell-read" data-read title="Mark as read">✓</button>' : ''}</div>`).join('')
@@ -912,8 +944,8 @@ window.ABCO = (() => {
       if (!files.length) return;
       try {
         await ensureMe();
+        if (!uploadOk(files, { board, project })) { e.target.value = ''; return; }
         for (const f of files) {
-          if (f.size > cfg.MAX_UPLOAD_MB * 1024 * 1024) { toast(`${f.name} is over ${cfg.MAX_UPLOAD_MB} MB — add it as a link instead`, true); continue; }
           toast(`Uploading ${f.name}…`);
           const base64 = await new Promise((res, rej) => {
             const r = new FileReader();
@@ -1088,10 +1120,136 @@ window.ABCO = (() => {
     return un.length;
   }
 
+  /** Upload limits: 35 MB a file, 50 MB per upload. Bigger → straight into the project's Drive folder. */
+  const MAX_FILE_MB = 35, MAX_BATCH_MB = 50;
+  function uploadOk(files, { board, project }) {
+    const mb = b => b / 1048576;
+    const big = files.filter(f => mb(f.size) > MAX_FILE_MB), total = files.reduce((t, f) => t + f.size, 0);
+    if (!big.length && mb(total) <= MAX_BATCH_MB) return true;
+    const m = modal('Too big for the site', `<div class="stack">
+        <p style="margin:0">${big.length ? big.map(f => `<b>${esc(f.name)}</b> is ${mb(f.size).toFixed(0)} MB`).join('<br>') + `<br>The site takes files up to <b>${MAX_FILE_MB} MB</b>.`
+          : `These files add up to <b>${mb(total).toFixed(0)} MB</b>. Upload up to <b>${MAX_BATCH_MB} MB</b> at a time.`}</p>
+        <p class="muted small" style="margin:0">Big drawings and videos go straight into the project's Drive folder — they're still part of the project.</p>
+        <div class="modal-actions" style="justify-content:flex-start">${project ? '<button type="button" class="btn-primary" data-drive>Open the project\'s Drive folder ↗</button>' : ''}<button type="button" data-close>OK</button></div></div>`);
+    const d = $('[data-drive]', m.el);
+    if (d) d.addEventListener('click', async () => {
+      const w = window.open('', '_blank');
+      try { const r = await apiPost('dealFolder', { board, project, sub: '*' }); if (w) w.location = gLink(r.url); else location.href = gLink(r.url); m.close(); }
+      catch (err) { if (w) w.close(); toast(err.message, true); }
+    });
+    return false;
+  }
+
+  /** Hand a project to someone (for review / the proposal …): they become the owner and get told. The stage does not move. */
+  function handOff({ board, project, row, current, team, onDone }) {
+    const people = (team || []).filter(n => n && n !== current);
+    const m = modal('Hand off — ' + project, `<form class="stack">
+        <div class="muted small">Now: <b>${esc(current || 'Unassigned')}</b>. The new person becomes the owner and gets a notification + email. The stage stays the same.</div>
+        <div class="form-group"><label>Hand to *</label><select name="to" required>${options(people, '', 'Pick a person')}</select></div>
+        <div class="form-group"><label>For</label><select name="reason">${options(board === 'PM' ? ['Taking over the job', 'Site visit', 'Ordering', 'Invoicing', 'Other'] : ['Review', 'Proposal', 'Pricing', 'Takeoff', 'Other'], board === 'PM' ? 'Taking over the job' : 'Review')}</select></div>
+        <div class="form-group"><label>Note (optional)</label><textarea name="note" rows="2" placeholder="What they need to know"></textarea></div>
+        <div class="modal-actions"><button type="button" data-close>Cancel</button><button class="btn-primary">Hand off</button></div></form>`);
+    $('form', m.el).addEventListener('submit', async e => {
+      e.preventDefault();
+      const f = e.target, btn = $('.btn-primary', f);
+      if (!f.to.value) return toast('Pick who it goes to', true);
+      try {
+        busy(btn, true, 'Handing off…'); await ensureMe();
+        const r = await apiPost('handOff', { board, row, name: project, to: f.to.value, reason: f.reason.value, note: f.note.value });
+        toast(r.same ? 'They already own it' : `Handed to ${r.to} — they've been told`); m.close(); if (onDone) onDone();
+      } catch (err) { busy(btn, false); toast(err.message, true); }
+    });
+  }
+
+  /** Export (everyone) and Import with a preview (admins) for a board. */
+  function parseCsv(text) {
+    const rows = []; let row = [], cell = '', q = false;
+    text = String(text || '').replace(/^\uFEFF/, '');
+    for (let i = 0; i < text.length; i++) {
+      const c = text[i];
+      if (q) { if (c === '"') { if (text[i + 1] === '"') { cell += '"'; i++; } else q = false; } else cell += c; }
+      else if (c === '"') q = true;
+      else if (c === ',' || c === ';' && !text.slice(0, 2000).includes(',')) { row.push(cell); cell = ''; }
+      else if (c === '\n' || c === '\r') { if (c === '\r' && text[i + 1] === '\n') i++; row.push(cell); rows.push(row); row = []; cell = ''; }
+      else cell += c;
+    }
+    if (cell || row.length) { row.push(cell); rows.push(row); }
+    return rows.filter(r => r.some(c => String(c).trim()));
+  }
+  const IMPORT_FIELDS = {
+    name: ['project', 'project name', 'name', 'title', 'deal title', 'deal - title', 'job'],
+    gc: ['gc', 'gc / client', 'organization', 'deal - organization', 'organization name', 'company', 'client', 'customer company'],
+    customer: ['customer name', 'contact', 'contact person', 'deal - contact person', 'person', 'person name'],
+    email: ['customer email', 'email', 'person - email', 'contact email'],
+    amount: ['amount', 'value', 'deal - value', 'proposal amount', 'price'],
+    due: ['bid due', 'bid due date', 'due', 'due date', 'proposal due date', 'deal - proposal due date', 'expected close date'],
+    stage: ['stage', 'deal - stage', 'pipeline stage'],
+    status: ['status', 'deal - status', 'outcome', 'where'],
+    owner: ['owner', 'estimator', 'pm', 'deal - owner', 'person working on it', 'assigned to'],
+    location: ['location', 'address', 'jobsite address', 'deal - jobsite address', 'project address'],
+    link: ['link', 'spreadsheet link', 'pricing sheet', 'google sheet link'],
+    notes: ['notes', 'remarks', 'note', 'next actions', 'lost reason', 'deal - lost reason'],
+    created: ['created', 'added', 'deal - deal created', 'deal created', 'started'],
+    pdId: ['pipedrive id', 'deal - id', 'id'],
+  };
+  function mapImport(table) {
+    const head = table[0].map(h => String(h).trim().toLowerCase());
+    const col = {};
+    Object.keys(IMPORT_FIELDS).forEach(k => { const i = head.findIndex(h => IMPORT_FIELDS[k].includes(h)); if (i !== -1) col[k] = i; });
+    return { col, head, rows: table.slice(1).map(r => { const o = {}; Object.keys(col).forEach(k => { o[k] = String(r[col[k]] ?? '').trim(); }); return o; }).filter(o => o.name) };
+  }
+  function mountExportImport(el, { board, onDone }) {
+    el.innerHTML = `<button type="button" class="btn" data-exp title="Download everything on this board (incl. ${board === 'PM' ? 'Finished' : 'Not doing & Completed'}) as a spreadsheet">⬇ Export</button>
+      ${isAdmin() ? '<button type="button" class="btn" data-imp title="Add projects from a CSV (Pipedrive export, Excel “Save as CSV”, or our own export)">⬆ Import</button>' : ''}`;
+    $('[data-exp]', el).addEventListener('click', async e => {
+      const btn = e.currentTarget;
+      try {
+        busy(btn, true, 'Exporting…');
+        const r = await apiGet('export', { board });
+        const cols = Object.keys(r.rows[0] || { Project: '' }).map(k => ({ label: k, get: x => x[k] }));
+        downloadCsv(`ABCO ${board === 'PM' ? 'Project Management' : 'Estimation'} — all ${todayIso()}.csv`, cols, r.rows);
+        toast(`${r.rows.length} rows exported`);
+      } catch (err) { toast(err.message, true); } finally { busy(btn, false); }
+    });
+    const imp = $('[data-imp]', el);
+    if (imp) imp.addEventListener('click', () => {
+      const inp = document.createElement('input'); inp.type = 'file'; inp.accept = '.csv,text/csv';
+      inp.addEventListener('change', async () => {
+        const file = inp.files[0]; if (!file) return;
+        const map = mapImport(parseCsv(await file.text()));
+        if (!map.rows.length || map.col.name === undefined) return toast('No project-name column found. The first row needs headers like “Project” or “Title”.', true, 7000);
+        if (map.rows.length > 500) toast('Only the first 500 rows are imported at a time', true);
+        const rows = map.rows.slice(0, 500);
+        let prev;
+        try { prev = await apiPost('importPreview', { board, rows }); } catch (err) { return toast(err.message, true); }
+        const count = a => prev.rows.filter(x => x.action === a).length;
+        const used = Object.keys(map.col).map(k => `${k} ← “${map.head[map.col[k]]}”`).join(' · ');
+        const m = modal(`Import into ${board === 'PM' ? 'Project Management' : 'Estimation'} — check first`, `<div class="stack">
+            <div><span class="chip chip-teal">${count('Add')} new</span> <span class="chip">${count('Fill in')} fill in empty fields</span> <span class="chip chip-warn">${count('Skip')} skip</span></div>
+            <div class="muted small">Columns used: ${esc(used)}. Nothing changes until you press Import. Lost → Not doing, won → Completed${board === 'PM' ? '/Finished' : ''}. Owner left blank → you.</div>
+            <div class="table-wrap" style="max-height:50vh;overflow:auto"><table class="data-table"><thead><tr><th>Do</th><th>Project</th><th>GC</th><th>Stage / status</th><th>Why</th></tr></thead><tbody>
+              ${rows.map((r, i) => `<tr><td><select data-i="${i}" ${prev.rows[i].action === 'Skip' ? 'disabled' : ''}>${options(prev.rows[i].action === 'Skip' ? ['Skip'] : [prev.rows[i].action, 'Skip'], prev.rows[i].action)}</select></td>
+                <td>${esc(r.name)}</td><td>${esc(r.gc || '')}</td><td>${esc([r.stage, r.status].filter(Boolean).join(' · '))}</td><td class="muted small">${esc(prev.rows[i].why)}</td></tr>`).join('')}
+            </tbody></table></div>
+            <div class="modal-actions"><button type="button" data-close>Cancel</button><button type="button" class="btn-primary" data-go>Import</button></div></div>`, { wide: true });
+        $('[data-go]', m.el).addEventListener('click', async e => {
+          const choices = rows.map((r, i) => { const s = $(`[data-i="${i}"]`, m.el); return s ? s.value : 'Skip'; });
+          const btn = e.currentTarget;
+          try {
+            busy(btn, true, 'Importing…');
+            const r = await apiPost('importApply', { board, rows, choices });
+            toast(`Imported: ${r.added} new, ${r.filled} fields filled, ${r.skipped} skipped`); m.close(); if (onDone) onDone();
+          } catch (err) { busy(btn, false); toast(err.message, true); }
+        });
+      });
+      inp.click();
+    });
+  }
+
   async function uploadFiles(files, { board, project, sub }) {
     let n = 0;
+    if (!uploadOk(files, { board, project })) return 0;
     for (const f of files) {
-      if (f.size > cfg.MAX_UPLOAD_MB * 1024 * 1024) { toast(`${f.name} is over ${cfg.MAX_UPLOAD_MB} MB — add it as a link instead`, true); continue; }
       toast(`Uploading ${f.name}…`);
       const base64 = await new Promise((res, rej) => { const r = new FileReader(); r.onload = () => res(String(r.result).split(',')[1]); r.onerror = rej; r.readAsDataURL(f); });
       await apiPost('uploadFile', { board, project, sub, fileName: f.name, mimeType: f.type, base64 });
@@ -1380,6 +1538,6 @@ window.ABCO = (() => {
   return {
     cfg, icons, gLink, dueInfo, $, $$, esc, clean, norm, todayIso, addDays, daysUntil, prettyDate, money, options, highPriorityReasons,
     toast, modal, ask, installApp, tzPref, setTz, wall, fromWall, stamp, dayOf, getFast, enableNotifications, notifOn, chatPopMode, setChatPopMode: v => store.set('abco_pop_chat', v), confirmBox, busy, apiGet, apiPost, me, isAdmin, session, setSession, ensureMe, setTeam, initPage, wireTabs, signOut,
-    reminderForm, mountProjectTasks, onDataChange, renderReminders, renderAlerts, renderSettings, mountExtras, mountParser, mountNextUp, uploadFiles, completeTask, renderTaskSummary, linkify, projectLink, chatHtml, wireChatTasks, mountComposer, mountProjectFeed, avatar, setOpener, refreshBell: () => A_bellRefresh(), findByName, handleOpenParam, dataTable, downloadCsv, viewSwitch,
+    reminderForm, mountProjectTasks, onDataChange, renderReminders, renderAlerts, renderSettings, mountExtras, mountParser, mountNextUp, uploadFiles, completeTask, renderTaskSummary, linkify, projectLink, chatHtml, wireChatTasks, mountComposer, mountProjectFeed, avatar, setOpener, refreshBell: () => A_bellRefresh(), findByName, handleOpenParam, dataTable, downloadCsv, viewSwitch, handOff, mountExportImport, notifCheck, uploadOk,
   };
 })();
