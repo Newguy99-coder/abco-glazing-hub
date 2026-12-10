@@ -914,9 +914,11 @@ window.ABCO = (() => {
             ${f.note ? `<div class="small">${esc(f.note)}</div>` : ''}
             <button type="button" class="link-btn x-del" data-kind="file" data-id="${esc(f.id)}">remove</button></div>`).join('') || '<div class="muted small">No files yet.</div>'}
           <div class="x-drive">
-            <div class="x-path" title="Files are saved in the company Drive: ABCO GLAZING HUB › folder › project">📁 ${esc((data.drivePath || ['ABCO GLAZING HUB'])[0])} <span class="muted">›</span>
-              <select class="x-sub" title="Which folder">${(data.subfolders || []).map(n => `<option>${esc(n)}</option>`).join('')}</select>
-              <span class="muted">›</span> ${esc((data.drivePath || [])[1] || project)}</div>
+            <div class="x-path" title="Where this project's files are saved in the company Drive">📁 ${esc((data.drivePath || ['ABCO GLAZING HUB'])[0])} <span class="muted">›</span>
+              ${board === 'PM' ? `${esc((data.drivePath || [])[1] || project)} <span class="muted">›</span>
+              <select class="x-sub" title="Which folder">${(data.subfolders || []).map(n => `<option>${esc(n)}</option>`).join('')}</select>`
+              : `<select class="x-sub" title="Which folder">${(data.subfolders || []).map(n => `<option>${esc(n)}</option>`).join('')}</select>
+              <span class="muted">›</span> ${esc((data.drivePath || [])[1] || project)}`}</div>
             <div class="x-actions">
               <label class="btn btn-sm btn-primary">⬆ Upload files here<input type="file" class="hidden x-upload" multiple /></label>
               <button type="button" class="btn-sm x-folder">Open this folder ↗</button>
@@ -955,7 +957,7 @@ window.ABCO = (() => {
           });
           await apiPost('uploadFile', { board, project, sub: ($('.x-sub', container) || {}).value || '', fileName: f.name, mimeType: f.type, base64 });
         }
-        toast(`Saved to ${$('.x-sub', container).value} › ${(data.drivePath || [])[1] || project}`);
+        toast(board === 'PM' ? `Saved to ${(data.drivePath || [])[1] || project} › ${$('.x-sub', container).value}` : `Saved to ${$('.x-sub', container).value} › ${(data.drivePath || [])[1] || project}`);
         reload();
       } catch (err) { toast(err.message, true); }
     });
@@ -1228,7 +1230,7 @@ window.ABCO = (() => {
             <div><span class="chip chip-teal">${count('Add')} new</span> <span class="chip">${count('Fill in')} fill in empty fields</span> <span class="chip chip-warn">${count('Skip')} skip</span></div>
             <div class="muted small">Columns used: ${esc(used)}. Nothing changes until you press Import. Lost → Not doing, won → Completed${board === 'PM' ? '/Finished' : ''}. Owner left blank → you.</div>
             <div class="table-wrap" style="max-height:50vh;overflow:auto"><table class="data-table"><thead><tr><th>Do</th><th>Project</th><th>GC</th><th>Stage / status</th><th>Why</th></tr></thead><tbody>
-              ${rows.map((r, i) => `<tr><td><select data-i="${i}" ${prev.rows[i].action === 'Skip' ? 'disabled' : ''}>${options(prev.rows[i].action === 'Skip' ? ['Skip'] : [prev.rows[i].action, 'Skip'], prev.rows[i].action)}</select></td>
+              ${rows.map((r, i) => `<tr><td><select style="min-width:6.8rem" data-i="${i}" ${prev.rows[i].action === 'Skip' ? 'disabled' : ''}>${options(prev.rows[i].action === 'Skip' ? ['Skip'] : [prev.rows[i].action, 'Skip'], prev.rows[i].action)}</select></td>
                 <td>${esc(r.name)}</td><td>${esc(r.gc || '')}</td><td>${esc([r.stage, r.status].filter(Boolean).join(' · '))}</td><td class="muted small">${esc(prev.rows[i].why)}</td></tr>`).join('')}
             </tbody></table></div>
             <div class="modal-actions"><button type="button" data-close>Cancel</button><button type="button" class="btn-primary" data-go>Import</button></div></div>`, { wide: true });

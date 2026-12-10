@@ -820,3 +820,6 @@ body.lite { padding: 0 0 calc(64px + env(safe-area-inset-bottom)) 0 !important; 
 .cal-more:hover{text-decoration:underline}
 
 @media (max-width: 760px) { #xpImp .btn { display: none; } #finBtn { padding-left: .55rem; padding-right: .55rem; } .fin-lbl { display: none; } }
+
+.feed-table th, .feed-table td { text-align: left !important; }
+.feed-table td:nth-child(5) { max-width: 420px; }

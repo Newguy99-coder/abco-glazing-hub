@@ -109,8 +109,9 @@
     }
     function showPath() {
       const p = $('#uProject').value, sub = $('#uSub').value;
-      $('#uPath').innerHTML = p ? `Saves to 📁 ${[S.rootName || 'ABCO GLAZING HUB', sub, p].filter(Boolean).map(esc).join(' <span class="muted">›</span> ')}
-          <span class="muted small">— the project's folder inside ${esc(sub)} is made automatically the first time a file goes in.</span>`
+      const pmB = $('#uBoard').value === 'PM';
+      $('#uPath').innerHTML = p ? `Saves to 📁 ${(pmB ? ['ABCO PROJECT MANAGEMENT', p, sub] : [S.rootName || 'ABCO GLAZING HUB', sub, p]).filter(Boolean).map(esc).join(' <span class="muted">›</span> ')}
+          <span class="muted small">— ${pmB ? 'each job gets its own folder with Contracts, Shop Drawings, Orders, Site Photos, Invoice and Emails inside' : `the project's folder inside ${esc(sub)} is made automatically the first time a file goes in`}.</span>`
         : `<span class="muted">Pick a project. Files go into ${esc(S.rootName || 'ABCO GLAZING HUB')} › Takeoffs / Quotes / Invoice … › project name.</span>`;
     }
     const kind = f => { const n = (f.name || '').toLowerCase(), t = (f.type || '').toLowerCase();

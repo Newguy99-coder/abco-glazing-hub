@@ -47,7 +47,7 @@
     <div class="toolbar">
       <div class="filters">
         <div class="seg" style="margin:0" id="viewSeg">
-          <button type="button" data-view="est" class="on">Estimating</button><button type="button" data-view="pm">Projects</button><button type="button" data-view="team">Team &amp; tasks</button><button type="button" data-view="replies">Email replies</button><button type="button" data-view="log">Project log</button>
+          <button type="button" data-view="est" class="on">Estimating</button><button type="button" data-view="pm">Projects</button><button type="button" data-view="people">Who did what</button><button type="button" data-view="team">Team &amp; tasks</button><button type="button" data-view="replies">Email replies</button><button type="button" data-view="log">Project log</button>
         </div>
       </div>
       <div class="filters" id="periodBar">
@@ -231,6 +231,47 @@
       return html;
     }
 
+    /* ---------- Who did what: every action by every person ---------- */
+    const KIND = {
+      note: ['Notes & updates', '📝 Note'], pm_update: ['Notes & updates', '📝 PM update'], chat: ['Chat', '💬 Chat'],
+      task_new: ['Tasks given', '📌 Gave a task'], task_done: ['Tasks done', '✅ Task done'],
+      new: ['Bids & stages', '🆕 New bid'], pm_new: ['Bids & stages', '🆕 New project'], stage: ['Bids & stages', '➡️ Stage'], pm_stage: ['Bids & stages', '➡️ Stage'],
+      sent: ['Bids & stages', '📤 Proposal sent'], won: ['Bids & stages', '🏆 Won'], notdoing: ['Bids & stages', '✕ Not doing'], completed: ['Bids & stages', '✓ Completed'],
+      restored: ['Bids & stages', '↩ Back on board'], pm_done: ['Bids & stages', '✓ Job finished'], pm_lost: ['Bids & stages', '✕ Job lost'],
+      edit: ['Edits', '✏️ Edited'], pm_edit: ['Edits', '✏️ Edited'], file: ['Files', '📎 File'], handoff: ['Hand-offs', '🤝 Hand-off'],
+      reply: ['Emails', '✉️ Replied to email'], email: ['Emails', '🔗 Linked an email'],
+    };
+    const COLS = ['Notes & updates', 'Chat', 'Tasks given', 'Tasks done', 'Bids & stages', 'Edits', 'Files', 'Emails', 'Hand-offs'];
+    const kindOf = k => KIND[k] || ['Other', k];
+    function viewPeople() {
+      const who = person(), feed = (S.feed || []).map(r => ({ t: r[0], p: r[1], k: r[2], proj: r[3], x: r[4] }));
+      const inPer = feed.filter(r => inP(r.t)), mine = inPer.filter(r => isMe(r.p, who));
+      const count = (list, col) => list.filter(r => kindOf(r.k)[0] === col).length;
+      const people = [...new Set([...(S.team || []).map(t => t.name), ...inPer.map(r => r.p)])].filter(n => n && isMe(n, who)).sort();
+      const active = new Set(inPer.map(r => r.p));
+      let html = tiles([
+        { label: 'Actions (period)', value: mine.length, tip: 'Everything written or changed on the site: notes, updates, chat, tasks, stage moves, edits, files, emails, hand-offs' },
+        { label: who ? 'Days active' : 'People active', value: who ? new Set(mine.map(r => day(r.t))).size : people.filter(n => active.has(n)).length },
+        { label: 'Notes & updates', value: count(mine, 'Notes & updates') },
+        { label: 'Chat messages', value: count(mine, 'Chat') },
+        { label: 'Tasks done', value: count(mine, 'Tasks done') },
+        { label: 'Bids & stage moves', value: count(mine, 'Bids & stages') },
+      ]);
+      html += weekBars(who ? `${who}: actions per week (last 12 weeks)` : 'Team actions per week (last 12 weeks)', (a, b) => feed.filter(r => isMe(r.p, who) && day(r.t) >= a && day(r.t) <= b).length);
+      html += table('By person', ['Person', 'Total', ...COLS, 'Last active'], people.map(n => {
+        const l = inPer.filter(r => norm(r.p) === norm(n)), last = feed.find(r => norm(r.p) === norm(n));
+        return [{ html: `<button type="button" class="link-btn" data-who="${esc(n)}">${esc(n)}</button>`, text: n }, l.length, ...COLS.map(c => count(l, c) || ''), last ? A.stamp(last.t) : '—'];
+      }).sort((a, b) => b[1] - a[1]), { id: 'people', note: 'click a name to see everything they did' });
+      const shown = mine.slice(0, 250);
+      html += `<section class="panel"><h2>${who ? esc(who) + ' — everything in this period' : 'Everything in this period'} <span class="muted small" style="font-weight:400">${mine.length > shown.length ? 'latest ' + shown.length + ' of ' + mine.length : mine.length + ' actions'}</span></h2>
+        <div class="table-wrap"><table class="num-table feed-table"><thead><tr><th>When</th><th>Who</th><th>What</th><th>Project</th><th>Details</th></tr></thead><tbody>
+        ${shown.length ? shown.map(r => `<tr><td>${esc(A.stamp(r.t))}</td><td>${esc(r.p)}</td><td>${esc(kindOf(r.k)[1])}</td><td>${r.proj ? A.projectLink(r.proj) : ''}</td><td class="muted">${esc(r.x)}</td></tr>`).join('')
+          : '<tr><td colspan="5" class="muted">Nothing in this period.</td></tr>'}</tbody></table></div>
+        <div class="muted small pad">Direct messages are counted but never shown. Pipedrive imports don't count as anyone's work.</div></section>`;
+      setTimeout(() => $$('[data-who]').forEach(b => b.addEventListener('click', () => { $('#fPerson').value = b.dataset.who; paint(); })), 0);
+      return html;
+    }
+
     /* ---------- Email replies (the 1-day rule) ---------- */
     function viewReplies() {
       const who = person(), rp = S.replies || {}, all = (rp.all || []);
@@ -285,7 +326,7 @@
       $$('#viewSeg [data-view]').forEach(b => b.classList.toggle('on', b.dataset.view === view));
       $$('#modeSeg [data-mode]').forEach(b => b.classList.toggle('on', b.dataset.mode === mode));
       $('#periodBar').classList.toggle('hidden', view === 'log');
-      try { $('#view').innerHTML = view === 'pm' ? viewPm() : view === 'team' ? viewTeam() : view === 'replies' ? viewReplies() : view === 'log' ? viewLog() : viewEst(); }
+      try { $('#view').innerHTML = view === 'pm' ? viewPm() : view === 'people' ? viewPeople() : view === 'team' ? viewTeam() : view === 'replies' ? viewReplies() : view === 'log' ? viewLog() : viewEst(); }
       catch (err) { $('#view').innerHTML = `<div class="error-box">${esc(err.message)}</div>`; }
       $('#csvBtn').disabled = !lastTable;
     }
@@ -296,7 +337,7 @@
         await A.getFast('tracking', {}, data => {
           S = data; A.setTeam(S.team || []);
           const keep = $('#fPerson').value;
-          const people = [...new Set([...(S.team || []).map(t => t.name), ...S.deals.map(d => d.estimator), ...S.projects.map(p => p.pm)].filter(Boolean))].sort();
+          const people = [...new Set([...(S.team || []).map(t => t.name), ...S.deals.map(d => d.estimator), ...S.projects.map(p => p.pm), ...(S.feed || []).map(r => r[1])].filter(Boolean))].sort();
           $('#fPerson').innerHTML = A.options(people, keep, 'Everyone');
           paint();
         });
