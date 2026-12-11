@@ -71,3 +71,17 @@ and keeps the "Waiting on our reply" list (Hub) and reply times (Tracking) up to
 - Made by itself **every day at 7 AM Eastern** for **yesterday**, on the **Daily Report** tab and the Hub (Daily report tab next to Weekly report).
 - Covers: at a glance numbers, what each person did (with details), proposals sent, new bids, won / Not doing, bids due today, PM updates logged, PM jobs with no update for 7+ days.
 - Run `dailyReport` to remake yesterday's, `dailyReportToday` for "so far today". `setupTriggers` switches on the 7 AM timer.
+
+## Dec 11 — faster chat
+- Opening chat no longer reads the whole bid list and PM list each time; project names for # come from the cached board data.
+- Chat messages are kept in the server cache until someone sends or removes a message.
+- Sending a message doesn't wait behind other saves or the email sync any more, and your message shows straight away (faded until it's saved).
+- Rooms you already opened this visit show at once when you go back to them, then refresh.
+- Sign-in checks no longer read the Users tab on every request (kept 10 minutes; any admin change refreshes it).
+To install: paste the new Code.gs → Deploy → Manage deployments → Edit → New version. Upload app.js, chat.html and sw.js to GitHub.
+
+## Dec 11 — remove lines from a project's history
+- In any bid or project pop-up, "History & team chat" now has a small ✕ on lines you can remove (it shows when you point at the line).
+- Everyone can remove their own notes, "Changed" lines, PM updates and chat messages. Admins (Amir, Raffey) can remove anyone's, and can also unlink a wrongly linked email.
+- Pipedrive history and tasks can't be removed this way (tasks have their own Done / delete).
+- Every removal is logged — it shows in Tracking → Who did what as "Removed from history", with what was removed.

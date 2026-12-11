@@ -63,15 +63,18 @@
     const A = ABCO, $ = A.$, $$ = A.$$, esc = A.esc;
     if (!A.initPage()) return;
     const P = new URLSearchParams(location.search);
-    let S = null, channel = P.get('c') || 'general', rev = '', timer = null, openRoom = !!(P.get('c') || P.get('dm') || P.get('project'));
+    let S = null, channel = P.get('c') || 'general', rev = '', timer = null, names = null, seq = 0, openRoom = !!(P.get('c') || P.get('dm') || P.get('project'));
     const nameOf = c => !S ? c : c === 'general' ? 'Everyone' : c === 'estimation' ? 'Estimation' : c === 'pm' ? 'Project Management'
       : c.indexOf('dm:') === 0 ? c.slice(3).split('|').filter(n => n !== A.me())[0] || A.me() : c.split('|').slice(1).join('|');
     const time = t => A.stamp(t, { timeOnly: true });
 
     async function load(full) {
       try {
-        const r = await A.apiGet('chat', { channel, rev: full ? '' : rev, full: full ? 1 : '' });
-        if (r.same) return;
+        const want = channel, my = ++seq;
+        const r = await A.apiGet('chat', { channel, rev: full ? '' : rev, full: full ? 1 : '', lite: names ? 1 : '' });
+        if (r.same || want !== channel || my !== seq) return;   // an older answer for a room you already left
+        if (r.projectNames) names = r.projectNames; else r.projectNames = names || [];
+        rooms[r.channel] = r;
         const atBottom = (() => { const m = $('#cmsgs'); return m.scrollHeight - m.scrollTop - m.clientHeight < 80; })();
         const first = !S || S.channel !== r.channel;
         S = r; rev = r.rev;
@@ -116,11 +119,11 @@
         const grouped = prev && prev.from === m.from && m.time.slice(0, 15) === prev.time.slice(0, 15);
         prev = m;
         const elsewhere = m.channel !== channel ? `<span class="muted small"> · in ${esc(nameOf(m.channel))}</span>` : '';
-        out.push(`<div class="msg ${grouped ? 'grouped' : ''} ${m.from === A.me() ? 'mine' : ''}" data-id="${esc(m.id)}">
+        out.push(`<div class="msg ${grouped ? 'grouped' : ''} ${m.from === A.me() ? 'mine' : ''}" ${m._pending ? 'style="opacity:.55"' : ''} data-id="${esc(m.id)}">
           ${grouped ? '<span class="msg-gap"></span>' : A.avatar(m.from)}
           <div class="msg-main">${grouped ? '' : `<div class="msg-meta"><b>${esc(m.from)}</b> <span class="muted small">${esc(time(m.time))}</span>${elsewhere}</div>`}
             <div class="msg-text">${A.chatHtml(m.text, { team: S.team, tasks: S.tasks })}</div></div>
-          ${m.from === A.me() || A.isAdmin() ? `<button type="button" class="icon-btn msg-del" title="Remove message">✕</button>` : ''}</div>`);
+          ${!m._pending && (m.from === A.me() || A.isAdmin()) ? `<button type="button" class="icon-btn msg-del" title="Remove message">✕</button>` : ''}</div>`);
         return out.join('');
       }).join('') : `<div class="chat-empty">${c.indexOf('p:') === 0 ? 'No messages about this project yet.' : 'No messages yet — say hello 👋'}</div>`;
       A.wireChatTasks($('#cmsgs'), () => load(true));
@@ -132,15 +135,27 @@
         $('#ccmp')._for = c;
         A.mountComposer($('#ccmp'), { channel: c, project: c.indexOf('p:') === 0 ? nm : '', board: c.indexOf('p:') === 0 ? c.slice(2).split('|')[0] : '',
           getProjects: () => S.projectNames, placeholder: c.indexOf('dm:') === 0 ? 'Message ' + nm + '…' : 'Message ' + nm + ' — @ to mention, # for a project, 📌 for a task',
+          onSending: pending, onFailed: () => { S.messages = S.messages.filter(m => !m._pending); drawRoom(); },
           onSent: () => load(true) }).focus();
       }
       if (openRoom) document.body.classList.add('chat-in-room');
     }
+    const rooms = {};   // rooms you opened this visit: shown at once when you go back, then refreshed
     function go(c) {
       openRoom = true;
       channel = c; rev = ''; history.replaceState(null, '', 'chat.html?c=' + encodeURIComponent(c));
       $('#cq').value = ''; $('#cq').placeholder = 'Find a person or project…';
+      if (S) {
+        const had = rooms[c];
+        S = Object.assign({}, S, { channel: c, messages: had ? had.messages : [], tasks: had ? had.tasks : {}, unread: Object.assign({}, S.unread, { [c]: 0 }) });
+        drawList(); drawRoom(); $('#cmsgs').scrollTop = $('#cmsgs').scrollHeight;
+        if (!had) $('#cmsgs').insertAdjacentHTML('beforeend', '<div class="muted small pad" id="cload">Loading…</div>');
+      }
       load(true);
+    }
+    function pending(text) {   // your message, drawn before the server answers
+      S.messages = S.messages.concat([{ id: 'tmp' + Date.now(), time: (d => d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0') + ' ' + String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0') + ':' + String(d.getSeconds()).padStart(2, '0'))(new Date()), channel, from: A.me(), text, mentions: [], _pending: true }]);
+      drawRoom(); $('#cmsgs').scrollTop = $('#cmsgs').scrollHeight;
     }
     $('#cq').addEventListener('input', () => S && drawList());
     $('#cback').addEventListener('click', () => document.body.classList.remove('chat-in-room'));

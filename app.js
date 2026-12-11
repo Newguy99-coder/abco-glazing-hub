@@ -1436,7 +1436,7 @@ window.ABCO = (() => {
   function avatar(n) { return `<span class="avatar" style="--h:${avatarHue(n)}" title="${esc(n)}">${esc(initials(n))}</span>`; }
 
   /** A message box with @person and #project pickers and a 📌 task button. */
-  function mountComposer(container, { channel, project = '', board = '', getProjects = () => [], placeholder = 'Write a message…', onSent }) {
+  function mountComposer(container, { channel, project = '', board = '', getProjects = () => [], placeholder = 'Write a message…', onSent, onSending, onFailed }) {
     container.innerHTML = `<div class="composer">
         <div class="cmp-pop hidden"></div>
         <textarea rows="1" placeholder="${esc(placeholder)}"></textarea>
@@ -1504,8 +1504,10 @@ window.ABCO = (() => {
       if (!text || sending) return;
       sending = true;
       const btn = $('.cmp-send', container);
-      try { busy(btn, true, '…'); await apiPost('chatSend', { channel, text }); ta.value = ''; grow(); onSent && onSent(); }
-      catch (err) { toast(err.message, true); }
+      const quick = !!onSending;   // the page shows the message straight away; the server catches up behind it
+      if (quick) { onSending(text); ta.value = ''; grow(); }
+      try { busy(btn, true, '…'); await apiPost('chatSend', { channel, text }); if (!quick) { ta.value = ''; grow(); } onSent && onSent(); }
+      catch (err) { if (quick) { ta.value = text; grow(); onFailed && onFailed(text); } toast(err.message, true); }
       finally { busy(btn, false); sending = false; }
     }
     $('.cmp-send', container).addEventListener('click', send);
@@ -1518,14 +1520,23 @@ window.ABCO = (() => {
     container.innerHTML = `<div class="pf"><div class="pf-cmp"></div><div class="pf-list"><div class="loading">Loading the history…</div></div>
       <a class="small pf-open" href="chat.html?c=${encodeURIComponent(channel)}">Open this project's chat ↗</a></div>`;
     const ICO = { note: '📝', stage: '➡️', task: '📌', task_done: '✅', file: '📎', email: '✉️', chat: '💬' };
+    // your own notes, updates and messages; admins can remove anything except Pipedrive history and tasks
+    const canRemove = e => !!e.ref && (isAdmin() || (e.kind !== 'email' && norm(e.who) === norm(me())));
     const load = async () => {
       try {
         const items = (await apiGet('history', { project, board })).items;
-        $('.pf-list', container).innerHTML = items.length ? items.map(e => `<div class="log-item log-${e.kind}"><span class="log-ico">${ICO[e.kind] || '•'}</span><div class="log-main">
+        $('.pf-list', container).innerHTML = items.length ? items.map((e, i) => `<div class="log-item log-${e.kind}"><span class="log-ico">${ICO[e.kind] || '•'}</span><div class="log-main">
             <div class="log-meta"><b>${esc(e.who)}</b> <span class="muted">${esc(stamp(e.time))}</span> <span class="chip">${esc(e.title)}</span>
               ${e.kind === 'task' && e.status === 'Open' ? `<span class="chip chip-warn">open</span>` : ''}</div>
-            <div class="log-body">${e.url ? `<a href="${esc(gLink(e.url))}" target="_blank" rel="noopener">${esc(e.body)}</a>` : e.kind === 'chat' ? chatHtml(e.body) : esc(e.body)}</div></div></div>`).join('')
+            <div class="log-body">${e.url ? `<a href="${esc(gLink(e.url))}" target="_blank" rel="noopener">${esc(e.body)}</a>` : e.kind === 'chat' ? chatHtml(e.body) : esc(e.body)}</div></div>
+            ${canRemove(e) ? `<button type="button" class="icon-btn log-del" data-i="${i}" title="Remove from history">✕</button>` : ''}</div>`).join('')
           : '<div class="muted pad">Nothing written about this project yet — be the first.</div>';
+        $$('.log-del', container).forEach(b => b.addEventListener('click', async () => {
+          const e = items[b.dataset.i];
+          if (!(await confirmBox('Remove this from the history for everyone? “' + String(e.body).slice(0, 140) + '”', 'Remove'))) return;
+          try { busy(b, true, '…'); await apiPost('deleteHistory', { ref: e.ref, project, time: e.time }); toast('Removed'); load(); }
+          catch (err) { busy(b, false); toast(err.message, true); }
+        }));
       } catch (err) { $('.pf-list', container).innerHTML = `<div class="error-box">${esc(err.message)}</div>`; }
     };
     mountComposer($('.pf-cmp', container), { channel, project, board, getProjects, placeholder: 'Write to the team about this project — @mention people, 📌 give a task…', onSent: load });

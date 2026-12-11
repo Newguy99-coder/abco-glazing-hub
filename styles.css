@@ -823,3 +823,7 @@ body.lite { padding: 0 0 calc(64px + env(safe-area-inset-bottom)) 0 !important; 
 
 .feed-table th, .feed-table td { text-align: left !important; }
 .feed-table td:nth-child(5) { max-width: 420px; }
+/* remove a line from a project's history */
+.log-del { align-self: flex-start; opacity: 0.25; font-size: 0.75rem; flex: none; }
+.log-item:hover .log-del, .log-del:focus { opacity: 0.8; }
+@media (hover: none) { .log-del { opacity: 0.55; } }
