@@ -140,7 +140,7 @@
     }
 
     $$('#boardSeg button').forEach(b => b.addEventListener('click', () => { board = b.dataset.b; $('#fProject').value = ''; fillUpload(); render(); }));
-    $('#q').addEventListener('input', render);
+    $('#q').addEventListener('input', A.debounce(render, 160));
     $('#fProject').addEventListener('input', render);
     $('#uBoard').addEventListener('input', fillUpload);
     ['#uProject', '#uSub'].forEach(id => $(id).addEventListener('input', showPath));

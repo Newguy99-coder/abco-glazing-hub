@@ -3,6 +3,8 @@
 window.ABCO = (() => {
   const cfg = window.ABCO_CONFIG;
   const THEME = 'abco_theme';
+  const THEMES = ['light', 'dark'];   // a third theme needs its colours in styles.css first
+  const THEME_NAMES = { light: 'Light', dark: 'Dark', blueprint: 'Blueprint' };
 
   /* ---------- tiny helpers ---------- */
   const $ = (sel, root = document) => root.querySelector(sel);
@@ -98,10 +100,54 @@ window.ABCO = (() => {
   };
 
   /** Google links (Drive, Sheets, Docs, Calendar) open with the signed-in work account, not a personal one. */
+  function safeUrl(url) {
+    try {
+      const parsed = new URL(String(url || '').trim());
+      if (parsed.protocol !== 'https:' || !parsed.hostname || parsed.username || parsed.password) return '';
+      return parsed.href;
+    } catch (e) { return ''; }
+  }
   function gLink(url) {
+    const href = safeUrl(url);
+    if (!href) return '';
+    const parsed = new URL(href);
     const s = (typeof session === 'function' && session()) || null;
-    if (!url || !s || !/^https:\/\/([a-z]+\.)?google\.com\//i.test(url) || /[?&]authuser=/.test(url)) return url || '';
-    return url + (url.includes('?') ? '&' : '?') + 'authuser=' + encodeURIComponent(s.email);
+    if (s && /(^|\.)google\.com$/i.test(parsed.hostname) && !parsed.searchParams.has('authuser')) {
+      parsed.searchParams.set('authuser', s.email || '');
+    }
+    return parsed.href;
+  }
+  function safeLink(url, label, className = '') {
+    const href = gLink(url);
+    if (!href) return esc(label);
+    const cls = className ? ` class="${esc(className)}"` : '';
+    return `<a href="${esc(href)}" target="_blank" rel="noopener noreferrer"${cls}>${esc(label)}</a>`;
+  }
+  function setTheme(theme) {
+    const selected = THEMES.includes(theme) ? theme : 'light';
+    const next = THEMES[(THEMES.indexOf(selected) + 1) % THEMES.length];
+    document.documentElement.setAttribute('data-theme', selected);
+    store.set(THEME, selected);
+    const button = $('#themeToggle');
+    if (button) {
+      button.textContent = selected === 'dark' ? '☀︎' : '☾';
+      button.title = `${THEME_NAMES[selected]} theme · click for ${THEME_NAMES[next]}`;
+      button.setAttribute('aria-label', `Color theme: ${THEME_NAMES[selected]}. Switch to ${THEME_NAMES[next]}.`);
+    }
+    const value = $('#mThemeVal');
+    if (value) value.textContent = THEME_NAMES[selected];
+    return selected;
+  }
+  function cycleTheme() {
+    const current = document.documentElement.getAttribute('data-theme') || 'light';
+    return setTheme(THEMES[(THEMES.indexOf(current) + 1) % THEMES.length]);
+  }
+  function debounce(fn, wait = 140) {
+    let timer;
+    return (...args) => {
+      clearTimeout(timer);
+      timer = setTimeout(() => fn(...args), wait);
+    };
   }
 
   /* ---------- toast ---------- */
@@ -109,7 +155,9 @@ window.ABCO = (() => {
     let el = $('#toast');
     if (!el) { el = document.createElement('div'); el.id = 'toast'; document.body.appendChild(el); }
     el.textContent = msg;
-    el.className = isError ? 'show error' : 'show';
+    el.setAttribute('role', isError ? 'alert' : 'status');
+    el.setAttribute('aria-live', isError ? 'assertive' : 'polite');
+    el.className = isError ? 'show error' : 'show success';
     clearTimeout(el._t);
     el._t = setTimeout(() => { el.className = ''; }, ms || (isError ? 6000 : 3500));
   }
@@ -118,8 +166,9 @@ window.ABCO = (() => {
   function modal(title, bodyHtml, { wide = false, onClose } = {}) {
     const back = document.createElement('div');
     back.className = 'modal-backdrop open';
-    back.innerHTML = `<div class="modal ${wide ? 'modal-wide' : ''}" role="dialog" aria-modal="true">
-      <div class="modal-head"><h3>${esc(title)}</h3><button type="button" class="icon-btn" data-close aria-label="Close">✕</button></div>
+    const titleId = 'modal-title-' + Math.random().toString(36).slice(2);
+    back.innerHTML = `<div class="modal ${wide ? 'modal-wide' : ''}" role="dialog" aria-modal="true" aria-labelledby="${titleId}">
+      <div class="modal-head"><h3 id="${titleId}">${esc(title)}</h3><button type="button" class="icon-btn" data-close aria-label="Close">✕</button></div>
       <div class="modal-body">${bodyHtml}</div></div>`;
     document.body.appendChild(back);
     setTimeout(() => {   // long pop-ups get a "jump to" bar: Details · History & chat · Files
@@ -195,14 +244,14 @@ window.ABCO = (() => {
     throw new Error(json.error || 'Request failed');
   }
   function apiGet(action, params = {}) {
-    return send(() => {
-      const u = new URL(cfg.API_URL);
-      u.searchParams.set('action', action);
-      const s = session();
-      if (s) u.searchParams.set('token', s.token);
-      Object.entries(params).forEach(([k, v]) => u.searchParams.set(k, v));
-      return fetch(u.toString());
-    });
+    if (action === 'config') {
+      return send(() => {
+        const u = new URL(cfg.API_URL);
+        u.searchParams.set('action', action);
+        return fetch(u.toString());
+      });
+    }
+    return apiPost(action, params);
   }
   function apiPost(action, payload = {}) {
     const s = session();
@@ -313,17 +362,9 @@ window.ABCO = (() => {
 
   function initPage() {
     const saved = store.get(THEME) || 'light';
-    document.documentElement.setAttribute('data-theme', saved);
+    setTheme(saved);
     const t = $('#themeToggle');
-    if (t) {
-      t.textContent = saved === 'dark' ? '☀︎' : '☾';
-      t.addEventListener('click', () => {
-        const next = document.documentElement.getAttribute('data-theme') === 'dark' ? 'light' : 'dark';
-        document.documentElement.setAttribute('data-theme', next);
-        store.set(THEME, next);
-        t.textContent = next === 'dark' ? '☀︎' : '☾';
-      });
-    }
+    if (t) t.addEventListener('click', cycleTheme);
     const RAIL = 'abco_rail';
     if (store.get(RAIL) === 'collapsed') document.body.classList.add('rail-collapsed');
     const rt = $('#railToggle');
@@ -550,7 +591,8 @@ window.ABCO = (() => {
       setTimeout(() => document.addEventListener('mousedown', close), 0);
     });
     setTimeout(refresh, 1200);   // after the page's own data, so they don't queue behind each other
-    setInterval(refresh, 45000);
+    setInterval(() => { if (!document.hidden) refresh(); }, 45000);
+    document.addEventListener('visibilitychange', () => { if (!document.hidden) refresh(); });
   }
 
   /**
@@ -620,8 +662,8 @@ window.ABCO = (() => {
   }
   function busy(btn, on, text) {
     if (!btn) return;
-    if (on) { if (!btn._busy) btn._t = btn.textContent; btn._busy = (btn._busy || 0) + 1; btn.disabled = true; if (text) btn.textContent = text; }
-    else { btn._busy = Math.max(0, (btn._busy || 1) - 1); if (btn._busy) return; btn.disabled = false; if (btn._t) btn.textContent = btn._t; }
+    if (on) { if (!btn._busy) btn._t = btn.textContent; btn._busy = (btn._busy || 0) + 1; btn.disabled = true; btn.classList.add('is-loading'); btn.setAttribute('aria-busy', 'true'); if (text) btn.textContent = text; }
+    else { btn._busy = Math.max(0, (btn._busy || 1) - 1); if (btn._busy) return; btn.disabled = false; btn.classList.remove('is-loading'); btn.removeAttribute('aria-busy'); if (btn._t) btn.textContent = btn._t; }
   }
 
 
@@ -632,6 +674,8 @@ window.ABCO = (() => {
   async function getFast(action, params, apply) {
     const key = FAST + action + (params && Object.keys(params).length ? '_' + JSON.stringify(params) : '');
     if (!getFast._done) getFast._done = {};
+    if (!getFast._seq) getFast._seq = {};
+    const request = getFast._seq[key] = (getFast._seq[key] || 0) + 1;
     if (!getFast._done[key]) {
       getFast._done[key] = true;
       try {
@@ -640,6 +684,7 @@ window.ABCO = (() => {
       } catch (e) { /* no saved copy, or it no longer fits the page: wait for the fresh one */ }
     }
     const fresh = await apiGet(action, params);
+    if (request !== getFast._seq[key]) return fresh;
     const save = () => localStorage.setItem(key, JSON.stringify({ who: (session() || {}).email, t: Date.now(), data: fresh }));
     try { save(); } catch (e) {   // browser storage full: drop the oldest saved pages and try once more
       try { Object.keys(localStorage).filter(k => k.indexOf(FAST) === 0 && k !== key).forEach(k => localStorage.removeItem(k)); save(); } catch (x) { /* fine */ }
@@ -909,7 +954,7 @@ window.ABCO = (() => {
       <div class="extras">
         <div class="extras-col">
           <h4>Files <span class="badge-count">${data.files.length}</span></h4>
-          ${data.files.map(f => `<div class="x-item"><a href="${esc(gLink(f.url))}" target="_blank" rel="noopener">${esc(f.name)}</a>
+          ${data.files.map(f => `<div class="x-item">${safeLink(f.url, f.name)}
             <span class="muted small">${esc(f.by)} · ${esc(f.added.slice(0, 10))}${f.sizeKb ? ' · ' + esc(f.sizeKb) + ' KB' : ''}</span>
             ${f.note ? `<div class="small">${esc(f.note)}</div>` : ''}
             <button type="button" class="link-btn x-del" data-kind="file" data-id="${esc(f.id)}">remove</button></div>`).join('') || '<div class="muted small">No files yet.</div>'}
@@ -968,12 +1013,14 @@ window.ABCO = (() => {
         const r = await apiPost('dealFolder', { board, project, sub: $('.x-sub', container).value });
         const url = gLink(r.url);
         busy(btn, false);
-        try { window.open(url, '_blank', 'noopener'); } catch (x) { /* the link is there to click */ }
+        if (!url) { toast('The server returned a link that is not a secure HTTPS URL.', true); return; }
+        try { window.open(url, '_blank', 'noopener,noreferrer'); } catch (x) { /* the link is there to click */ }
       } catch (err) { busy(btn, false); toast(err.message, true); }
     });
     $('.x-link', container).addEventListener('click', async () => {
       const url = await ask('Add a link', { label: 'Paste a Google Drive / Dropbox / website link', placeholder: 'https://…' });
       if (!url) return;
+      if (!gLink(url)) { toast('Use a full secure HTTPS link.', true); return; }
       const fileName = await ask('Name for this link', { label: 'e.g. "Kawneer quote rev 2"', required: false }) || url;
       try { await ensureMe(); await apiPost('linkFile', { board, project, url, fileName }); toast('Link added'); reload(); }
       catch (err) { toast(err.message, true); }
@@ -1136,7 +1183,13 @@ window.ABCO = (() => {
     const d = $('[data-drive]', m.el);
     if (d) d.addEventListener('click', async () => {
       const w = window.open('', '_blank');
-      try { const r = await apiPost('dealFolder', { board, project, sub: '*' }); if (w) w.location = gLink(r.url); else location.href = gLink(r.url); m.close(); }
+      if (w) w.opener = null;
+      try {
+        const r = await apiPost('dealFolder', { board, project, sub: '*' }), url = gLink(r.url);
+        if (!url) { if (w) w.close(); toast('The server returned a link that is not a secure HTTPS URL.', true); return; }
+        if (w) w.location = url; else location.href = url;
+        m.close();
+      }
       catch (err) { if (w) w.close(); toast(err.message, true); }
     });
     return false;
@@ -1385,11 +1438,16 @@ window.ABCO = (() => {
     return list;
   }
   function downloadCsv(fileName, cols, rows) {
-    const q = v => { const t = String(v ?? '').replace(/\r?\n/g, ' '); return /[",]/.test(t) ? '"' + t.replace(/"/g, '""') + '"' : t; };
+    const q = v => {
+      let t = String(v ?? '').replace(/[\r\n]/g, ' ');
+      if (/^\s*[=+\-@]/.test(t)) t = "'" + t;
+      return /[",]/.test(t) ? '"' + t.replace(/"/g, '""') + '"' : t;
+    };
     const csv = [cols.map(c => q(c.label)).join(','), ...rows.map(r => cols.map(c => q(c.csv ? c.csv(r) : c.get(r))).join(','))].join('\n');
     const a = document.createElement('a');
     a.href = URL.createObjectURL(new Blob([csv], { type: 'text/csv' }));
     a.download = fileName; document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(a.href), 1000);
   }
   /** Board / Table switch, remembered per page. */
   function viewSwitch(el, key, onChange) {
@@ -1528,7 +1586,7 @@ window.ABCO = (() => {
         $('.pf-list', container).innerHTML = items.length ? items.map((e, i) => `<div class="log-item log-${e.kind}"><span class="log-ico">${ICO[e.kind] || '•'}</span><div class="log-main">
             <div class="log-meta"><b>${esc(e.who)}</b> <span class="muted">${esc(stamp(e.time))}</span> <span class="chip">${esc(e.title)}</span>
               ${e.kind === 'task' && e.status === 'Open' ? `<span class="chip chip-warn">open</span>` : ''}</div>
-            <div class="log-body">${e.url ? `<a href="${esc(gLink(e.url))}" target="_blank" rel="noopener">${esc(e.body)}</a>` : e.kind === 'chat' ? chatHtml(e.body) : esc(e.body)}</div></div>
+            <div class="log-body">${e.url ? safeLink(e.url, e.body) : e.kind === 'chat' ? chatHtml(e.body) : esc(e.body)}</div></div>
             ${canRemove(e) ? `<button type="button" class="icon-btn log-del" data-i="${i}" title="Remove from history">✕</button>` : ''}</div>`).join('')
           : '<div class="muted pad">Nothing written about this project yet — be the first.</div>';
         $$('.log-del', container).forEach(b => b.addEventListener('click', async () => {
@@ -1545,11 +1603,28 @@ window.ABCO = (() => {
   }
 
   function linkify(text) {
-    return esc(text).replace(/(https?:\/\/[^\s|]+)/g, '<a href="$1" target="_blank" rel="noopener">open</a>');
+    const source = String(text ?? '');
+    const pattern = /(https?:\/\/[^\s|]+)/g;
+    let html = '', last = 0, match;
+    while ((match = pattern.exec(source))) {
+      let candidate = match[0], trailing = '';
+      while (/[),.!?;:]$/.test(candidate)) {
+        trailing = candidate.slice(-1) + trailing;
+        candidate = candidate.slice(0, -1);
+      }
+      const href = safeUrl(candidate);
+      html += esc(source.slice(last, match.index));
+      html += href
+        ? `<a href="${esc(href)}" target="_blank" rel="noopener noreferrer">open</a>${esc(trailing)}`
+        : esc(match[0]);
+      last = match.index + match[0].length;
+    }
+    return html + esc(source.slice(last));
   }
 
   return {
-    cfg, icons, gLink, dueInfo, $, $$, esc, clean, norm, todayIso, addDays, daysUntil, prettyDate, money, options, highPriorityReasons,
+    cfg, icons, gLink, safeLink, dueInfo, $, $$, esc, clean, norm, todayIso, addDays, daysUntil, prettyDate, money, options, highPriorityReasons,
+    setTheme, cycleTheme, currentTheme: () => document.documentElement.getAttribute('data-theme') || 'light', debounce,
     toast, modal, ask, installApp, tzPref, setTz, wall, fromWall, stamp, dayOf, getFast, enableNotifications, notifOn, chatPopMode, setChatPopMode: v => store.set('abco_pop_chat', v), confirmBox, busy, apiGet, apiPost, me, isAdmin, session, setSession, ensureMe, setTeam, initPage, wireTabs, signOut,
     reminderForm, mountProjectTasks, onDataChange, renderReminders, renderAlerts, renderSettings, mountExtras, mountParser, mountNextUp, uploadFiles, completeTask, renderTaskSummary, linkify, projectLink, chatHtml, wireChatTasks, mountComposer, mountProjectFeed, avatar, setOpener, refreshBell: () => A_bellRefresh(), findByName, handleOpenParam, dataTable, downloadCsv, viewSwitch, handOff, mountExportImport, notifCheck, uploadOk,
   };

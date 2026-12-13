@@ -85,3 +85,23 @@ To install: paste the new Code.gs → Deploy → Manage deployments → Edit →
 - Everyone can remove their own notes, "Changed" lines, PM updates and chat messages. Admins (Amir, Raffey) can remove anyone's, and can also unlink a wrongly linked email.
 - Pipedrive history and tasks can't be removed this way (tasks have their own Done / delete).
 - Every removal is logged — it shows in Tracking → Who did what as "Removed from history", with what was removed.
+
+## Dec 13 — security update (from the GitHub Copilot review, checked and corrected)
+What changed
+- Sign-in tokens are no longer put in web addresses: every page now loads its data with POST. Only the public "config" check still uses GET.
+- Admin-only on the server: Automation Settings, Run email parser, Find a bid email, Users, Import, Clean up old bids.
+- "Find this project's emails" only ever searches emails that mention that project (or come from its customer). Typed words narrow it further; Gmail operators like from: or in:sent are treated as plain words.
+- Nothing typed on the site or arriving by email can become a spreadsheet formula (=, +, -, @ at the start are stored as plain text). CSV exports are protected the same way.
+- Links must be https:// with no password in them. Old text already sitting in a link cell (e.g. "Elizabeth-Linden") is kept and never blocks moving a bid.
+
+Install — do both parts back-to-back (5 minutes), the old site and new back end don't talk to each other:
+1. Apps Script: paste Code.gs → Save → Deploy → Manage deployments → ✏️ → New version → Deploy.
+2. GitHub: upload app.js, estimation.html, pm.html, files.html, sw.js (or the whole folder; never config.js).
+3. Everyone: close the site/app and open it again.
+
+Check after installing (needs the real Google account, can't be tested here)
+- Sign in, open Hub, Estimation, PM, Chat, Tracking: everything loads.
+- As a member (not admin): Automation Settings won't save ("Only an admin can do that").
+- Add a note that starts with =SUM(1,2): the Team Notes Log shows the text, not 3.
+- In a bid's "Find this project's emails", search kawneer: only that project's emails show.
+- Add a link starting with http:// → refused; https://drive.google.com/… → works.

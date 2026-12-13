@@ -384,7 +384,8 @@
     }
     if (location.hash === '#parser') setTimeout(() => $('[data-tab="tParser"]').click(), 0);
 
-    ['#q', '#fStage', '#fPm', '#fPriority', '#fSourceP'].forEach(id => $(id).addEventListener('input', () => renderBoard()));
+    const typedPm = A.debounce(() => renderBoard(), 160);
+    ['#q', '#fStage', '#fPm', '#fPriority', '#fSourceP'].forEach(id => $(id).addEventListener('input', id === '#q' ? typedPm : () => renderBoard()));
     ['#fUpdProject', '#qUpd'].forEach(id => $(id).addEventListener('input', renderUpdates));
     $('#refreshBtn').addEventListener('click', () => load());
     A.mountExportImport($('#xpImp'), { board: 'PM', onDone: () => load(true) });

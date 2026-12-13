@@ -669,7 +669,8 @@
     }
 
     /* ---------- filters & refresh ---------- */
-    ['#q', '#fStage', '#fEstimator', '#fVendor', '#fSource', '#fTime', '#fHp'].forEach(id => $(id).addEventListener('input', () => { renderKpis(); renderBoard(); }));
+    const refilter = () => { renderKpis(); renderBoard(); }, typed = A.debounce(refilter, 160);   // typing waits a moment; dropdowns apply at once
+    ['#q', '#fStage', '#fEstimator', '#fVendor', '#fSource', '#fTime', '#fHp'].forEach(id => $(id).addEventListener('input', id === '#q' ? typed : refilter));
     $('#fSort').addEventListener('change', () => { sortTouched = true; renderBoard(); });
     $('#qCompleted').addEventListener('input', renderCompleted);
 
