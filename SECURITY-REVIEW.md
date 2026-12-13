@@ -13,7 +13,7 @@ Read-only review findings for the ABCO Glazing team hub.
 
 | # | Severity | File | Lines | Vulnerability | Confidence |
 |---|----------|------|-------|---------------|------------|
-| 3 | 🟡 MEDIUM | app.js | 974-978, 103-105; files.html | 127 | Arbitrary stored link schemes may become unsafe links if server-side validation is absent. | 7/10 |
+| 3 | 🟡 MEDIUM | `app.js: 974-978, 103-105; files.html: 127` | — | Arbitrary stored link schemes may become unsafe links if server-side validation is absent. | 7/10 |
 | 4 | 🟡 MEDIUM | users.html | 58-59, 87-92 | Admin actions may rely on browser role state unless the Apps Script backend independently authorizes every privileged action. | 8/10 |
 
 ## Finding details
