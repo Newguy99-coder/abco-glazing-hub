@@ -6,14 +6,14 @@ Read-only review findings for the ABCO Glazing team hub.
 
 | # | Severity | File | Lines | Vulnerability | Confidence |
 |---|----------|------|-------|---------------|------------|
-| 1 | 🟡 MEDIUM | app.js | 202 | Session bearer token is placed in a GET query parameter. | 9/10 |
-| 2 | 🟡 MEDIUM | app.js | 1387-1392 | Exported CSV values are not protected against spreadsheet formula injection. | 9/10 |
+| 1 | 🟡 MEDIUM | app.js | 251 | Session bearer token is placed in a GET query parameter. | 9/10 |
+| 2 | 🟡 MEDIUM | app.js | 1440-1445 | CSV formula injection was identified; formula-leading values are now neutralized in the frontend. | 9/10 |
 
 ## Hypotheses requiring backend verification
 
 | # | Severity | File | Lines | Vulnerability | Confidence |
 |---|----------|------|-------|---------------|------------|
-| 3 | 🟡 MEDIUM | `app.js: 974-978, 103-105; files.html: 127` | — | Arbitrary stored link schemes may become unsafe links if server-side validation is absent. | 7/10 |
+| 3 | 🟡 MEDIUM | `app.js: 103-124, 1019-1023; files.html: 127, 153-165` | — | Arbitrary stored link schemes may become unsafe links if server-side validation is absent. | 7/10 |
 | 4 | 🟡 MEDIUM | users.html | 58-59, 87-92 | Admin actions may rely on browser role state unless the Apps Script backend independently authorizes every privileged action. | 8/10 |
 
 ## Finding details
@@ -30,23 +30,22 @@ Recommended hardening:
 
 ### 2. Spreadsheet formula injection in CSV exports
 
-`downloadCsv()` quotes commas and quotes but does not neutralize values beginning with `=`, `+`, `-`, `@`, tab, or carriage return. User or integration-provided fields exported to CSV can be interpreted as formulas by spreadsheet software.
+`downloadCsv()` now prefixes values beginning with formula characters (including after leading whitespace) with an apostrophe before CSV quoting. Cross-spreadsheet import behavior has not been verified.
 
 Recommended hardening:
 
-- Prefix formula-leading values with an apostrophe or a tab-neutralizing safe text marker.
-- Apply neutralization to every exported cell, not only values from a specific field.
+- Frontend mitigation is applied to every exported cell, not only values from a specific field.
 - Test exports in Excel and LibreOffice.
 
 ### 3. Stored URL scheme and host allowlisting
 
-The UI stores arbitrary file links and later renders anchors. `gLink()` does not reject non-Google schemes; it only modifies matching Google URLs for account selection.
+The UI stores arbitrary file links. Frontend rendering now allows only secure HTTPS URLs and displays rejected values as plain text; the Apps Script endpoint is not included here, so direct API writes still require backend validation.
 
 Recommended hardening:
 
-- Accept only `https://` URLs in the client and backend.
+- Validate the URL scheme and, where appropriate, allowed hosts in the backend before storing or returning links.
 - For general external links, allow only approved hosts or validate each URL before storage.
-- Render links with `noopener noreferrer` and never return a link for a rejected scheme.
+- Client-rendered external links use `noopener noreferrer` and omit anchors for rejected schemes.
 
 ### 4. Server-side authorization
 
@@ -60,17 +59,12 @@ Recommended hardening:
 
 ## UI and animation review
 
-The app uses a calm, cohesive visual system: a dark brand rail, white or dark work surfaces, cyan accenting, and a dedicated mobile lite app. The strongest immediate improvements are:
+The app's calm visual system and cyan brand accent remain the default. This change adds a coordinated Blueprint palette and preserves Light and Dark modes.
 
-- Add short 150-220 ms transitions for tab, mobile-view, modal, and accordion state changes, using `transform` and `opacity`.
-- Animate cards and list items only on insertion or completion, not continuously.
-- Preserve `prefers-reduced-motion` behavior already present in `styles.css`.
-- Add a brief success state or checkmark to task completion and Kanban moves.
-- Improve drag feedback with a lifted card, a clearer destination outline, and an undo toast.
-- Use skeletons for major data sections instead of a bare “Loading…” placeholder.
-- Add restrained loading states to refresh and save actions.
-- Improve mobile discoverability with 44 px minimum targets and a clearly active bottom-tab indicator.
-- Keep table/card and bottom-navigation layouts consistent across pages.
+- Add restrained focus, press, card-hover, modal-entry, and loading-indicator motion; the existing `prefers-reduced-motion` rule still disables animations and transitions.
+- Make busy buttons announce their state, and render success/error toasts with live-region semantics.
+- Lift dragged cards and clarify their drag state while retaining existing destination highlighting.
+- Keep current responsive layouts and mobile target sizing; the theme control now reports the active and next theme to assistive technology.
 
 ## Performance review
 
@@ -78,9 +72,9 @@ The app uses a calm, cohesive visual system: a dark brand rail, white or dark wo
 - Positive: the service worker caches the app shell and applies network-first behavior.
 - Cache only page-shell assets by setting shorter, explicit cache keys; avoid retaining stale shell content across deployments.
 - Reduce repeated API payload work; split large board, hub, chat, and tracking responses into focused endpoints or pagination.
-- Add request cancellation and stale-response protection where fast filters or tab switches overlap.
-- Debounce search inputs and use a stable filtered index or pagination for large lists.
-- Stop polling chat, notifications, and data refresh when the document is hidden; it already guards many refresh actions, but chat pollers should also check visible state.
+- Latest-request guards now prevent stale `getFast()` responses from overwriting newer results; in-flight requests are not aborted.
+- Debounce board and file searches; pagination or a stable filtered index may still help larger datasets.
+- Notification polling now pauses in hidden tabs; chat and board polling already skip hidden tabs.
 - Batch DOM updates and avoid re-rendering the entire page for small notification or task changes.
 - Replace repeated full `innerHTML` refreshes in boards and feeds with targeted updates where practical.
 - Add `loading="lazy"` and explicit dimensions to images; the logo and icons are small, but the pattern protects future media-heavy pages.
@@ -90,4 +84,4 @@ The app uses a calm, cohesive visual system: a dark brand rail, white or dark wo
 
 ## Scope and verification
 
-The live static preview server returned HTTP 200 for `login.html`, but the browser canvas could not open the local URL, so visual confirmation was limited to source review. The source review covered the shared shell, all HTML entry points, the service worker, responsive CSS, and API usage.
+The local static preview rendered the sign-in UI; the authenticated dashboard was not exercised because no test data/session was configured. Browser checks exercised theme colors, contrast, HTTPS-link filtering, CSV neutralization, and latest-request behavior. Client-side checks are defense-in-depth and do not replace Apps Script authorization or validation.

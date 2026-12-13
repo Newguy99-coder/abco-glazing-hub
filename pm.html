@@ -384,8 +384,10 @@
     }
     if (location.hash === '#parser') setTimeout(() => $('[data-tab="tParser"]').click(), 0);
 
-    ['#q', '#fStage', '#fPm', '#fPriority', '#fSourceP'].forEach(id => $(id).addEventListener('input', () => renderBoard()));
-    ['#fUpdProject', '#qUpd'].forEach(id => $(id).addEventListener('input', renderUpdates));
+    $('#q').addEventListener('input', A.debounce(renderBoard, 140));
+    ['#fStage', '#fPm', '#fPriority', '#fSourceP'].forEach(id => $(id).addEventListener('change', renderBoard));
+    $('#fUpdProject').addEventListener('change', renderUpdates);
+    $('#qUpd').addEventListener('input', A.debounce(renderUpdates, 140));
     $('#refreshBtn').addEventListener('click', () => load());
     A.mountExportImport($('#xpImp'), { board: 'PM', onDone: () => load(true) });
     /* Finished jobs (PM Archive): list, history, put back on the board */

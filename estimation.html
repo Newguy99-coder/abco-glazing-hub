@@ -260,7 +260,7 @@
       { key: 'amount', label: 'Proposal $', get: d => d.amount ? A.money(d.amount) : '', sort: d => d.amount || 0, num: true, csv: d => d.amount || '' },
       { key: 'days', label: 'Days in stage', get: d => { const x = A.daysUntil(d.stageSince); return x === null ? '' : -x; }, sort: d => { const x = A.daysUntil(d.stageSince); return x === null ? -1 : -x; }, num: true },
       { key: 'hp', label: 'Priority', get: d => isSent(d) ? '' : A.highPriorityReasons(d).join(' · '), html: d => { const w = isSent(d) ? [] : A.highPriorityReasons(d); return w.length ? `<span class="chip chip-warn">${esc(w[0])}</span>` : ''; } },
-      { key: 'link', label: 'Sheet', get: d => d.link || '', html: d => d.link ? `<a href="${esc(A.gLink(d.link))}" target="_blank" rel="noopener">Open ↗</a>` : '' },
+      { key: 'link', label: 'Sheet', get: d => d.link || '', html: d => d.link ? A.safeLink(d.link, 'Open ↗') : '' },
     ];
     /* Not doing: hidden from the board, but a search finds them so they can be brought back. */
     function deadMatches() {
@@ -325,7 +325,7 @@
         <div class="card-line">${I.user}${d.estimator ? esc(d.estimator) : '<i>Unassigned</i>'}</div>
         ${d.due ? `<div class="card-line">${I.cal}<span class="${dueCls}">${esc(d.dueIso ? A.prettyDate(d.dueIso) : d.due)}</span></div>` : ''}
         ${badges ? `<div class="chips">${badges}</div>` : ''}
-        ${d.link ? `<div class="card-foot"><span></span><a href="${esc(A.gLink(d.link))}" target="_blank" rel="noopener">Google Sheet ↗</a></div>` : ''}
+        ${d.link ? `<div class="card-foot"><span></span>${A.safeLink(d.link, 'Google Sheet ↗')}</div>` : ''}
         ${d.link ? '' : '<button type="button" class="add-sheet" title="Add this deal\'s Google Sheet link">+ Sheet</button>'}
       </div>`;
     }
@@ -337,7 +337,7 @@
         const d = S.deals.find(x => x.row === +add.closest('.card').dataset.row);
         const url = await A.ask('Google Sheet for ' + d.name, { label: 'Paste the link to this deal\'s Google Sheet (takeoff / pricing).', placeholder: 'https://docs.google.com/spreadsheets/…', okText: 'Save link' });
         if (!url) return;
-        if (!/^https?:\/\//i.test(url)) return A.toast('Paste a full link starting with https://', true);
+        if (!A.gLink(url)) return A.toast('Paste a full secure HTTPS link.', true);
         try { await saveDeal(d, { link: url }, 'Sheet link saved'); d.link = url; d.hasLink = true; renderKpis(); renderBoard(); }
         catch (err) { A.toast(err.message, true); }
         return;
@@ -421,7 +421,7 @@
           ${field('Proposal amount ($)', 'amount', d.amountText)}
           <div class="form-group form-full"><label>Google Sheet link (takeoff / pricing)</label>
             <div style="display:flex;gap:.5rem"><input name="link" value="${esc(d.link)}" placeholder="https://docs.google.com/spreadsheets/…" />
-            ${d.link ? `<a class="btn" href="${esc(A.gLink(d.link))}" target="_blank" rel="noopener">Open ↗</a>` : ''}</div></div>
+            ${d.link ? A.safeLink(d.link, 'Open ↗', 'btn') : ''}</div></div>
           ${field('Location', 'location', d.location, 'form-full')}
           <div class="form-group form-full"><label>Remarks</label><textarea name="remarks" rows="3">${esc(d.remarks)}</textarea></div>
           <div class="form-group form-full" style="flex-direction:row;gap:1.2rem;flex-wrap:wrap">
@@ -669,7 +669,9 @@
     }
 
     /* ---------- filters & refresh ---------- */
-    ['#q', '#fStage', '#fEstimator', '#fVendor', '#fSource', '#fTime', '#fHp'].forEach(id => $(id).addEventListener('input', () => { renderKpis(); renderBoard(); }));
+    const renderFiltered = () => { renderKpis(); renderBoard(); };
+    $('#q').addEventListener('input', A.debounce(renderFiltered, 140));
+    ['#fStage', '#fEstimator', '#fVendor', '#fSource', '#fTime', '#fHp'].forEach(id => $(id).addEventListener('change', renderFiltered));
     $('#fSort').addEventListener('change', () => { sortTouched = true; renderBoard(); });
     $('#qCompleted').addEventListener('input', renderCompleted);
 

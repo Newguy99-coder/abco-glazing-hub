@@ -74,7 +74,7 @@
         <button type="button" class="lt-row" id="mTz">🕒 <span>Times shown in</span><span class="muted" id="mTzVal"></span></button>
         <button type="button" class="lt-row" id="mChatPop">💬 <span>Chat pop-ups</span><span class="muted" id="mChatPopVal"></span></button>
         <button type="button" class="lt-row" id="mInstall">📱 <span>Add this app to my home screen</span><span class="muted">›</span></button>
-        <button type="button" class="lt-row" id="mTheme">🌓 <span>Dark mode</span><span class="muted" id="mThemeVal"></span></button>
+        <button type="button" class="lt-row" id="mTheme" aria-label="Change color theme">🌓 <span>Color theme</span><span class="muted" id="mThemeVal"></span></button>
         <button type="button" class="lt-row lt-danger" id="mOut">⎋ <span>Sign out</span><span></span></button>
       </div>
       <p class="muted small" style="text-align:center">ABCO Glazing · lite app — same sign-in and data as the full site.</p>
@@ -250,14 +250,12 @@
     $('#mNotif').addEventListener('click', async () => { if (A.notifOn()) localStorage.setItem('abco_notif_off', '1'); else await A.enableNotifications(); notifVal(); });
     $('#notifYes').addEventListener('click', async () => { await A.enableNotifications(); notifVal(); });
     $('#notifNo').addEventListener('click', () => { localStorage.setItem('abco_notif_ask', 'no'); notifVal(); });
-    const themeVal = () => { $('#mThemeVal').textContent = document.documentElement.getAttribute('data-theme') === 'dark' ? 'On' : 'Off'; };
+    const themeVal = () => {
+      $('#mThemeVal').textContent = A.currentTheme().replace(/^./, c => c.toUpperCase());
+      $('#mTheme').setAttribute('aria-label', `Color theme: ${$('#mThemeVal').textContent}. Switch to the next theme.`);
+    };
     themeVal();
-    $('#mTheme').addEventListener('click', () => {
-      const next = document.documentElement.getAttribute('data-theme') === 'dark' ? 'light' : 'dark';
-      document.documentElement.setAttribute('data-theme', next);
-      try { localStorage.setItem('abco_theme', next); } catch (e) { /* ignore */ }
-      themeVal();
-    });
+    $('#mTheme').addEventListener('click', () => { A.cycleTheme(); themeVal(); });
     $('#mOut').addEventListener('click', async () => { if (await A.confirmBox('Sign out of the app?', 'Sign out')) A.signOut(); });
 
     load();
