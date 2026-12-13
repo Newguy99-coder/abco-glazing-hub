@@ -105,3 +105,4 @@ Check after installing (needs the real Google account, can't be tested here)
 - Add a note that starts with =SUM(1,2): the Team Notes Log shows the text, not 3.
 - In a bid's "Find this project's emails", search kawneer: only that project's emails show.
 - Add a link starting with http:// → refused; https://drive.google.com/… → works.
+- Dec 13 (later): pages now always ask GitHub for the newest app.js / styles.css (app.js?v=12, service worker abco-v12), so an update shows on the first open instead of needing a refresh. Next time any of these change, raise the number (v=13) in every .html and in sw.js.

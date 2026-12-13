@@ -1,16 +1,19 @@
 // ABCO Team app: keeps the site's own files on the phone so it opens fast, and always tries the
 // network first so updates show up straight away. Data calls (Google Apps Script) are never cached.
-const CACHE = 'abco-v11';
+const CACHE = 'abco-v12';
 const SHELL = ['lite.html', 'index.html', 'login.html', 'chat.html', 'estimation.html', 'pm.html', 'calendar.html', 'tracking.html', 'files.html',
   'users.html', 'app.js', 'styles.css', 'config.js', 'logo.webp', 'logo-light.webp', 'icon-192.png'];
-self.addEventListener('install', e => { e.waitUntil(caches.open(CACHE).then(c => c.addAll(SHELL)).catch(() => {})); self.skipWaiting(); });
+// cache: 'reload' = straight from the server, never an older copy the browser kept
+self.addEventListener('install', e => { e.waitUntil(caches.open(CACHE).then(c => c.addAll(SHELL.map(u => new Request(u, { cache: 'reload' })))).catch(() => {})); self.skipWaiting(); });
 self.addEventListener('activate', e => {
   e.waitUntil(caches.keys().then(keys => Promise.all(keys.filter(k => k !== CACHE).map(k => caches.delete(k)))).then(() => self.clients.claim()));
 });
 self.addEventListener('fetch', e => {
   const url = new URL(e.request.url);
   if (e.request.method !== 'GET' || url.origin !== location.origin) return;
-  e.respondWith(fetch(e.request).then(r => {
+  // pages and files are always checked with the server (GitHub lets browsers keep old copies for 10 minutes otherwise)
+  const live = e.request.mode === 'navigate' ? fetch(e.request, { cache: 'no-cache' }).catch(() => fetch(e.request)) : fetch(e.request.url, { cache: 'no-cache', credentials: 'same-origin' });
+  e.respondWith(live.then(r => {
     if (r.ok) { const copy = r.clone(); caches.open(CACHE).then(c => c.put(e.request, copy)); }
     return r;
   }).catch(() => caches.match(e.request, { ignoreSearch: true })));
