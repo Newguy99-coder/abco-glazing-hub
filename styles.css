@@ -827,3 +827,56 @@ body.lite { padding: 0 0 calc(64px + env(safe-area-inset-bottom)) 0 !important; 
 .log-del { align-self: flex-start; opacity: 0.25; font-size: 0.75rem; flex: none; }
 .log-item:hover .log-del, .log-del:focus { opacity: 0.8; }
 @media (hover: none) { .log-del { opacity: 0.55; } }
+
+/* Tracking → Team: one card per person (Dec 16) */
+.pcards { display: grid; grid-template-columns: repeat(auto-fill, minmax(290px, 1fr)); gap: 0.75rem; }
+.pcard { border: 1px solid var(--border); border-radius: 10px; padding: 0.75rem 0.85rem; display: flex; flex-direction: column; gap: 0.4rem; background: var(--surface); min-width: 0; }
+.pcard.idle { opacity: 0.6; }
+.pcard header { display: flex; align-items: baseline; gap: 0.5rem; flex-wrap: wrap; }
+.pcard .pc-name { font-size: 0.98rem; font-weight: 700; color: var(--text); text-decoration: none; }
+.pcard .pc-name:hover { color: var(--accent); text-decoration: underline; }
+.pc-strip { margin-left: auto; display: inline-flex; gap: 3px; }
+.pc-day { width: 10px; height: 10px; border-radius: 2px; background: var(--col); display: inline-block; }
+.pc-day.lv1 { background: color-mix(in srgb, var(--accent) 35%, transparent); }
+.pc-day.lv2 { background: color-mix(in srgb, var(--accent) 65%, transparent); }
+.pc-day.lv3 { background: var(--accent); }
+.pc-total { font-size: 0.85rem; }
+.pc-nums { display: flex; flex-wrap: wrap; gap: 0.25rem 0.75rem; font-size: 0.8rem; color: var(--muted); }
+.pc-nums b { color: var(--text); }
+.pc-label { font-size: 0.68rem; text-transform: uppercase; letter-spacing: 0.04em; color: var(--muted); font-weight: 700; margin-top: 0.15rem; }
+.pc-projs { display: flex; flex-wrap: wrap; gap: 0.25rem; }
+.pc-projs .chip { white-space: normal; max-width: 100%; overflow-wrap: anywhere; }
+.pc-said { margin: 0; padding-left: 1rem; font-size: 0.8rem; display: flex; flex-direction: column; gap: 0.2rem; }
+.pcard footer { display: flex; flex-wrap: wrap; gap: 0.75rem; color: var(--muted); border-top: 1px solid var(--border); padding-top: 0.4rem; margin-top: auto; }
+.danger-text { color: var(--danger); font-weight: 600; }
+/* Tracking → Team report */
+.report-table td, .report-table th { white-space: pre-wrap; vertical-align: top; text-align: left !important; }
+.report-table .rep-head th { text-align: left; font-size: 0.85rem; padding-top: 0.9rem; background: var(--col); }
+.report-table .rep-line { font-size: 0.9rem; }
+.row-actions { display: flex; gap: 0.5rem; flex-wrap: wrap; margin: 0 0 0.75rem; }
+@media print {
+  .rail, .topbar, .toolbar, .no-print, .mobile-nav, #mNav { display: none !important; }
+  body, .container, .panel { background: #fff !important; color: #000 !important; box-shadow: none !important; }
+  .report-table { font-size: 10pt; }
+}
+/* chat: files and the projects an update is about (Dec 16) */
+.att-card { margin-top: 0.35rem; border: 1px solid var(--border); border-radius: 8px; max-width: 340px; background: var(--card); overflow: hidden; }
+.att-card a { display: block; text-decoration: none; color: inherit; }
+.att-card a:hover .att-name { text-decoration: underline; }
+.att-thumb { display: block; width: 100%; max-height: 200px; object-fit: cover; background: var(--col); }
+.att-row { display: flex; align-items: center; gap: 0.45rem; padding: 0.45rem 0.6rem; }
+.att-name { font-weight: 600; font-size: 0.85rem; overflow-wrap: anywhere; flex: 1; min-width: 0; }
+.att-proj { padding: 0 0.6rem 0.45rem; }
+.msg-links { display: flex; flex-wrap: wrap; gap: 0.25rem; margin-top: 0.25rem; }
+.msg-links .chip { font-weight: 500; white-space: normal; }
+.cmp-files { display: flex; flex-wrap: wrap; gap: 0.4rem; align-items: center; padding: 0.4rem 0.5rem; border-bottom: 1px solid var(--border); }
+.cmp-file { display: inline-flex; align-items: center; gap: 0.3rem; background: var(--col); border-radius: 6px; padding: 0.15rem 0.2rem 0.15rem 0.45rem; font-size: 0.8rem; max-width: 100%; overflow-wrap: anywhere; }
+.cmp-proj { display: inline-flex; align-items: center; gap: 0.35rem; flex: 1 1 260px; }
+.cmp-proj input { flex: 1; min-width: 0; padding: 0.25rem 0.45rem; font-size: 0.8rem; }
+.cmp-nudge { padding: 0.25rem 0.6rem; font-size: 0.8rem; }
+.cmp-nudge .link-btn { font-size: 0.8rem; color: var(--accent); text-decoration: none; }
+.cmp-nudge .link-btn:hover { text-decoration: underline; }
+.cmp-labels { display: inline-flex; gap: 0.25rem; }
+.cmp-label { font-weight: 500; }
+.composer.drop-on { outline: 2px dashed var(--accent); outline-offset: 2px; }
+@media (max-width: 640px) { .cmp-labels { display: none; } }

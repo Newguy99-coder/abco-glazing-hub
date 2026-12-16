@@ -1494,14 +1494,72 @@ window.ABCO = (() => {
   function avatar(n) { return `<span class="avatar" style="--h:${avatarHue(n)}" title="${esc(n)}">${esc(initials(n))}</span>`; }
 
   /** A message box with @person and #project pickers and a 📌 task button. */
+
+  /* ---------- projects named in a message (same rules as the server, Dec 16) ---------- */
+  const LINK_STOP = new Set(('glass glazing glazed storefront storefronts window windows door doors curtain wall walls railing railings project projects bid bids rfq rfp itb ' +
+    'div division the and of at for to in on a an new building bldg phase ph ct nj ny pa ri de ma md hi ga fl inc llc corp co renovation renovations reno ' +
+    'alterations additions fit out fitout interior exterior replacement estimate install installation scope work works quote quotes pricing copy rebid ' +
+    'shower showers mirror mirrors enclosures partition partitions aluminum package st street ave avenue rd road blvd dr drive ln lane ' +
+    'with from about sent send sending received working done waiting reviewed review follow up followed email emails i we our is was it this that').split(' '));
+  const LINK_COMMON = new Set(('express motion choice basis space public prime extra multi adjusted sliding provident margin storage urban water east north south west ' +
+    'crunch flagship dollar savers indiana window glass citadel burlington seaport somers spark kwiki tommy ivy pack').split(' '));
+  const linkTokens = v => String(v || '').toLowerCase().replace(/['’]s\b/g, '').replace(/['’]/g, '').replace(/[^a-z0-9]+/g, ' ').trim().split(' ').filter(w => w && !LINK_STOP.has(w));
+  let linkIdx = null, linkFor = null;
+  /** [{ name, board, phrase }] — projects a message names without #. phrase = the words as typed, to turn into a #link. */
+  function findProjects(text, list) {
+    if (linkFor !== list) {
+      linkFor = list; linkIdx = { idx: {}, first: {} };
+      (list || []).forEach(p => { const toks = linkTokens(String(p.name).split(/[:(\n]/)[0]); if (!toks.length) return; (linkIdx.idx[toks[0]] = linkIdx.idx[toks[0]] || []).push({ name: p.name, board: p.board, toks }); linkIdx.first[toks[0]] = (linkIdx.first[toks[0]] || 0) + 1; });
+    }
+    const raw = String(text || '').replace(/#\[[^\]]+\]/g, ' ').replace(/\[task:[^\]]+\]/g, ' '), t = linkTokens(raw), out = [], seen = new Set();
+    for (let i = 0; i < t.length; i++) {
+      const cands = linkIdx.idx[t[i]]; if (!cands) continue;
+      let best = 0, hits = [];
+      cands.forEach(c => {
+        let n = 0; while (n < c.toks.length && t[i + n] === c.toks[n]) n++;
+        const capital = () => { const m = raw.match(new RegExp('(?:^|[^A-Za-z0-9])(' + c.toks[0] + ')(?![a-z0-9])', 'i')); return !!m && /[A-Z]/.test(m[1].charAt(0)); };
+        const ok = (n >= 2 && c.toks.slice(0, n).join('').length >= 6) || (n === 1 && c.toks[0].length >= 5 && linkIdx.first[c.toks[0]] === 1 && !LINK_COMMON.has(c.toks[0]) && !/^\d+$/.test(c.toks[0]) && capital());
+        if (!ok) return;
+        if (n > best) { best = n; hits = [c]; } else if (n === best) hits.push(c);
+      });
+      if (!hits.length) continue;
+      const exact = hits.filter(c => c.toks.length === best), pick = hits.length === 1 ? hits[0] : exact.length === 1 ? exact[0] : null;
+      if (pick && !seen.has(pick.name)) {
+        seen.add(pick.name);
+        const re = new RegExp(pick.toks.slice(0, best).map(w => w.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join("(?:['’]s)?[^A-Za-z0-9]+(?:[A-Za-z]{1,6}[^A-Za-z0-9]+)?") + "(?:['’]s)?", 'i');
+        const m = raw.match(re);
+        out.push({ name: pick.name, board: pick.board, phrase: m ? m[0] : '' });
+      }
+      if (pick) i += best - 1;
+    }
+    return out;
+  }
+  /** A file shared in chat: icon, name, size, a small preview for pictures and PDFs, and the project it went to. */
+  function attHtml(a) {
+    if (!a || !a.u) return '';
+    const url = safeUrl(a.u); if (!url) return '';
+    const kb = Number(a.k) || 0, size = kb >= 1024 ? (kb / 1024).toFixed(1) + ' MB' : kb + ' KB';
+    const ico = /^image\//.test(a.m) ? '🖼' : /pdf/.test(a.m) ? '📄' : /sheet|excel|csv/.test(a.m) ? '📊' : /word|document/.test(a.m) ? '📝' : /zip|compressed/.test(a.m) ? '🗜' : '📎';
+    const thumb = a.id && /^[\w-]{10,}$/.test(a.id) && /^image\/|pdf/.test(a.m) ? `<img class="att-thumb" loading="lazy" alt="" src="https://drive.google.com/thumbnail?id=${encodeURIComponent(a.id)}&sz=w360" onerror="this.remove()" />` : '';
+    return `<div class="att-card"><a href="${esc(gLink(url))}" target="_blank" rel="noopener noreferrer">${thumb}<span class="att-row"><span class="att-ico">${ico}</span><span class="att-name">${esc(a.n || 'File')}</span><span class="muted small">${esc(size)}</span></span></a>
+      ${a.p ? `<div class="muted small att-proj">saved to ${projectLink(a.p, a.b || undefined)}</div>` : ''}</div>`;
+  }
+  /** Small "about" chips under an update: the projects it names (so you can see what it counted for). */
+  const linksHtml = links => (links || []).length ? `<div class="msg-links">${links.map(l => `<span class="chip">↳ ${projectLink(l.name, l.board || undefined)}</span>`).join('')}</div>` : '';
+
   function mountComposer(container, { channel, project = '', board = '', getProjects = () => [], placeholder = 'Write a message…', onSent, onSending, onFailed }) {
     container.innerHTML = `<div class="composer">
         <div class="cmp-pop hidden"></div>
+        <div class="cmp-files hidden"></div>
+        <div class="cmp-nudge hidden"></div>
         <textarea rows="1" placeholder="${esc(placeholder)}"></textarea>
+        <input type="file" class="cmp-file-in" multiple hidden />
         <div class="cmp-bar">
           <button type="button" class="icon-btn cmp-at" title="Mention a person">@</button>
           <button type="button" class="icon-btn cmp-hash" title="Link a project">#</button>
           <button type="button" class="icon-btn cmp-task" title="Give someone a task">📌</button>
+          <button type="button" class="icon-btn cmp-clip" title="Attach a file (or drop / paste it here)">📎</button>
+          <span class="cmp-labels" role="group" aria-label="Start with">${['Working on', 'Done', 'Waiting on'].map(l => `<button type="button" class="chip cmp-label" data-l="${l}">${l}</button>`).join('')}</span>
           <span class="muted small cmp-hint">Enter to send · Shift+Enter for a new line</span>
           <button type="button" class="btn-primary btn-sm cmp-send">Send</button>
         </div></div>`;
@@ -1533,7 +1591,60 @@ window.ABCO = (() => {
       pick = { type, start: upto.length - m[3].length - 1, items, i: 0 };
       show();
     };
-    ta.addEventListener('input', () => { grow(); look(); });
+    // files waiting to be sent, and the project they go to
+    const tray = $('.cmp-files', container), nudge = $('.cmp-nudge', container), fileIn = $('.cmp-file-in', container);
+    let files = [], attachTo = project || '', attachTouched = !!project;
+    const MAXMB = 35;
+    const projList = () => getProjects() || [];
+    const guessProject = () => { const tag = ta.value.match(/#\[([^\]]+)\]/); if (tag) return tag[1]; const f = findProjects(ta.value, projList()); return f.length === 1 ? f[0].name : ''; };
+    function drawTray() {
+      if (!files.length) { tray.classList.add('hidden'); tray.innerHTML = ''; return; }
+      if (!attachTouched) attachTo = guessProject();
+      const listId = 'cmpProj' + Math.random().toString(36).slice(2, 7);
+      tray.innerHTML = `${files.map((f, i) => `<span class="cmp-file">📎 ${esc(f.name)} <span class="muted small">${f.size >= 1048576 ? (f.size / 1048576).toFixed(1) + ' MB' : Math.max(1, Math.round(f.size / 1024)) + ' KB'}</span>
+          <button type="button" class="icon-btn" data-rm="${i}" title="Remove">✕</button></span>`).join('')}
+        ${project ? `<span class="muted small">→ saved to ${esc(project)}</span>` : channel.indexOf('dm:') === 0 && !attachTouched ? `<label class="small cmp-proj">Save to project <input list="${listId}" value="${esc(attachTo)}" placeholder="No project — stays in this chat" /></label>`
+          : `<label class="small cmp-proj">Save to project <input list="${listId}" value="${esc(attachTo)}" placeholder="No project (Team chat files)" /></label>`}
+        <datalist id="${listId}">${projList().map(p => `<option value="${esc(p.name)}">${p.board === 'PM' ? 'Project Mgmt' : 'Estimation'}</option>`).join('')}</datalist>`;
+      tray.classList.remove('hidden');
+      $$('[data-rm]', tray).forEach(b => b.addEventListener('click', () => { files.splice(+b.dataset.rm, 1); drawTray(); }));
+      const inp = $('.cmp-proj input', tray);
+      if (inp) inp.addEventListener('input', () => { attachTo = inp.value; attachTouched = true; });
+    }
+    function addFiles(list) {
+      [...(list || [])].forEach(f => {
+        if (f.size > MAXMB * 1048576) return toast(`${f.name} is over ${MAXMB} MB — put it straight into the project's Drive folder`, true);
+        files.push(f);
+      });
+      drawTray();
+    }
+    $('.cmp-clip', container).addEventListener('click', () => fileIn.click());
+    fileIn.addEventListener('change', () => { addFiles(fileIn.files); fileIn.value = ''; });
+    container.addEventListener('dragover', e => { if ([...(e.dataTransfer.types || [])].includes('Files')) { e.preventDefault(); container.classList.add('drop-on'); } });
+    container.addEventListener('dragleave', () => container.classList.remove('drop-on'));
+    container.addEventListener('drop', e => { if (e.dataTransfer.files.length) { e.preventDefault(); container.classList.remove('drop-on'); addFiles(e.dataTransfer.files); } });
+    ta.addEventListener('paste', e => {
+      const pasted = [...((e.clipboardData && e.clipboardData.files) || [])];
+      if (pasted.length) { e.preventDefault(); addFiles(pasted.map((f, i) => f.name && f.name !== 'image.png' ? f : new File([f], `Screenshot ${new Date().toLocaleString('en-US').replace(/[/:,]/g, '-')}${i ? ' ' + i : ''}.png`, { type: f.type }))); }
+    });
+    // "Working on / Done / Waiting on": start the message the way people already write their updates
+    $$('.cmp-label', container).forEach(b => b.addEventListener('click', () => {
+      const v = ta.value.replace(/^(Working on|Done|Waiting on):\s*/i, '');
+      ta.value = b.dataset.l + ': ' + v; ta.focus(); ta.setSelectionRange(ta.value.length, ta.value.length); grow(); checkNudge();
+    }));
+    // a project named without #: offer to link it (one click), never required
+    const checkNudge = debounce(() => {
+      if (project) return nudge.classList.add('hidden');
+      const hit = findProjects(ta.value, projList()).find(x => x.phrase);
+      if (!hit) { nudge.classList.add('hidden'); nudge.innerHTML = ''; }
+      else {
+        nudge.innerHTML = `<button type="button" class="link-btn">Link “${esc(hit.phrase.trim())}” to <b>${esc(hit.name)}</b>?</button>`;
+        nudge.classList.remove('hidden');
+        $('button', nudge).addEventListener('mousedown', e => { e.preventDefault(); ta.value = ta.value.replace(hit.phrase.trim(), '#[' + hit.name + ']'); nudge.classList.add('hidden'); grow(); ta.focus(); });
+      }
+      if (files.length && !attachTouched) drawTray();
+    }, 350);
+    ta.addEventListener('input', () => { grow(); look(); checkNudge(); });
     ta.addEventListener('click', look);
     ta.addEventListener('blur', () => setTimeout(close, 150));
     ta.addEventListener('keydown', e => {
@@ -1557,10 +1668,29 @@ window.ABCO = (() => {
         chatChannel: channel, onSaved: () => { ta.value = ''; grow(); onSent && onSent(); } });
     });
     let sending = false;
+    const toB64 = f => new Promise((res, rej) => { const r = new FileReader(); r.onload = () => res(String(r.result).split(',')[1]); r.onerror = rej; r.readAsDataURL(f); });
+    async function sendFiles(text) {
+      const btn = $('.cmp-send', container), dest = clean(attachTo);
+      if (dest && !project && !projList().some(p => norm(p.name) === norm(dest))) { toast('Pick the project from the list, or leave it empty', true); return; }
+      sending = true;
+      try {
+        busy(btn, true, 'Uploading…');
+        for (let i = 0; i < files.length; i++) {
+          const f = files[i];
+          await apiPost('chatSend', { channel, text: i ? '' : text, attachTo: project || dest, file: { fileName: f.name, mimeType: f.type || 'application/octet-stream', base64: await toB64(f) } });
+        }
+        files = []; attachTouched = !!project; attachTo = project || ''; drawTray(); ta.value = ''; grow(); nudge.classList.add('hidden');
+        onSent && onSent();
+      } catch (err) { toast(err.message, true); }
+      finally { busy(btn, false); sending = false; }
+    }
     async function send() {
       const text = ta.value.trim();
-      if (!text || sending) return;
+      if (sending) return;
+      if (files.length) return sendFiles(text);
+      if (!text) return;
       sending = true;
+      nudge.classList.add('hidden');
       const btn = $('.cmp-send', container);
       const quick = !!onSending;   // the page shows the message straight away; the server catches up behind it
       if (quick) { onSending(text); ta.value = ''; grow(); }
@@ -1586,7 +1716,7 @@ window.ABCO = (() => {
         $('.pf-list', container).innerHTML = items.length ? items.map((e, i) => `<div class="log-item log-${e.kind}"><span class="log-ico">${ICO[e.kind] || '•'}</span><div class="log-main">
             <div class="log-meta"><b>${esc(e.who)}</b> <span class="muted">${esc(stamp(e.time))}</span> <span class="chip">${esc(e.title)}</span>
               ${e.kind === 'task' && e.status === 'Open' ? `<span class="chip chip-warn">open</span>` : ''}</div>
-            <div class="log-body">${e.url ? safeLink(e.url, e.body) : e.kind === 'chat' ? chatHtml(e.body) : esc(e.body)}</div></div>
+            <div class="log-body">${e.url ? safeLink(e.url, e.body) : e.kind === 'chat' ? chatHtml(e.body) : esc(e.body)}${e.att ? attHtml(e.att) : ''}</div></div>
             ${canRemove(e) ? `<button type="button" class="icon-btn log-del" data-i="${i}" title="Remove from history">✕</button>` : ''}</div>`).join('')
           : '<div class="muted pad">Nothing written about this project yet — be the first.</div>';
         $$('.log-del', container).forEach(b => b.addEventListener('click', async () => {
@@ -1625,7 +1755,7 @@ window.ABCO = (() => {
   return {
     cfg, icons, gLink, safeLink, dueInfo, $, $$, esc, clean, norm, todayIso, addDays, daysUntil, prettyDate, money, options, highPriorityReasons,
     setTheme, cycleTheme, currentTheme: () => document.documentElement.getAttribute('data-theme') || 'light', debounce,
-    toast, modal, ask, installApp, tzPref, setTz, wall, fromWall, stamp, dayOf, getFast, enableNotifications, notifOn, chatPopMode, setChatPopMode: v => store.set('abco_pop_chat', v), confirmBox, busy, apiGet, apiPost, me, isAdmin, session, setSession, ensureMe, setTeam, initPage, wireTabs, signOut,
+    findProjects, attHtml, linksHtml, toast, modal, ask, installApp, tzPref, setTz, wall, fromWall, stamp, dayOf, getFast, enableNotifications, notifOn, chatPopMode, setChatPopMode: v => store.set('abco_pop_chat', v), confirmBox, busy, apiGet, apiPost, me, isAdmin, session, setSession, ensureMe, setTeam, initPage, wireTabs, signOut,
     reminderForm, mountProjectTasks, onDataChange, renderReminders, renderAlerts, renderSettings, mountExtras, mountParser, mountNextUp, uploadFiles, completeTask, renderTaskSummary, linkify, projectLink, chatHtml, wireChatTasks, mountComposer, mountProjectFeed, avatar, setOpener, refreshBell: () => A_bellRefresh(), findByName, handleOpenParam, dataTable, downloadCsv, viewSwitch, handOff, mountExportImport, notifCheck, uploadOk,
   };
 })();

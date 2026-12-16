@@ -15,7 +15,7 @@
   <meta name="mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
   <meta name="apple-mobile-web-app-title" content="ABCO" />
-  <link rel="stylesheet" href="styles.css?v=12" />
+  <link rel="stylesheet" href="styles.css?v=13" />
 </head>
 <body class="lite">
   <header class="lt-top">
@@ -88,8 +88,8 @@
     <button type="button" data-v="More"><span>☰</span>More</button>
   </nav>
 
-  <script src="config.js?v=12"></script>
-  <script src="app.js?v=12"></script>
+  <script src="config.js?v=13"></script>
+  <script src="app.js?v=13"></script>
   <script>
   (() => {
     const A = ABCO, $ = A.$, $$ = A.$$, esc = A.esc;
@@ -226,7 +226,7 @@
       const box = $('#cMsgs'), atBottom = box.scrollHeight - box.scrollTop - box.clientHeight < 80;
       box.innerHTML = C.messages.length ? C.messages.map(m => `<div class="msg ${m.from === A.me() ? 'mine' : ''}">${A.avatar(m.from)}<div class="msg-main">
           <div class="msg-meta"><b>${esc(m.from)}</b> <span class="muted small">${esc(A.stamp(m.time))}</span></div>
-          <div class="msg-text">${A.chatHtml(m.text, { team: C.team, tasks: C.tasks })}</div></div></div>`).join('') : '<div class="chat-empty">No messages yet — say hello 👋</div>';
+          <div class="msg-text">${A.chatHtml(m.text, { team: C.team, tasks: C.tasks })}</div>${A.attHtml(m.att)}${A.linksHtml(m.links)}</div></div>`).join('') : '<div class="chat-empty">No messages yet — say hello 👋</div>';
       A.wireChatTasks(box, () => loadChat(true));
       if (atBottom || !box._seen) { box.scrollTop = box.scrollHeight; box._seen = true; }
       if ($('#cCmp')._for !== c) {

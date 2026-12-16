@@ -14,7 +14,7 @@
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-title" content="ABCO" />
-  <link rel="stylesheet" href="styles.css?v=12" />
+  <link rel="stylesheet" href="styles.css?v=13" />
 </head>
 <body>
   <aside class="rail" aria-label="Main">
@@ -47,12 +47,12 @@
     <div class="toolbar">
       <div class="filters">
         <div class="seg" style="margin:0" id="viewSeg">
-          <button type="button" data-view="est" class="on">Estimating</button><button type="button" data-view="pm">Projects</button><button type="button" data-view="people">Who did what</button><button type="button" data-view="team">Team &amp; tasks</button><button type="button" data-view="replies">Email replies</button><button type="button" data-view="log">Project log</button>
+          <button type="button" data-view="overview" class="on">Team</button><button type="button" data-view="est">Estimating</button><button type="button" data-view="pm">Projects</button><button type="button" data-view="people">Who did what</button><button type="button" data-view="team">Tasks</button><button type="button" data-view="replies">Email replies</button><button type="button" data-view="log">Project log</button><button type="button" data-view="report">Team report</button>
         </div>
       </div>
       <div class="filters" id="periodBar">
         <div class="seg" style="margin:0" id="modeSeg">
-          <button type="button" data-mode="week">Week</button><button type="button" data-mode="month" class="on">Month</button><button type="button" data-mode="quarter">Quarter</button>
+          <button type="button" data-mode="day">Day</button><button type="button" data-mode="week" class="on">Week</button><button type="button" data-mode="month">Month</button><button type="button" data-mode="quarter">Quarter</button>
         </div>
         <button type="button" id="prevBtn" aria-label="Previous period">‹</button>
         <strong id="periodLabel" class="period-label"></strong>
@@ -66,37 +66,41 @@
     <div id="view"><div class="loading">Loading…</div></div>
   </main>
 
-  <script src="config.js?v=12"></script>
-  <script src="app.js?v=12"></script>
+  <script src="config.js?v=13"></script>
+  <script src="app.js?v=13"></script>
   <script>
   (() => {
     const A = ABCO, $ = A.$, $$ = A.$$, esc = A.esc, clean = A.clean, norm = A.norm;
     if (!A.initPage()) return;
-    let S = null, view = 'est', mode = 'month', anchor = A.todayIso(), lastTable = null;
+    let S = null, view = 'overview', mode = 'week', anchor = A.todayIso(), lastTable = null;
 
     /* ---------- periods ---------- */
     const pad = n => String(n).padStart(2, '0');
     const iso = d => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
     const dt = s => new Date(s + 'T12:00:00');
-    function range() {
-      const d = dt(anchor);
-      if (mode === 'week') { const s = new Date(d); s.setDate(d.getDate() - ((d.getDay() + 6) % 7)); const e = new Date(s); e.setDate(s.getDate() + 6); return [iso(s), iso(e)]; }
+    function range(at) {
+      const d = dt(at || anchor);
+      if (mode === 'day') return [iso(d), iso(d)];
+      // weeks run Thursday → Wednesday, the same as the Thursday reports
+      if (mode === 'week') { const s = new Date(d); s.setDate(d.getDate() - ((d.getDay() + 3) % 7)); const e = new Date(s); e.setDate(s.getDate() + 6); return [iso(s), iso(e)]; }
       if (mode === 'quarter') { const q = Math.floor(d.getMonth() / 3) * 3; return [iso(new Date(d.getFullYear(), q, 1)), iso(new Date(d.getFullYear(), q + 3, 0))]; }
       return [iso(new Date(d.getFullYear(), d.getMonth(), 1)), iso(new Date(d.getFullYear(), d.getMonth() + 1, 0))];
     }
     function shift(n) {
       const d = dt(anchor);
-      if (mode === 'week') d.setDate(d.getDate() + 7 * n); else d.setMonth(d.getMonth() + (mode === 'quarter' ? 3 : 1) * n, 1);
+      if (mode === 'day') d.setDate(d.getDate() + n); else if (mode === 'week') d.setDate(d.getDate() + 7 * n); else d.setMonth(d.getMonth() + (mode === 'quarter' ? 3 : 1) * n, 1);
       anchor = iso(d); paint();
     }
     function label() {
       const [a, b] = range(), f = s => dt(s).toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
+      if (mode === 'day') return dt(a).toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' });
       if (mode === 'month') return dt(a).toLocaleDateString('en-US', { month: 'long', year: 'numeric' });
       if (mode === 'quarter') return `Q${Math.floor(dt(a).getMonth() / 3) + 1} ${dt(a).getFullYear()}`;
       return `${f(a)} – ${f(b)}`;
     }
     const day = t => String(t || '').slice(0, 10);
     const inP = t => { const [a, b] = range(), d = day(t); return d >= a && d <= b; };
+    function prevAnchor() { const d = dt(anchor); if (mode === 'day') d.setDate(d.getDate() - 1); else if (mode === 'week') d.setDate(d.getDate() - 7); else d.setMonth(d.getMonth() - (mode === 'quarter' ? 3 : 1), 1); return iso(d); }
     const daysBetween = (a, b) => Math.round((dt(day(b)) - dt(day(a))) / 864e5);
     const money = n => n ? '$' + Math.round(n).toLocaleString('en-US') : '—';
     const pct = (a, b) => b ? Math.round(a / b * 100) + '%' : '—';
@@ -118,7 +122,7 @@
     /** One series of weekly bars (last 12 weeks), with a hover label. */
     function weekBars(title, countFor) {
       const weeks = [], end = dt(A.todayIso());
-      end.setDate(end.getDate() - ((end.getDay() + 6) % 7));
+      end.setDate(end.getDate() - ((end.getDay() + 3) % 7));   // weeks start on Thursday
       for (let i = 11; i >= 0; i--) { const s = new Date(end); s.setDate(end.getDate() - 7 * i); const e = new Date(s); e.setDate(s.getDate() + 6); weeks.push([iso(s), iso(e)]); }
       const vals = weeks.map(([a, b]) => countFor(a, b)), max = Math.max(1, ...vals);
       return `<section class="panel"><h2>${esc(title)}</h2><div class="bars"><div class="bars-plot">${weeks.map(([a, b], i) => `<div class="bar-col" tabindex="0" title="Week of ${esc(dt(a).toLocaleDateString('en-US', { month: 'short', day: 'numeric' }))}: ${vals[i]}">
@@ -231,9 +235,111 @@
       return html;
     }
 
+
+    /* ---------- Team: what everyone is working on (Dec 16) ---------- */
+    const CAT = { chat: 'updates', note: 'notes', pm_update: 'notes', new: 'moves', pm_new: 'moves', stage: 'moves', pm_stage: 'moves', sent: 'proposals', won: 'moves',
+      notdoing: 'moves', completed: 'moves', restored: 'moves', pm_done: 'moves', pm_lost: 'moves', file: 'files', reply: 'emails', email: 'emails', task_done: 'tasks', task_new: 'given' };
+    function stats(rows, R, a, b) {
+      const inR = t => { const d = day(t); return d >= a && d <= b; };
+      const list = rows.filter(r => inR(r.t)), o = { actions: list.length, updates: 0, notes: 0, moves: 0, proposals: 0, files: 0, emails: 0, people: new Set(list.map(r => r.p)).size, jobs: new Set() };
+      list.forEach(r => { const c = CAT[r.k]; if (o[c] != null) o[c]++; if (r.k === 'pm_update' && r.proj) o.jobs.add(norm(r.proj)); });
+      const done = R.filter(x => x.status !== 'Open' && x.completedAt && inR(x.completedAt));
+      o.tasksDone = done.length;
+      o.onTime = done.filter(x => !x.due || x.completedAt.slice(0, 10) <= x.due.slice(0, 10)).length;
+      o.jobs = o.jobs.size;
+      return o;
+    }
+    const delta = (n, o) => n === o ? 'same as last' : (n > o ? '▲ ' : '▼ ') + Math.abs(n - o) + ' vs last';
+    function viewOverview() {
+      const who = person(), today = A.todayIso(), [a, b] = range(), [pa, pb] = range(prevAnchor());
+      const feed = (S.feed || []).map(r => ({ t: r[0], p: r[1], k: r[2], proj: r[3], x: r[4] })).filter(r => isMe(r.p, who));
+      const R = (S.reminders || []).filter(r => isMe(r.completedBy || r.assignedTo, who));
+      const W = stats(feed, R, a, b), L = stats(feed, R, pa, pb);
+      const periodWord = mode === 'day' ? 'day' : mode;
+      let html = tiles([
+        { label: 'People active', value: W.people, sub: delta(W.people, L.people) },
+        { label: 'Actions logged', value: W.actions, sub: delta(W.actions, L.actions), tip: 'Everything written or changed on the site: updates, notes, stage moves, tasks, files, emails' },
+        { label: 'Updates in chat', value: W.updates, sub: delta(W.updates, L.updates) },
+        { label: 'Notes & PM updates', value: W.notes, sub: delta(W.notes, L.notes) },
+        { label: 'Proposals sent', value: W.proposals, sub: delta(W.proposals, L.proposals) },
+        { label: 'Tasks done', value: W.tasksDone, sub: W.tasksDone ? pct(W.onTime, W.tasksDone) + ' on time' : delta(W.tasksDone, L.tasksDone) },
+        { label: 'Jobs updated', value: W.jobs, sub: delta(W.jobs, L.jobs) },
+        { label: 'Files shared', value: W.files, sub: delta(W.files, L.files) },
+      ]);
+      // one card per person
+      const inPer = feed.filter(r => inP(r.t));
+      const teamNames = (S.team || []).map(t => t.name);
+      const people = [...new Set([...teamNames, ...inPer.map(r => r.p)])].filter(n => n && isMe(n, who))
+        .sort((x, y) => inPer.filter(r => r.p === y).length - inPer.filter(r => r.p === x).length || x.localeCompare(y));
+      const deptOf = n => { const t = (S.team || []).find(m => norm(m.name) === norm(n)); return t ? (t.dept || t.role || '') : ''; };
+      const days7 = []; { const e = dt(b > today ? today : b); for (let i = 6; i >= 0; i--) { const d = new Date(e); d.setDate(e.getDate() - i); days7.push(iso(d)); } }
+      const cards = people.map(n => {
+        const mine = inPer.filter(r => r.p === n), c = {}; mine.forEach(r => { const k = CAT[r.k]; if (k) c[k] = (c[k] || 0) + 1; });
+        const projs = {}; mine.forEach(r => String(r.proj || '').split(' · ').filter(Boolean).forEach(x => { projs[x] = (projs[x] || 0) + 1; }));
+        const top = Object.keys(projs).sort((x, y) => projs[y] - projs[x]);
+        const tasks = (S.reminders || []).filter(r => norm(r.assignedTo) === norm(n));
+        const open = tasks.filter(r => r.status === 'Open'), late = open.filter(r => r.due && A.dueInfo(r.due).when < new Date());
+        const done = tasks.filter(r => r.status !== 'Open' && r.completedAt && inP(r.completedAt)).length;
+        const bids = S.deals.filter(d => norm(d.estimator) === norm(n) && !isSent(d)).length, jobs = S.projects.filter(p => norm(p.pm) === norm(n)).length;
+        const said = mine.filter(r => r.k === 'chat' || r.k === 'note' || r.k === 'pm_update').slice(0, 3);
+        const strip = days7.map(d => { const k = feed.filter(r => r.p === n && day(r.t) === d).length; return `<i class="pc-day lv${k === 0 ? 0 : k < 3 ? 1 : k < 8 ? 2 : 3}" title="${esc(dt(d).toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' }))}: ${k} action${k === 1 ? '' : 's'}"></i>`; }).join('');
+        const last = feed.find(r => r.p === n);
+        const nums = [['Updates', c.updates], ['Notes', c.notes], ['Moves', c.moves], ['Proposals', c.proposals], ['Tasks done', done], ['Files', c.files], ['Emails', c.emails]].filter(x => x[1]);
+        return `<article class="pcard ${mine.length ? '' : 'idle'}">
+          <header><button type="button" class="link-btn pc-name" data-who="${esc(n)}">${esc(n)}</button><span class="muted small">${esc(deptOf(n))}</span>
+            <span class="pc-strip" aria-label="Activity, last 7 days">${strip}</span></header>
+          <div class="pc-total"><b>${mine.length}</b> action${mine.length === 1 ? '' : 's'} this ${periodWord}${last ? ` · <span class="muted">last ${esc(A.stamp(last.t))}</span>` : ''}</div>
+          ${nums.length ? `<div class="pc-nums">${nums.map(x => `<span><b>${x[1]}</b> ${x[0]}</span>`).join('')}</div>` : '<div class="muted small">Nothing logged on the site this ' + periodWord + '.</div>'}
+          ${top.length ? `<div class="pc-label">Working on</div><div class="pc-projs">${top.slice(0, 6).map(x => `<span class="chip">${A.projectLink(x)}</span>`).join('')}${top.length > 6 ? `<span class="muted small">+${top.length - 6} more</span>` : ''}</div>` : ''}
+          ${said.length ? `<div class="pc-label">Latest</div><ul class="pc-said">${said.map(r => `<li><span class="muted small">${esc(A.stamp(r.t))}</span> ${esc(String(r.x).replace(/^@\w+\s*/, '').slice(0, 140))}</li>`).join('')}</ul>` : ''}
+          <footer class="small"><span>${bids} open bid${bids === 1 ? '' : 's'}</span><span>${jobs} job${jobs === 1 ? '' : 's'}</span><span>${open.length} open task${open.length === 1 ? '' : 's'}</span>${late.length ? `<span class="danger-text">${late.length} overdue</span>` : ''}</footer>
+        </article>`;
+      }).join('');
+      html += `<section class="panel"><h2>What each person did <span class="muted small" style="font-weight:400">click a name for everything they did</span></h2><div class="pcards">${cards || '<div class="muted">Nobody yet.</div>'}</div></section>`;
+      // what the team is working on now
+      const projMap = {};
+      inPer.forEach(r => String(r.proj || '').split(' · ').filter(Boolean).forEach(x => { const k = norm(x); const o = projMap[k] = projMap[k] || { name: x, n: 0, who: new Set(), last: '' }; o.n++; o.who.add(r.p); if (r.t > o.last) o.last = r.t; }));
+      const where = name => { const d = S.deals.find(x => norm(x.name) === norm(name)); if (d) return ['Estimation', d.stage]; const p = S.projects.find(x => norm(x.name) === norm(name)); return p ? ['PM', p.stage] : ['', '']; };
+      const prow = Object.values(projMap).sort((x, y) => y.n - x.n).map(o => { const w = where(o.name); return [pLink(o.name, w[0] || undefined), w[0] === 'PM' ? 'Project Mgmt' : w[0] || '—', w[1] || '—', [...o.who].join(', '), o.n, A.stamp(o.last)]; });
+      html += table('What the team is working on', ['Project', 'Board', 'Stage', 'Who', 'Actions', 'Last activity'], prow, { id: 'working', note: 'every bid and job with activity in this period — updates in chat count when they name the project' });
+      // trends
+      html += `<div class="two-col">` + weekBars(who ? `${who}: actions per week` : 'Team actions per week (last 12 weeks)', (x, y) => feed.filter(r => day(r.t) >= x && day(r.t) <= y).length)
+        + monthBars(who ? `${who}: actions per month` : 'Team actions per month (last 6 months)', (x, y) => feed.filter(r => day(r.t) >= x && day(r.t) <= y).length) + `</div>`;
+      html += `<div class="muted small pad">Counts what is logged on the site — updates in chat, notes, stage moves, tasks, files and emails — not hours. Direct messages are counted, never shown. Work done only in Pipedrive or by phone doesn't show.</div>`;
+      setTimeout(() => $$('[data-who]').forEach(btn => btn.addEventListener('click', () => { $('#fPerson').value = btn.dataset.who; view = 'people'; paint(); })), 0);
+      return html;
+    }
+    function monthBars(title, countFor) {
+      const months = [], now = dt(A.todayIso());
+      for (let i = 5; i >= 0; i--) { const s = new Date(now.getFullYear(), now.getMonth() - i, 1), e = new Date(now.getFullYear(), now.getMonth() - i + 1, 0); months.push([iso(s), iso(e)]); }
+      const vals = months.map(([x, y]) => countFor(x, y)), max = Math.max(1, ...vals);
+      return `<section class="panel"><h2>${esc(title)}</h2><div class="bars"><div class="bars-plot">${months.map(([x], i) => `<div class="bar-col" tabindex="0" title="${esc(dt(x).toLocaleDateString('en-US', { month: 'long', year: 'numeric' }))}: ${vals[i]}">
+          <span class="bar-val">${vals[i]}</span><div class="bar c1 ${i === 5 ? 'cur' : ''}" style="height:${Math.max(vals[i] ? 3 : 0, vals[i] / max * 100)}%"></div>
+          <span class="bar-lbl">${esc(dt(x).toLocaleDateString('en-US', { month: 'short' }))}</span></div>`).join('')}</div></div></section>`;
+    }
+
+    /* ---------- Team report (Thursday, for Joe and Eli) ---------- */
+    function viewReport() {
+      const data = S.teamReport || [];
+      setTimeout(() => {
+        const pb = $('#repPrint'); if (pb) pb.addEventListener('click', () => window.print());
+        const nb = $('#repNow'); if (nb) nb.addEventListener('click', async () => { try { A.busy(nb, true, 'Making…'); const r = await A.apiPost('teamReportNow', {}); A.toast(r.message || 'Done'); load(); } catch (err) { A.toast(err.message, true); A.busy(nb, false); } });
+      }, 0);
+      const width = Math.max(1, ...data.map(r => r.length));
+      const body = data.length ? `<div class="table-wrap"><table class="num-table report-table"><tbody>${data.map(r => {
+        const filled = r.filter(c => clean(c)).length;
+        if (filled === 1 && clean(r[0]) && r[0] === r[0].toUpperCase() && /[A-Z]{2}/.test(r[0])) return `<tr class="rep-head"><th colspan="${width}">${esc(r[0])}</th></tr>`;
+        if (filled === 1 && clean(r[0])) return `<tr><td colspan="${width}" class="rep-line">${esc(r[0])}</td></tr>`;
+        let k = r.length - 1; while (k > 0 && !clean(r[k])) k--;   // the last filled cell takes the rest of the row, so long text isn't squeezed
+        return `<tr>${r.slice(0, k + 1).map((c, i) => `<td${i === k && k < width - 1 ? ` colspan="${width - k}"` : ''}>${esc(c)}</td>`).join('')}</tr>`;
+      }).join('')}</tbody></table></div>` : '<div class="muted pad">The first team report is made on Thursday at 7 AM Eastern.' + (A.isAdmin() ? ' Or click "Make it now" for this week so far.' : '') + '</div>';
+      return `<section class="panel report-panel"><h2>Team weekly report <span class="muted small" style="font-weight:400">made every Thursday 7 AM Eastern for Thursday → Wednesday · also in the sheet tab "Team Weekly Report"</span></h2>
+        <div class="row-actions no-print"><button type="button" id="repPrint">🖨 Print / save as PDF</button>${A.isAdmin() ? '<button type="button" id="repNow">Make it now (this week so far)</button>' : ''}</div>${body}</section>`;
+    }
+
     /* ---------- Who did what: every action by every person ---------- */
     const KIND = {
-      note: ['Notes & updates', '📝 Note'], pm_update: ['Notes & updates', '📝 PM update'], chat: ['Chat', '💬 Chat'],
+      note: ['Notes & updates', '📝 Note'], pm_update: ['Notes & updates', '📝 PM update'], chat: ['Chat', '💬 Update in chat'], dm: ['Chat', '💬 Direct message'],
       task_new: ['Tasks given', '📌 Gave a task'], task_done: ['Tasks done', '✅ Task done'],
       new: ['Bids & stages', '🆕 New bid'], pm_new: ['Bids & stages', '🆕 New project'], stage: ['Bids & stages', '➡️ Stage'], pm_stage: ['Bids & stages', '➡️ Stage'],
       sent: ['Bids & stages', '📤 Proposal sent'], won: ['Bids & stages', '🏆 Won'], notdoing: ['Bids & stages', '✕ Not doing'], completed: ['Bids & stages', '✓ Completed'],
@@ -325,8 +431,8 @@
       $('#periodLabel').textContent = label();
       $$('#viewSeg [data-view]').forEach(b => b.classList.toggle('on', b.dataset.view === view));
       $$('#modeSeg [data-mode]').forEach(b => b.classList.toggle('on', b.dataset.mode === mode));
-      $('#periodBar').classList.toggle('hidden', view === 'log');
-      try { $('#view').innerHTML = view === 'pm' ? viewPm() : view === 'people' ? viewPeople() : view === 'team' ? viewTeam() : view === 'replies' ? viewReplies() : view === 'log' ? viewLog() : viewEst(); }
+      $('#periodBar').classList.toggle('hidden', view === 'log' || view === 'report');
+      try { $('#view').innerHTML = view === 'overview' ? viewOverview() : view === 'report' ? viewReport() : view === 'pm' ? viewPm() : view === 'people' ? viewPeople() : view === 'team' ? viewTeam() : view === 'replies' ? viewReplies() : view === 'log' ? viewLog() : viewEst(); }
       catch (err) { $('#view').innerHTML = `<div class="error-box">${esc(err.message)}</div>`; }
       $('#csvBtn').disabled = !lastTable;
     }

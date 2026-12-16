@@ -14,7 +14,7 @@
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-title" content="ABCO" />
-  <link rel="stylesheet" href="styles.css?v=12" />
+  <link rel="stylesheet" href="styles.css?v=13" />
 </head>
 <body>
   <aside class="rail" aria-label="Main">
@@ -56,8 +56,8 @@
     </div>
   </main>
 
-  <script src="config.js?v=12"></script>
-  <script src="app.js?v=12"></script>
+  <script src="config.js?v=13"></script>
+  <script src="app.js?v=13"></script>
   <script>
   (() => {
     const A = ABCO, $ = A.$, $$ = A.$$, esc = A.esc;
@@ -122,7 +122,7 @@
         out.push(`<div class="msg ${grouped ? 'grouped' : ''} ${m.from === A.me() ? 'mine' : ''}" ${m._pending ? 'style="opacity:.55"' : ''} data-id="${esc(m.id)}">
           ${grouped ? '<span class="msg-gap"></span>' : A.avatar(m.from)}
           <div class="msg-main">${grouped ? '' : `<div class="msg-meta"><b>${esc(m.from)}</b> <span class="muted small">${esc(time(m.time))}</span>${elsewhere}</div>`}
-            <div class="msg-text">${A.chatHtml(m.text, { team: S.team, tasks: S.tasks })}</div></div>
+            <div class="msg-text">${A.chatHtml(m.text, { team: S.team, tasks: S.tasks })}</div>${A.attHtml(m.att)}${A.linksHtml(m.links)}</div>
           ${!m._pending && (m.from === A.me() || A.isAdmin()) ? `<button type="button" class="icon-btn msg-del" title="Remove message">✕</button>` : ''}</div>`);
         return out.join('');
       }).join('') : `<div class="chat-empty">${c.indexOf('p:') === 0 ? 'No messages about this project yet.' : 'No messages yet — say hello 👋'}</div>`;

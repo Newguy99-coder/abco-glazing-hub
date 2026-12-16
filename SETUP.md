@@ -106,3 +106,11 @@ Check after installing (needs the real Google account, can't be tested here)
 - In a bid's "Find this project's emails", search kawneer: only that project's emails show.
 - Add a link starting with http:// → refused; https://drive.google.com/… → works.
 - Dec 13 (later): pages now always ask GitHub for the newest app.js / styles.css (app.js?v=12, service worker abco-v12), so an update shows on the first open instead of needing a refresh. Next time any of these change, raise the number (v=13) in every .html and in sw.js.
+
+## Dec 16 — Team tracking, chat updates linked to projects, files in chat, Thursday team report
+- Tracking opens on **Team**: numbers vs last period, one card per person (what they did, projects they worked on, latest updates, bids/jobs/tasks on their plate, 7-day activity strip), "What the team is working on", and 12-week / 6-month trends. Day / Week (Thu→Wed) / Month / Quarter.
+- Chat updates count as work. A message in Everyone / Estimation / PM that names a project ("Best Buy Milford", "3 Whitney", "Jones Westbrook") is linked to it — it shows under the message ("↳ project"), in the project's history, on the person's card and in the reports. Two projects that fit equally are never guessed. Typing a project name shows "Link … to …?" (one click, optional).
+- Quick starts above the chat box: Working on · Done · Waiting on (optional).
+- 📎 in every chat box (and drag & drop / paste a screenshot). The file goes to the project's Drive folder, its Files list and history; "Save to project" is filled in from the message. No project → ABCO GLAZING HUB / Team chat files. Files in a direct message are shared only with the two people. 35 MB per file.
+- **Team weekly report** for Joe and Eli: every Thursday 7 AM Eastern (made together with the bid report), Thursday → Wednesday. Tracking → Team report (Print / save as PDF), sheet tab "Team Weekly Report", and "Team Report History". Admins can click "Make it now" any time.
+Install: paste Code.gs → Deploy → New version; upload all .html, app.js, styles.css, sw.js to GitHub; then run setupTriggers once (no change needed if already set — the Thursday trigger already calls it). Ctrl+Shift+R once.
