@@ -14,7 +14,7 @@
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-title" content="ABCO" />
-  <link rel="stylesheet" href="styles.css?v=13" />
+  <link rel="stylesheet" href="styles.css?v=15" />
 </head>
 <body>
   <aside class="rail" aria-label="Main">
@@ -66,8 +66,8 @@
     <div id="view"><div class="loading">Loading…</div></div>
   </main>
 
-  <script src="config.js?v=13"></script>
-  <script src="app.js?v=13"></script>
+  <script src="config.js?v=15"></script>
+  <script src="app.js?v=15"></script>
   <script>
   (() => {
     const A = ABCO, $ = A.$, $$ = A.$$, esc = A.esc, clean = A.clean, norm = A.norm;
@@ -319,22 +319,88 @@
     }
 
     /* ---------- Team report (Thursday, for Joe and Eli) ---------- */
+    /* The report as a clean document (screen and print): sections, a card per person, real tables only where they help. */
+    const SITE_URL = () => location.origin + location.pathname.replace(/[^/]*$/, '');
+    const REP_SECTIONS = ['SUMMARY', 'AT A GLANCE', 'BY PERSON', 'PROJECT MANAGEMENT', 'EMAIL REPLIES', 'NEEDS ATTENTION'];
+    function reportDoc(data) {
+      const rows = data.map(r => r.map(c => clean(c)));
+      const filledOf = r => r.filter(Boolean).length;
+      const isHead = r => filledOf(r) === 1 && r[0] && r[0] === r[0].toUpperCase() && /[A-Z]{2}/.test(r[0]);
+      const title = (rows.find(r => /TEAM WEEKLY REPORT/.test(r[0])) || [])[0] || 'TEAM WEEKLY REPORT';
+      const weekRow = rows.find(r => r[0] === 'Week:') || [];
+      const week = weekRow[1] || '', made = weekRow.slice(2).filter(Boolean).join(' ');
+      const out = [], tableOf = (block, headFirst) => {
+        const width = Math.max(...block.map(r => { let k = r.length - 1; while (k > 0 && !r[k]) k--; return k + 1; }));
+        const cut = r => r.slice(0, width);
+        const head = headFirst ? cut(block[0]) : null, body = headFirst ? block.slice(1) : block;
+        return `<div class="rep-scroll"><table class="rep-table">${head ? `<thead><tr>${head.map(h => `<th>${esc(h)}</th>`).join('')}</tr></thead>` : ''}<tbody>${body.map(r => `<tr>${cut(r).map((c, i) => `<td${i ? '' : ' class="rep-first"'}>${esc(c)}</td>`).join('')}</tr>`).join('')}</tbody></table></div>`;
+      };
+      let section = '', i = 0, inPerson = false;
+      const closePerson = () => { if (inPerson) { out.push('</article>'); inPerson = false; } };
+      while (i < rows.length) {
+        const r = rows[i];
+        if (!filledOf(r) || r[0] === 'Week:' || /TEAM WEEKLY REPORT/.test(r[0])) { i++; continue; }
+        if (isHead(r)) {
+          if (REP_SECTIONS.includes(r[0])) { closePerson(); section = r[0]; out.push(`<h2 class="rep-h2">${esc(r[0].charAt(0) + r[0].slice(1).toLowerCase())}</h2>`); }
+          else { closePerson(); section = 'PERSON'; inPerson = true; const [nm, team] = r[0].split(' — ');
+            const pretty = (nm || '').toLowerCase().replace(/\b\w/g, ch => ch.toUpperCase());
+            out.push(`<article class="rep-person"><h3>${esc(pretty)}${team ? ` <span>${esc(team.charAt(0) + team.slice(1).toLowerCase())}</span>` : ''}</h3>`); }
+          i++; continue;
+        }
+        if (section === 'SUMMARY') { out.push(`<p class="rep-sum">${esc(r[0])}</p>`); i++; continue; }
+        if (section === 'AT A GLANCE' || section === 'BY PERSON') {
+          const block = []; while (i < rows.length && !isHead(rows[i]) && filledOf(rows[i])) block.push(rows[i++]);
+          out.push(tableOf(block, true)); continue;
+        }
+        if (section === 'PERSON') {
+          const lab = r[0];
+          if (lab === 'Worked on:') { out.push(`<div class="rep-kv"><b>Worked on</b><div class="rep-chips">${r[1] === '—' ? '<span class="muted">—</span>' : r[1].split(' · ').map(x => `<span>${esc(x)}</span>`).join('')}</div></div>`); i++; continue; }
+          if (/:$/.test(lab)) {
+            const items = []; i++;
+            while (i < rows.length && !isHead(rows[i]) && filledOf(rows[i]) && !/:$/.test(rows[i][0])) items.push(rows[i++]);
+            out.push(`<div class="rep-kv"><b>${esc(lab.slice(0, -1))}${r[1] ? ` <span class="rep-count">${esc(r[1])}</span>` : ''}</b><ul class="rep-list">${items.map(x => `<li><span class="rep-when ${/late/.test(x[0]) ? 'late' : ''}">${esc(x[0])}</span><span>${esc(x.slice(1).filter(Boolean).join(' '))}</span></li>`).join('')}</ul></div>`);
+            continue;
+          }
+          out.push(`<p class="muted rep-sum">${esc(r.filter(Boolean).join(' '))}</p>`); i++; continue;
+        }
+        // PROJECT MANAGEMENT / EMAIL REPLIES / NEEDS ATTENTION: a row of numbers, then a list
+        if (r[0]) {
+          const pairs = []; for (let k = 0; k < r.length; k += 2) if (r[k]) pairs.push([r[k], r[k + 1]]);
+          out.push(`<div class="rep-stats">${pairs.map(p => `<div><b>${esc(p[1] || '0')}</b><span>${esc(p[0])}</span></div>`).join('')}</div>`); i++; continue;
+        }
+        const block = []; while (i < rows.length && !isHead(rows[i]) && filledOf(rows[i]) && !rows[i][0]) block.push(rows[i++].slice(1));
+        out.push(tableOf(block, false));
+      }
+      closePerson();
+      return `<div class="report-doc">
+        <header class="rep-top"><img src="logo.webp" alt="ABCO Glazing" class="rep-logo" onerror="this.remove()" />
+          <div><div class="rep-title">Team Weekly Report</div><div class="rep-week">${esc(week.replace(/→/g, '–'))}</div><div class="muted small">${esc(made)}</div></div></header>
+        ${out.join('')}
+        <footer class="rep-foot">ABCO Glazing · Team Weekly Report · ${esc(week.replace(/→/g, '–'))} · <a href="${esc(SITE_URL())}tracking.html">${esc(SITE_URL().replace(/^https?:\/\//, ''))}tracking.html</a></footer></div>`;
+    }
+    function printReport() {
+      const week = ((S.teamReport || []).find(r => r[0] === 'Week:') || [])[1] || '';
+      const url = SITE_URL().replace(/^https?:\/\//, '') + 'tracking.html';
+      const st = document.createElement('style'); st.id = 'repPageStyle';
+      // footer on every page: our name + the site link on the left, page numbers on the right
+      st.textContent = `@page { size: Letter; margin: 14mm 13mm 17mm; @bottom-left { content: "ABCO Glazing · Team Weekly Report · ${week.replace(/"/g, '').replace(/→/g, '–')} · ${url}"; font: 8pt sans-serif; color: #667; } @bottom-right { content: "Page " counter(page) " of " counter(pages); font: 8pt sans-serif; color: #667; } }`;
+      document.head.appendChild(st);
+      const oldTitle = document.title; document.title = 'ABCO Team Weekly Report ' + week.replace(/[→,]/g, ' ').replace(/\s+/g, ' ').trim();
+      document.body.classList.add('printing-report');
+      const done = () => { document.body.classList.remove('printing-report'); st.remove(); document.title = oldTitle; window.removeEventListener('afterprint', done); };
+      window.addEventListener('afterprint', done);
+      window.print();
+      setTimeout(done, 1500);
+    }
     function viewReport() {
       const data = S.teamReport || [];
       setTimeout(() => {
-        const pb = $('#repPrint'); if (pb) pb.addEventListener('click', () => window.print());
+        const pb = $('#repPrint'); if (pb) pb.addEventListener('click', printReport);
         const nb = $('#repNow'); if (nb) nb.addEventListener('click', async () => { try { A.busy(nb, true, 'Making…'); const r = await A.apiPost('teamReportNow', {}); A.toast(r.message || 'Done'); load(); } catch (err) { A.toast(err.message, true); A.busy(nb, false); } });
       }, 0);
-      const width = Math.max(1, ...data.map(r => r.length));
-      const body = data.length ? `<div class="table-wrap"><table class="num-table report-table"><tbody>${data.map(r => {
-        const filled = r.filter(c => clean(c)).length;
-        if (filled === 1 && clean(r[0]) && r[0] === r[0].toUpperCase() && /[A-Z]{2}/.test(r[0])) return `<tr class="rep-head"><th colspan="${width}">${esc(r[0])}</th></tr>`;
-        if (filled === 1 && clean(r[0])) return `<tr><td colspan="${width}" class="rep-line">${esc(r[0])}</td></tr>`;
-        let k = r.length - 1; while (k > 0 && !clean(r[k])) k--;   // the last filled cell takes the rest of the row, so long text isn't squeezed
-        return `<tr>${r.slice(0, k + 1).map((c, i) => `<td${i === k && k < width - 1 ? ` colspan="${width - k}"` : ''}>${esc(c)}</td>`).join('')}</tr>`;
-      }).join('')}</tbody></table></div>` : '<div class="muted pad">The first team report is made on Thursday at 7 AM Eastern.' + (A.isAdmin() ? ' Or click "Make it now" for this week so far.' : '') + '</div>';
-      return `<section class="panel report-panel"><h2>Team weekly report <span class="muted small" style="font-weight:400">made every Thursday 7 AM Eastern for Thursday → Wednesday · also in the sheet tab "Team Weekly Report"</span></h2>
-        <div class="row-actions no-print"><button type="button" id="repPrint">🖨 Print / save as PDF</button>${A.isAdmin() ? '<button type="button" id="repNow">Make it now (this week so far)</button>' : ''}</div>${body}</section>`;
+      const body = data.length ? reportDoc(data) : '<div class="muted pad">The first team report is made on Thursday at 7 AM Eastern.' + (A.isAdmin() ? ' Or click "Make it now" for this week so far.' : '') + '</div>';
+      return `<section class="panel report-panel"><div class="row-actions no-print"><button type="button" id="repPrint">🖨 Print / save as PDF</button>${A.isAdmin() ? '<button type="button" id="repNow">Make it now (this week so far)</button>' : ''}
+          <span class="muted small">Made every Thursday 7 AM Eastern for Thursday → Wednesday · also in the sheet tab "Team Weekly Report"</span></div>${body}</section>`;
     }
 
     /* ---------- Who did what: every action by every person ---------- */

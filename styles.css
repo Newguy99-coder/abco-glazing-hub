@@ -849,15 +849,58 @@ body.lite { padding: 0 0 calc(64px + env(safe-area-inset-bottom)) 0 !important; 
 .pc-said { margin: 0; padding-left: 1rem; font-size: 0.8rem; display: flex; flex-direction: column; gap: 0.2rem; }
 .pcard footer { display: flex; flex-wrap: wrap; gap: 0.75rem; color: var(--muted); border-top: 1px solid var(--border); padding-top: 0.4rem; margin-top: auto; }
 .danger-text { color: var(--danger); font-weight: 600; }
-/* Tracking → Team report */
-.report-table td, .report-table th { white-space: pre-wrap; vertical-align: top; text-align: left !important; }
-.report-table .rep-head th { text-align: left; font-size: 0.85rem; padding-top: 0.9rem; background: var(--col); }
-.report-table .rep-line { font-size: 0.9rem; }
-.row-actions { display: flex; gap: 0.5rem; flex-wrap: wrap; margin: 0 0 0.75rem; }
+/* Tracking → Team report: a clean document on screen and on paper */
+.row-actions { display: flex; gap: 0.5rem; flex-wrap: wrap; align-items: center; margin: 0 0 0.75rem; }
+.report-doc { max-width: 920px; margin: 0 auto; color: var(--text); }
+.rep-top { display: flex; align-items: center; gap: 1rem; padding-bottom: 0.75rem; border-bottom: 3px solid var(--accent); margin-bottom: 0.5rem; }
+.rep-logo { height: 42px; width: auto; }
+.rep-title { font-size: 1.45rem; font-weight: 800; letter-spacing: -0.01em; }
+.rep-week { font-size: 1rem; font-weight: 600; color: var(--accent); }
+.rep-h2 { font-size: 1.05rem; margin: 1.4rem 0 0.5rem; padding-bottom: 0.3rem; border-bottom: 1px solid var(--border); }
+.rep-sum { margin: 0.25rem 0; line-height: 1.5; }
+.rep-scroll { overflow-x: auto; }
+.rep-table { width: 100%; border-collapse: collapse; font-size: 0.86rem; margin: 0.25rem 0 0.5rem; }
+.rep-table th { text-align: left; font-size: 0.72rem; text-transform: uppercase; letter-spacing: 0.03em; color: var(--muted); border-bottom: 2px solid var(--border); padding: 0.35rem 0.5rem; }
+.rep-table td { padding: 0.35rem 0.5rem; border-bottom: 1px solid var(--border); vertical-align: top; overflow-wrap: anywhere; }
+.rep-table td.rep-first { font-weight: 600; }
+.rep-table td:nth-child(-n+2) { white-space: nowrap; }
+.rep-table tr { break-inside: avoid-page; }
+.rep-table thead { display: table-header-group; }
+.rep-person { border: 1px solid var(--border); border-radius: 10px; padding: 0.7rem 0.9rem; margin: 0.6rem 0; break-inside: avoid-page; }
+.rep-person h3 { margin: 0 0 0.4rem; font-size: 1rem; }
+.rep-person h3 span { font-weight: 500; font-size: 0.8rem; color: var(--muted); margin-left: 0.35rem; }
+.rep-kv { margin: 0.4rem 0; }
+.rep-kv > b { display: block; font-size: 0.72rem; text-transform: uppercase; letter-spacing: 0.04em; color: var(--muted); margin-bottom: 0.2rem; }
+.rep-count { background: var(--col); border-radius: 10px; padding: 0 0.4rem; color: var(--text); }
+.rep-chips { display: flex; flex-wrap: wrap; gap: 0.25rem; }
+.rep-chips span { background: var(--accent-soft); color: var(--text); border-radius: 4px; padding: 0.1rem 0.45rem; font-size: 0.78rem; }
+.rep-list { list-style: none; margin: 0; padding: 0; font-size: 0.86rem; }
+.rep-list li { display: grid; grid-template-columns: 6.2rem 1fr; gap: 0.5rem; padding: 0.2rem 0; border-bottom: 1px dashed var(--border); overflow-wrap: anywhere; }
+.rep-list li:last-child { border-bottom: none; }
+.rep-when { color: var(--muted); white-space: nowrap; }
+.rep-when.late { color: var(--danger); }
+.rep-stats { display: flex; flex-wrap: wrap; gap: 0.5rem; margin: 0.3rem 0; }
+.rep-stats > div { border: 1px solid var(--border); border-radius: 8px; padding: 0.4rem 0.7rem; min-width: 8rem; }
+.rep-stats b { display: block; font-size: 1.25rem; }
+.rep-stats span { font-size: 0.76rem; color: var(--muted); }
+.rep-foot { margin-top: 1.5rem; padding-top: 0.5rem; border-top: 1px solid var(--border); font-size: 0.75rem; color: var(--muted); }
+.rep-foot a { color: var(--accent); }
 @media print {
-  .rail, .topbar, .toolbar, .no-print, .mobile-nav, #mNav { display: none !important; }
-  body, .container, .panel { background: #fff !important; color: #000 !important; box-shadow: none !important; }
-  .report-table { font-size: 10pt; }
+  .rail, .topbar, .toolbar, .no-print, .mobile-nav, #mNav, .demo-bar, #demoBar { display: none !important; }
+  body.printing-report > *:not(main), body.printing-report main > *:not(#view) { display: none !important; }
+  body.printing-report main.container { margin: 0 !important; padding: 0 !important; max-width: none !important; }
+  body.printing-report .panel { border: none !important; padding: 0 !important; box-shadow: none !important; }
+  html, body { background: #fff !important; color: #111 !important; }
+  html body, html body.rail-collapsed { padding: 0 !important; margin: 0 !important; }   /* no room kept for the side menu on paper, so the page is centred */
+  body.printing-report main.container, body.printing-report .panel, body.printing-report .report-doc { width: auto !important; max-width: none !important; margin: 0 !important; }
+  .report-doc { max-width: none; font-size: 10pt; color: #111; }
+  .rep-chips span { background: #e8f5f7 !important; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+  .rep-top { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+  .rep-person, .rep-stats { break-inside: avoid-page; }
+  .rep-scroll { overflow: visible; }
+  .rep-table td, .rep-table th { padding: 0.25rem 0.4rem; }
+  .rep-h2 { break-after: avoid-page; }
+  .rep-foot { display: none; }   /* on paper the footer is printed on every page instead */
 }
 /* chat: files and the projects an update is about (Dec 16) */
 .att-card { margin-top: 0.35rem; border: 1px solid var(--border); border-radius: 8px; max-width: 340px; background: var(--card); overflow: hidden; }
