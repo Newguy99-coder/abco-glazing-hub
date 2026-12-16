@@ -14,7 +14,7 @@
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-title" content="ABCO" />
-  <link rel="stylesheet" href="styles.css?v=15" />
+  <link rel="stylesheet" href="styles.css?v=18" />
 </head>
 <body>
   <aside class="rail" aria-label="Main">
@@ -67,20 +67,22 @@
     <section class="panel" id="teamTasks"></section>
 
     <div class="tabs">
-      <button class="tab-btn active" data-tab="tNotes">Team notes</button>
+      <button class="tab-btn active" data-tab="tNotes">Latest updates</button>
       <button class="tab-btn" data-tab="tDaily">Daily report</button>
       <button class="tab-btn" data-tab="tWeekly">Weekly report</button>
+      <button class="tab-btn" data-tab="tTeam">Team report</button>
     </div>
     <section id="tNotes" class="tab-panel panel">
-      <div class="toolbar"><div class="filters"><select id="fMember"></select><input type="text" id="qNotes" placeholder="Search notes…" /></div></div>
+      <div class="toolbar"><div class="filters"><select id="fMember"></select><input type="text" id="qNotes" placeholder="Search updates…" /></div></div>
       <div id="notes"></div>
     </section>
     <section id="tDaily" class="tab-panel panel hidden"><div class="table-wrap" id="daily"></div></section>
     <section id="tWeekly" class="tab-panel panel hidden"><div class="table-wrap" id="weekly"></div></section>
+    <section id="tTeam" class="tab-panel panel hidden"><div id="teamRep"></div></section>
   </main>
 
-  <script src="config.js?v=15"></script>
-  <script src="app.js?v=15"></script>
+  <script src="config.js?v=18"></script>
+  <script src="app.js?v=18"></script>
   <script>
   (() => {
     const A = ABCO, $ = A.$, $$ = A.$$, esc = A.esc, clean = A.clean, norm = A.norm;
@@ -118,7 +120,7 @@
     function paint() {
       if (!S) return;
       renderHero(); renderKpis(); renderReplies(); renderStale(); renderAttention(); renderComing(); renderHappened(); renderNotes(); renderWeekly();
-      A.renderTaskSummary($('#teamTasks'), S.reminders, { team: S.team });
+      renderTeamToday();
       if (!$('#nextUp')._nx) A.mountNextUp($('#nextUp'), { title: 'Your tasks', limit: 8 }); else $('#nextUp')._redraw();
     }
 
@@ -196,18 +198,44 @@
       }));
     }
 
+    /* ---------- Team today: one line per person (the full picture is in Tracking → Team) ---------- */
+    function renderTeamToday() {
+      const today = A.todayIso(), day = t => String(t || '').slice(0, 10);
+      const R = S.reminders || [], acts = (S.activity || []).filter(a => day(a.time) === today && a.event !== 'chat'), ups = (S.updates || []).filter(u => day(u.time) === today);
+      const rows = (S.team || []).map(t => t.name).map(n => {
+        const mine = R.filter(r => norm(r.assignedTo) === norm(n));
+        const plan = mine.filter(r => r.status === 'Open' && r.due && day(r.due) === today).length;
+        const late = mine.filter(r => r.status === 'Open' && r.due && A.dueInfo(r.due).when < new Date()).length;
+        const done = mine.filter(r => r.status !== 'Open' && day(r.completedAt) === today).length;
+        const did = acts.filter(a => norm(a.person) === norm(n)).length + ups.filter(u => norm(u.from) === norm(n)).length;
+        return { n, plan, late, done, did };
+      });
+      $('#teamTasks').innerHTML = `<div class="nx-head"><h2>Team today</h2><a class="small" href="tracking.html">Full view in Tracking →</a></div>
+        <div class="tt-strip">${rows.map(r => `<a class="tt-p ${r.did ? '' : 'quiet'}" href="tracking.html?v=people&who=${encodeURIComponent(r.n)}" title="${esc(r.n)}: ${r.did} actions today">
+          ${A.avatar(r.n)}<span class="tt-name">${esc(r.n.split(' ')[0])}</span>
+          <span class="tt-nums"><span title="Actions logged today"><b>${r.did}</b> today</span>${r.plan ? `<span title="Tasks due today"><b>${r.plan}</b> planned</span>` : ''}${r.done ? `<span title="Tasks done today"><b>${r.done}</b> done</span>` : ''}${r.late ? `<span class="danger-text" title="Overdue tasks"><b>${r.late}</b> overdue</span>` : ''}</span></a>`).join('')}</div>`;
+    }
+
     /* ---------- stale bids: Proposal Sent 90+ days — clean up in one click ---------- */
+    let staleOpen = false;
     function renderStale() {
       const el = $('#stale'), list = S.stale || [], me = A.me();
       el.classList.toggle('hidden', !list.length);
       if (!list.length) return;
       const mine = list.filter(x => x.estimator === me);
-      el.innerHTML = `<div class="nx-head"><h2>Old bids to clean up</h2><span class="muted small">${list.length}</span></div>
+      if (!staleOpen) {
+        el.innerHTML = `<div class="stale-line"><span><b>${list.length}</b> old bid${list.length === 1 ? '' : 's'} to clean up <span class="muted small">— proposal sent 90+ days ago${mine.length ? `, ${mine.length} yours` : ''}</span></span>
+          <button type="button" class="btn-sm" id="staleOpen">Review</button></div>`;
+        $('#staleOpen').addEventListener('click', () => { staleOpen = true; renderStale(); });
+        return;
+      }
+      el.innerHTML = `<div class="nx-head"><h2>Old bids to clean up</h2><span class="muted small">${list.length}</span><button type="button" class="link-btn" id="staleClose" style="margin-left:auto">Hide</button></div>
         <div class="muted small nx-hint">Proposal sent 90+ days ago and still on the board. Still alive? Keep it. If not, move it to Not doing.</div>
         ${(mine.length ? mine : list).slice(0, 8).map(x => `<div class="rw-item" data-n="${esc(x.name)}"><span class="rw-age">${x.days}d</span>
           <div class="rw-main"><div class="rw-subj">${A.projectLink(x.name, 'Estimation')}</div><div class="muted small">${esc([x.estimator || 'Unassigned', x.gc].filter(Boolean).join(' · '))}</div></div>
           <button type="button" class="link-btn" data-keep>Keep</button><button type="button" class="link-btn" data-drop>Not doing</button></div>`).join('')}
         ${A.isAdmin() && list.length > 1 ? `<button type="button" class="btn-sm" id="staleAll" style="margin-top:.5rem">Move all ${list.length} to Not doing</button>` : ''}`;
+      $('#staleClose').addEventListener('click', () => { staleOpen = false; renderStale(); });
       const done = n => { S.stale = S.stale.filter(x => x.name !== n); renderStale(); };
       $$('#stale [data-keep]').forEach(b => b.addEventListener('click', async () => { const n = b.closest('[data-n]').dataset.n;
         try { await A.ensureMe(); await A.apiPost('staleKeep', { name: n }); A.toast('Kept — asked again in 60 days'); done(n); } catch (err) { A.toast(err.message, true); } }));
@@ -281,14 +309,22 @@
     function renderNotes() {
       const who = $('#fMember').value, q = $('#qNotes').value.toLowerCase().trim();
       const st = $('#notes')._st || ($('#notes')._st = { n: 30 });
-      const all = (S.notes || []).filter(n => (!who || n.member === who) && (!q || [n.note, n.member, n.type].join(' ').toLowerCase().includes(q)));
+      const where = c => c === 'general' ? 'Everyone' : c === 'estimation' ? 'Estimation' : c === 'pm' ? 'Project Mgmt' : c.indexOf('p:') === 0 ? 'Project chat' : c;
+      const all = (S.updates || []).filter(u => (!who || norm(u.from) === norm(who)) && (!q || [u.text, u.from, (u.links || []).map(l => l.name).join(' '), u.att ? u.att.n : ''].join(' ').toLowerCase().includes(q)));
       const list = all.slice(0, st.n);
-      $('#notes').innerHTML = list.map(n => `<div class="feed-item"><div class="feed-meta"><b>${esc(n.member)}</b> · ${esc(A.stamp(n.time))}
-          <span class="chip ${n.project ? 'chip-teal' : ''}">${n.project ? A.projectLink(n.project) : esc(n.type)}</span></div>
-        <div class="feed-body">${esc(n.note)}</div></div>`).join('') + (all.length > list.length ? `<button type="button" class="link-btn" id="moreNotes">Show more (${all.length - list.length})</button>` : '') || '<div class="muted pad">No notes match.</div>';
+      $('#notes').innerHTML = list.map(u => `<div class="feed-item up-item">${A.avatar(u.from)}<div class="up-main"><div class="feed-meta"><b>${esc(u.from)}</b> · ${esc(A.stamp(u.time))}
+          <a class="chip" href="chat.html?c=${encodeURIComponent(u.channel)}">${esc(where(u.channel))}</a></div>
+        <div class="feed-body">${A.chatHtml(u.text || '', { team: (S.team || []).map(t => t.name) })}</div>${A.attHtml(u.att)}${A.linksHtml(u.links)}</div></div>`).join('')
+        + (all.length > list.length ? `<button type="button" class="link-btn" id="moreNotes">Show more (${all.length - list.length})</button>` : '')
+        || '<div class="muted pad">No updates in the last 2 weeks' + (who || q ? ' that match' : '') + '. The team\'s updates in chat show here.</div>';
       const mb = $('#moreNotes'); if (mb) mb.addEventListener('click', () => { st.n += 40; renderNotes(); });
     }
-    function renderWeekly() { renderReport('#weekly', S.weekly, 'No weekly report yet — it is made every Thursday at 7 AM.'); renderReport('#daily', S.daily, 'No daily report yet — it is made every morning at 7 AM.'); }
+    function renderWeekly() {
+      renderReport('#weekly', S.weekly, 'No weekly report yet — it is made every Thursday at 7 AM.'); renderReport('#daily', S.daily, 'No daily report yet — it is made every morning at 7 AM.');
+      $('#teamRep').innerHTML = (S.teamReport || []).length
+        ? `<div class="row-actions"><a class="btn btn-sm" href="tracking.html?v=report">🖨 Open in Tracking to print / save as PDF</a></div>${A.reportDoc(S.teamReport)}`
+        : '<div class="muted pad">The team report is made every Thursday at 7 AM Eastern (Tracking → Team report).</div>';
+    }
     function renderReport(sel, data, empty) {
       if (!(data || []).length) { $(sel).innerHTML = `<div class="muted">${esc(empty)}</div>`; return; }
       const width = Math.max(...data.map(r => r.length));

@@ -14,7 +14,7 @@
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-title" content="ABCO" />
-  <link rel="stylesheet" href="styles.css?v=15" />
+  <link rel="stylesheet" href="styles.css?v=18" />
 </head>
 <body>
   <aside class="rail" aria-label="Main">
@@ -47,7 +47,7 @@
     <div class="toolbar">
       <div class="filters">
         <div class="seg" style="margin:0" id="viewSeg">
-          <button type="button" data-view="overview" class="on">Team</button><button type="button" data-view="est">Estimating</button><button type="button" data-view="pm">Projects</button><button type="button" data-view="people">Who did what</button><button type="button" data-view="team">Tasks</button><button type="button" data-view="replies">Email replies</button><button type="button" data-view="log">Project log</button><button type="button" data-view="report">Team report</button>
+          <button type="button" data-view="overview" class="on">Team</button><button type="button" data-view="people">Activity</button><button type="button" data-view="est">Estimating</button><button type="button" data-view="pm">Projects</button><button type="button" data-view="replies">Email replies</button><button type="button" data-view="log">Project history</button><button type="button" data-view="report">Team report</button>
         </div>
       </div>
       <div class="filters" id="periodBar">
@@ -66,13 +66,13 @@
     <div id="view"><div class="loading">Loading…</div></div>
   </main>
 
-  <script src="config.js?v=15"></script>
-  <script src="app.js?v=15"></script>
+  <script src="config.js?v=18"></script>
+  <script src="app.js?v=18"></script>
   <script>
   (() => {
     const A = ABCO, $ = A.$, $$ = A.$$, esc = A.esc, clean = A.clean, norm = A.norm;
     if (!A.initPage()) return;
-    let S = null, view = 'overview', mode = 'week', anchor = A.todayIso(), lastTable = null;
+    let S = null, view = (new URLSearchParams(location.search).get('v') || 'overview'), mode = 'week', anchor = A.todayIso(), lastTable = null;
 
     /* ---------- periods ---------- */
     const pad = n => String(n).padStart(2, '0');
@@ -205,33 +205,24 @@
     }
 
     /* ---------- Team & tasks ---------- */
-    function viewTeam() {
+    function tasksSection() {
       const who = person(), today = A.todayIso(), R = S.reminders || [];
       const done = R.filter(r => r.status !== 'Open' && r.completedAt && inP(r.completedAt) && isMe(r.completedBy || r.assignedTo, who));
       const withDue = done.filter(r => /^\d{4}-\d{2}-\d{2}/.test(r.due));
       const onTime = withDue.filter(r => (r.completedAt.slice(0, 16)) <= (r.due.length > 10 ? r.due.slice(0, 16) : r.due + ' 23:59')).length;
       const open = R.filter(r => r.status === 'Open' && isMe(r.assignedTo, who));
       const late = open.filter(r => r.due && A.dueInfo(r.due).when < new Date());
-      const notes = (S.notes || []).filter(n => inP(n.time) && isMe(n.member, who));
-      let html = tiles([
-        { label: 'Tasks done (period)', value: done.length },
-        { label: 'Done on time', value: pct(onTime, withDue.length), sub: withDue.length ? `${onTime} of ${withDue.length} with a due date` : '' },
-        { label: 'Open tasks', value: open.length },
-        { label: 'Overdue now', value: late.length, cls: late.length ? 'danger' : '' },
-        { label: 'Notes & updates (period)', value: notes.length },
-      ]);
+      let html = `<h2 class="sec-h">Tasks <span class="muted small" style="font-weight:400">${done.length} done this ${mode === 'day' ? 'day' : mode}${withDue.length ? ' · ' + pct(onTime, withDue.length) + ' on time' : ''} · ${open.length} open · ${late.length} overdue</span></h2>`;
       const names = [...new Set([...(S.team || []).map(t => t.name), ...R.map(r => r.assignedTo).filter(Boolean)])].filter(n => isMe(n, who)).sort();
-      html += table('By person', ['Person', 'Open', 'Overdue', 'Done (period)', 'On time', 'Gave others (period)', 'Notes (period)', 'Emails answered (period)'], names.map(n => {
+      html += `<div class="two-col">` + table('Tasks by person', ['Person', 'Open', 'Overdue', 'Done', 'On time', 'Gave others'], names.map(n => {
         const mine = R.filter(r => norm(r.assignedTo) === norm(n));
         const d2 = mine.filter(r => r.status !== 'Open' && r.completedAt && inP(r.completedAt)), wd = d2.filter(r => /^\d{4}-\d{2}-\d{2}/.test(r.due));
         const ot = wd.filter(r => r.completedAt.slice(0, 16) <= (r.due.length > 10 ? r.due.slice(0, 16) : r.due + ' 23:59')).length;
         const op = mine.filter(r => r.status === 'Open');
         return [n, op.length, op.filter(r => r.due && A.dueInfo(r.due).when < new Date()).length, d2.length, pct(ot, wd.length),
-          R.filter(r => norm(r.createdBy) === norm(n) && norm(r.assignedTo) !== norm(n) && inP(r.created)).length,
-          (S.notes || []).filter(x => inP(x.time) && norm(x.member) === norm(n)).length,
-          ((S.replies && S.replies.all) || []).filter(x => x.status === 'Answered' && inP(x.outAt) && norm(x.outBy) === norm(n)).length];
-      }), { id: 'team' });
-      html += table('Overdue tasks', ['Task', 'Who', 'Due', 'From', 'Project'], late.sort((a, b) => a.due.localeCompare(b.due)).map(r => [r.text, r.assignedTo, A.dueInfo(r.due).label, r.createdBy || '', r.project || '']));
+          R.filter(r => norm(r.createdBy) === norm(n) && norm(r.assignedTo) !== norm(n) && inP(r.created)).length];
+      }).filter(r => r[1] || r[3] || r[5]));
+      html += table('Overdue tasks', ['Task', 'Who', 'Due', 'Project'], late.sort((a, b) => a.due.localeCompare(b.due)).map(r => [r.text, r.assignedTo, A.dueInfo(r.due).label, r.project || ''])) + `</div>`;
       return html;
     }
 
@@ -273,10 +264,12 @@
         .sort((x, y) => inPer.filter(r => r.p === y).length - inPer.filter(r => r.p === x).length || x.localeCompare(y));
       const deptOf = n => { const t = (S.team || []).find(m => norm(m.name) === norm(n)); return t ? (t.dept || t.role || '') : ''; };
       const days7 = []; { const e = dt(b > today ? today : b); for (let i = 6; i >= 0; i--) { const d = new Date(e); d.setDate(e.getDate() - i); days7.push(iso(d)); } }
+      cardProjects = {};
       const cards = people.map(n => {
         const mine = inPer.filter(r => r.p === n), c = {}; mine.forEach(r => { const k = CAT[r.k]; if (k) c[k] = (c[k] || 0) + 1; });
         const projs = {}; mine.forEach(r => String(r.proj || '').split(' · ').filter(Boolean).forEach(x => { projs[x] = (projs[x] || 0) + 1; }));
         const top = Object.keys(projs).sort((x, y) => projs[y] - projs[x]);
+        cardProjects[n] = top.map(x => [x, projs[x]]);
         const tasks = (S.reminders || []).filter(r => norm(r.assignedTo) === norm(n));
         const open = tasks.filter(r => r.status === 'Open'), late = open.filter(r => r.due && A.dueInfo(r.due).when < new Date());
         const done = tasks.filter(r => r.status !== 'Open' && r.completedAt && inP(r.completedAt)).length;
@@ -290,7 +283,7 @@
             <span class="pc-strip" aria-label="Activity, last 7 days">${strip}</span></header>
           <div class="pc-total"><b>${mine.length}</b> action${mine.length === 1 ? '' : 's'} this ${periodWord}${last ? ` · <span class="muted">last ${esc(A.stamp(last.t))}</span>` : ''}</div>
           ${nums.length ? `<div class="pc-nums">${nums.map(x => `<span><b>${x[1]}</b> ${x[0]}</span>`).join('')}</div>` : '<div class="muted small">Nothing logged on the site this ' + periodWord + '.</div>'}
-          ${top.length ? `<div class="pc-label">Working on</div><div class="pc-projs">${top.slice(0, 6).map(x => `<span class="chip">${A.projectLink(x)}</span>`).join('')}${top.length > 6 ? `<span class="muted small">+${top.length - 6} more</span>` : ''}</div>` : ''}
+          ${top.length ? `<div class="pc-label">Working on</div><div class="pc-projs">${top.slice(0, 6).map(x => `<span class="chip">${A.projectLink(x)}</span>`).join('')}${top.length > 6 ? `<button type="button" class="link-btn pc-more" data-more="${esc(n)}">+${top.length - 6} more</button>` : ''}</div>` : ''}
           ${said.length ? `<div class="pc-label">Latest</div><ul class="pc-said">${said.map(r => `<li><span class="muted small">${esc(A.stamp(r.t))}</span> ${esc(String(r.x).replace(/^@\w+\s*/, '').slice(0, 140))}</li>`).join('')}</ul>` : ''}
           <footer class="small"><span>${bids} open bid${bids === 1 ? '' : 's'}</span><span>${jobs} job${jobs === 1 ? '' : 's'}</span><span>${open.length} open task${open.length === 1 ? '' : 's'}</span>${late.length ? `<span class="danger-text">${late.length} overdue</span>` : ''}</footer>
         </article>`;
@@ -303,11 +296,24 @@
       const prow = Object.values(projMap).sort((x, y) => y.n - x.n).map(o => { const w = where(o.name); return [pLink(o.name, w[0] || undefined), w[0] === 'PM' ? 'Project Mgmt' : w[0] || '—', w[1] || '—', [...o.who].join(', '), o.n, A.stamp(o.last)]; });
       html += table('What the team is working on', ['Project', 'Board', 'Stage', 'Who', 'Actions', 'Last activity'], prow, { id: 'working', note: 'every bid and job with activity in this period — updates in chat count when they name the project' });
       // trends
+      html += tasksSection();
       html += `<div class="two-col">` + weekBars(who ? `${who}: actions per week` : 'Team actions per week (last 12 weeks)', (x, y) => feed.filter(r => day(r.t) >= x && day(r.t) <= y).length)
         + monthBars(who ? `${who}: actions per month` : 'Team actions per month (last 6 months)', (x, y) => feed.filter(r => day(r.t) >= x && day(r.t) <= y).length) + `</div>`;
       html += `<div class="muted small pad">Counts what is logged on the site — updates in chat, notes, stage moves, tasks, files and emails — not hours. Direct messages are counted, never shown. Work done only in Pipedrive or by phone doesn't show.</div>`;
-      setTimeout(() => $$('[data-who]').forEach(btn => btn.addEventListener('click', () => { $('#fPerson').value = btn.dataset.who; view = 'people'; paint(); })), 0);
+      setTimeout(() => {
+        $$('[data-who]').forEach(btn => btn.addEventListener('click', () => { $('#fPerson').value = btn.dataset.who; view = 'people'; paint(); }));
+        $$('[data-more]').forEach(btn => btn.addEventListener('click', () => showProjects(btn.dataset.more)));
+      }, 0);
       return html;
+    }
+    let cardProjects = {};
+    /** Everything one person worked on in the period, in a pop-up (from "+N more" on their card). */
+    function showProjects(n) {
+      const list = cardProjects[n] || [];
+      const where = name => { const d = S.deals.find(x => norm(x.name) === norm(name)); if (d) return ['Estimation', d.stage]; const p = S.projects.find(x => norm(x.name) === norm(name)); return p ? ['PM', p.stage] : ['', '']; };
+      A.modal(`${n} worked on ${list.length} project${list.length === 1 ? '' : 's'} — ${label()}`, `<div class="table-wrap"><table class="num-table proj-pop"><thead><tr><th>Project</th><th>Board</th><th>Stage</th><th>Actions</th></tr></thead><tbody>
+        ${list.map(([x, c]) => { const w = where(x); return `<tr><td>${A.projectLink(x, w[0] || undefined)}</td><td>${w[0] === 'PM' ? 'Project Mgmt' : esc(w[0] || '—')}</td><td>${esc(w[1] || '—')}</td><td>${c}</td></tr>`; }).join('')}</tbody></table></div>
+        <div class="modal-actions"><button type="button" data-close>Close</button></div>`, { wide: true });
     }
     function monthBars(title, countFor) {
       const months = [], now = dt(A.todayIso());
@@ -319,65 +325,7 @@
     }
 
     /* ---------- Team report (Thursday, for Joe and Eli) ---------- */
-    /* The report as a clean document (screen and print): sections, a card per person, real tables only where they help. */
-    const SITE_URL = () => location.origin + location.pathname.replace(/[^/]*$/, '');
-    const REP_SECTIONS = ['SUMMARY', 'AT A GLANCE', 'BY PERSON', 'PROJECT MANAGEMENT', 'EMAIL REPLIES', 'NEEDS ATTENTION'];
-    function reportDoc(data) {
-      const rows = data.map(r => r.map(c => clean(c)));
-      const filledOf = r => r.filter(Boolean).length;
-      const isHead = r => filledOf(r) === 1 && r[0] && r[0] === r[0].toUpperCase() && /[A-Z]{2}/.test(r[0]);
-      const title = (rows.find(r => /TEAM WEEKLY REPORT/.test(r[0])) || [])[0] || 'TEAM WEEKLY REPORT';
-      const weekRow = rows.find(r => r[0] === 'Week:') || [];
-      const week = weekRow[1] || '', made = weekRow.slice(2).filter(Boolean).join(' ');
-      const out = [], tableOf = (block, headFirst) => {
-        const width = Math.max(...block.map(r => { let k = r.length - 1; while (k > 0 && !r[k]) k--; return k + 1; }));
-        const cut = r => r.slice(0, width);
-        const head = headFirst ? cut(block[0]) : null, body = headFirst ? block.slice(1) : block;
-        return `<div class="rep-scroll"><table class="rep-table">${head ? `<thead><tr>${head.map(h => `<th>${esc(h)}</th>`).join('')}</tr></thead>` : ''}<tbody>${body.map(r => `<tr>${cut(r).map((c, i) => `<td${i ? '' : ' class="rep-first"'}>${esc(c)}</td>`).join('')}</tr>`).join('')}</tbody></table></div>`;
-      };
-      let section = '', i = 0, inPerson = false;
-      const closePerson = () => { if (inPerson) { out.push('</article>'); inPerson = false; } };
-      while (i < rows.length) {
-        const r = rows[i];
-        if (!filledOf(r) || r[0] === 'Week:' || /TEAM WEEKLY REPORT/.test(r[0])) { i++; continue; }
-        if (isHead(r)) {
-          if (REP_SECTIONS.includes(r[0])) { closePerson(); section = r[0]; out.push(`<h2 class="rep-h2">${esc(r[0].charAt(0) + r[0].slice(1).toLowerCase())}</h2>`); }
-          else { closePerson(); section = 'PERSON'; inPerson = true; const [nm, team] = r[0].split(' — ');
-            const pretty = (nm || '').toLowerCase().replace(/\b\w/g, ch => ch.toUpperCase());
-            out.push(`<article class="rep-person"><h3>${esc(pretty)}${team ? ` <span>${esc(team.charAt(0) + team.slice(1).toLowerCase())}</span>` : ''}</h3>`); }
-          i++; continue;
-        }
-        if (section === 'SUMMARY') { out.push(`<p class="rep-sum">${esc(r[0])}</p>`); i++; continue; }
-        if (section === 'AT A GLANCE' || section === 'BY PERSON') {
-          const block = []; while (i < rows.length && !isHead(rows[i]) && filledOf(rows[i])) block.push(rows[i++]);
-          out.push(tableOf(block, true)); continue;
-        }
-        if (section === 'PERSON') {
-          const lab = r[0];
-          if (lab === 'Worked on:') { out.push(`<div class="rep-kv"><b>Worked on</b><div class="rep-chips">${r[1] === '—' ? '<span class="muted">—</span>' : r[1].split(' · ').map(x => `<span>${esc(x)}</span>`).join('')}</div></div>`); i++; continue; }
-          if (/:$/.test(lab)) {
-            const items = []; i++;
-            while (i < rows.length && !isHead(rows[i]) && filledOf(rows[i]) && !/:$/.test(rows[i][0])) items.push(rows[i++]);
-            out.push(`<div class="rep-kv"><b>${esc(lab.slice(0, -1))}${r[1] ? ` <span class="rep-count">${esc(r[1])}</span>` : ''}</b><ul class="rep-list">${items.map(x => `<li><span class="rep-when ${/late/.test(x[0]) ? 'late' : ''}">${esc(x[0])}</span><span>${esc(x.slice(1).filter(Boolean).join(' '))}</span></li>`).join('')}</ul></div>`);
-            continue;
-          }
-          out.push(`<p class="muted rep-sum">${esc(r.filter(Boolean).join(' '))}</p>`); i++; continue;
-        }
-        // PROJECT MANAGEMENT / EMAIL REPLIES / NEEDS ATTENTION: a row of numbers, then a list
-        if (r[0]) {
-          const pairs = []; for (let k = 0; k < r.length; k += 2) if (r[k]) pairs.push([r[k], r[k + 1]]);
-          out.push(`<div class="rep-stats">${pairs.map(p => `<div><b>${esc(p[1] || '0')}</b><span>${esc(p[0])}</span></div>`).join('')}</div>`); i++; continue;
-        }
-        const block = []; while (i < rows.length && !isHead(rows[i]) && filledOf(rows[i]) && !rows[i][0]) block.push(rows[i++].slice(1));
-        out.push(tableOf(block, false));
-      }
-      closePerson();
-      return `<div class="report-doc">
-        <header class="rep-top"><img src="logo.webp" alt="ABCO Glazing" class="rep-logo" onerror="this.remove()" />
-          <div><div class="rep-title">Team Weekly Report</div><div class="rep-week">${esc(week.replace(/→/g, '–'))}</div><div class="muted small">${esc(made)}</div></div></header>
-        ${out.join('')}
-        <footer class="rep-foot">ABCO Glazing · Team Weekly Report · ${esc(week.replace(/→/g, '–'))} · <a href="${esc(SITE_URL())}tracking.html">${esc(SITE_URL().replace(/^https?:\/\//, ''))}tracking.html</a></footer></div>`;
-    }
+    const SITE_URL = A.siteUrl, reportDoc = A.reportDoc;
     function printReport() {
       const week = ((S.teamReport || []).find(r => r[0] === 'Week:') || [])[1] || '';
       const url = SITE_URL().replace(/^https?:\/\//, '') + 'tracking.html';
@@ -498,7 +446,7 @@
       $$('#viewSeg [data-view]').forEach(b => b.classList.toggle('on', b.dataset.view === view));
       $$('#modeSeg [data-mode]').forEach(b => b.classList.toggle('on', b.dataset.mode === mode));
       $('#periodBar').classList.toggle('hidden', view === 'log' || view === 'report');
-      try { $('#view').innerHTML = view === 'overview' ? viewOverview() : view === 'report' ? viewReport() : view === 'pm' ? viewPm() : view === 'people' ? viewPeople() : view === 'team' ? viewTeam() : view === 'replies' ? viewReplies() : view === 'log' ? viewLog() : viewEst(); }
+      try { $('#view').innerHTML = view === 'overview' ? viewOverview() : view === 'report' ? viewReport() : view === 'pm' ? viewPm() : view === 'people' ? viewPeople() : view === 'replies' ? viewReplies() : view === 'log' ? viewLog() : viewEst(); }
       catch (err) { $('#view').innerHTML = `<div class="error-box">${esc(err.message)}</div>`; }
       $('#csvBtn').disabled = !lastTable;
     }
@@ -510,7 +458,7 @@
           S = data; A.setTeam(S.team || []);
           const keep = $('#fPerson').value;
           const people = [...new Set([...(S.team || []).map(t => t.name), ...S.deals.map(d => d.estimator), ...S.projects.map(p => p.pm), ...(S.feed || []).map(r => r[1])].filter(Boolean))].sort();
-          $('#fPerson').innerHTML = A.options(people, keep, 'Everyone');
+          $('#fPerson').innerHTML = A.options(people, keep || new URLSearchParams(location.search).get('who') || '', 'Everyone');
           paint();
         });
       } catch (err) { $('#view').innerHTML = `<div class="error-box">${esc(err.message)}</div>`; }

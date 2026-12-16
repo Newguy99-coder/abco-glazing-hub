@@ -273,7 +273,7 @@ window.ABCO = (() => {
     if (el) el.innerHTML = `<span class="me-ico">${icons.user}</span>${esc(me() || 'Sign in')}`;
     $$('.admin-only').forEach(x => x.classList.toggle('hidden', !isAdmin()));
   }
-  function setTeam(team) { teamCache = team || []; renderMeChip(); }
+  function setTeam(team) { teamCache = team || []; const mine = teamCache.find(t => norm(t.name) === norm(me())); if (mine) store.set('abco_my_team', [mine.dept, mine.team, mine.role].filter(Boolean).join(' ')); renderMeChip(); }
   async function signOut() {
     try { await apiPost('signOut'); } catch (e) { /* signing out anyway */ }
     store.del(SESSION);
@@ -382,7 +382,43 @@ window.ABCO = (() => {
     renderMeChip();
     mountBell();
     setTimeout(foldFilters, 0);
+    welcome();
     return true;
+  }
+
+  /* ---------- "Hi AMIR — Let's lock in." once each time the site or app is opened (Dec 16) ---------- */
+  /* Welcome screen: greeting by time of day, the person's name, and a line that fits their team and the day.
+     The line is picked from the date + name, so it changes day to day and differs between people. */
+  function welcomeText(name, team, now) {
+    const h = now.getHours(), d = now.getDay();
+    const greet = h < 5 ? 'Working late' : h < 12 ? 'Good morning' : h < 17 ? 'Good afternoon' : h < 22 ? 'Good evening' : 'Working late';
+    const t = String(team || '').toLowerCase();
+    const pool = /estim/.test(t) ? ['Let\'s get those bids priced.', 'Sharp numbers win jobs.', 'Every takeoff counts.', 'Let\'s send some proposals out.', 'Let\'s lock in.']
+      : /project|pm\b/.test(t) ? ['Keep the jobs moving.', 'Let\'s keep every site on track.', 'Clear updates, smooth jobs.', 'Let\'s get the submittals out.', 'Let\'s lock in.']
+      : ['Let\'s see where things stand.', 'Here\'s where the team stands.', 'Big things today.', 'Let\'s keep everyone moving.', 'Let\'s lock in.'];
+    const day = { 1: 'New week, clean slate. Let\'s lock in.', 4: 'Report day. Let\'s finish the week strong.', 5: 'Strong finish to the week.', 6: 'Weekend shift. Respect.', 0: 'Weekend shift. Respect.' }[d];
+    const seed = [...(now.toDateString() + name)].reduce((a, c) => (a * 31 + c.charCodeAt(0)) >>> 0, 7);
+    const line = day && seed % 2 ? day : pool[seed % pool.length];
+    const date = now.toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric' });
+    return { greet, line, date };
+  }
+  function welcome() {
+    try { if (sessionStorage.getItem('abco_hi') || isLoginPage()) return; sessionStorage.setItem('abco_hi', '1'); } catch (e) { return; }
+    const name = me() || '', first = name.split(' ')[0];
+    if (!first) return;
+    const t = welcomeText(name, store.get('abco_my_team') || '', new Date());
+    const calm = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    const el = document.createElement('div');
+    el.className = 'hi-splash' + (calm ? ' calm' : '');
+    el.setAttribute('role', 'status');
+    el.innerHTML = `<div class="hi-inner"><img src="logo-light.webp" alt="ABCO Glazing" class="hi-logo" />
+      <div class="hi-line"></div><div class="hi-greet">${esc(t.greet)},</div><div class="hi-name">${esc(first.toUpperCase())}</div>
+      <div class="hi-sub">${esc(t.line)}</div><div class="hi-date">${esc(t.date)}</div></div>`;
+    document.body.appendChild(el);
+    const bye = () => { if (el.classList.contains('out')) return; el.classList.add('out'); setTimeout(() => el.remove(), 450); };
+    el.addEventListener('click', bye);
+    document.addEventListener('keydown', bye, { once: true });
+    setTimeout(bye, calm ? 1200 : 2400);
   }
 
   /* ---------- phones: the filter row folds behind one "Filters" button ---------- */
@@ -1495,6 +1531,95 @@ window.ABCO = (() => {
 
   /** A message box with @person and #project pickers and a 📌 task button. */
 
+  /* The report as a clean document (screen and print): sections, a card per person, real tables only where they help. */
+  const siteUrl = () => location.origin + location.pathname.replace(/[^/]*$/, '');
+  const REP_SECTIONS = ['SUMMARY', 'AT A GLANCE', 'BIDS & JOBS THIS WEEK', 'BY PERSON', 'PROJECT MANAGEMENT', 'EMAIL REPLIES', 'NEEDS ATTENTION'];
+  function reportDoc(data) {
+    const rows = data.map(r => r.map(c => clean(c)));
+    const filledOf = r => r.filter(Boolean).length;
+    const isHead = r => filledOf(r) === 1 && r[0] && r[0] === r[0].toUpperCase() && /[A-Z]{2}/.test(r[0]);
+    // 1. read the report into its parts
+    const weekRow = rows.find(r => r[0] === 'Week:') || [];
+    const week = (weekRow[1] || '').replace(/→/g, '–'), made = weekRow.slice(2).filter(Boolean).join(' ');
+    const R = { summary: [], glance: [], byPerson: [], persons: [], pm: { stats: [], list: [] }, bids: { stats: [], list: [] }, email: { stats: [], list: [] }, attention: { stats: [], list: [] } };
+    let sec = '', cur = null, lastKey = '';
+    rows.forEach(r => {
+      if (!filledOf(r) || r[0] === 'Week:' || /TEAM WEEKLY REPORT/.test(r[0])) return;
+      if (isHead(r)) {
+        sec = REP_SECTIONS.includes(r[0]) ? r[0] : 'PERSON';
+        if (sec === 'PERSON') { const [nm, team] = r[0].split(' — '); cur = { name: (nm || '').toLowerCase().replace(/\b\w/g, c => c.toUpperCase()), team: team ? team.charAt(0) + team.slice(1).toLowerCase() : '', worked: [], more: '', lists: [], idle: false }; R.persons.push(cur); }
+        return;
+      }
+      if (sec === 'SUMMARY') R.summary.push(r[0]);
+      else if (sec === 'AT A GLANCE') { if (r[0]) R.glance.push(r.slice(0, 4)); }
+      else if (sec === 'BY PERSON') { if (r[0] !== 'Person') R.byPerson.push(r); }
+      else if (sec === 'PERSON') {
+        if (r[0] === 'Worked on:') { const m = r[1].match(/\s*… \+(\d+) more$/); cur.more = m ? m[1] : ''; cur.worked = r[1].replace(/\s*… \+\d+ more$/, '').split(' · ').filter(x => x && x !== '—'); }
+        else if (/:$/.test(r[0])) { lastKey = r[0].slice(0, -1); cur.lists.push({ title: lastKey, count: r[1], items: [] }); }
+        else if (/No activity/.test(r[0])) cur.idle = true;
+        else if (cur.lists.length) cur.lists[cur.lists.length - 1].items.push([r[0], r.slice(1).filter(Boolean).join(' ')]);
+      } else {
+        const box = sec === 'BIDS & JOBS THIS WEEK' ? R.bids : sec === 'PROJECT MANAGEMENT' ? R.pm : sec === 'EMAIL REPLIES' ? R.email : R.attention;
+        if (r[0]) { for (let k = 0; k < r.length; k += 2) if (r[k]) box.stats.push([r[k], r[k + 1] || '0']); }
+        else box.list.push(r.slice(1).filter(Boolean));
+      }
+    });
+    const g = label => R.glance.find(x => x[0] === label) || [label, '0', '0', ''];
+    const chg = c => { const up = /↑/.test(c), down = /↓/.test(c); return `<span class="rep-chg ${up ? 'up' : down ? 'down' : ''}">${esc(c === '=' ? 'same' : c.replace('↑', '▲').replace('↓', '▼'))}</span>`; };
+    const initials = n => n.split(' ').map(w => w[0]).join('').slice(0, 2).toUpperCase();
+    const hue = n => { let h = 0; for (const ch of n) h = (h * 31 + ch.charCodeAt(0)) % 360; return h; };
+    const per = {}; R.byPerson.forEach(r => { per[norm(r[0])] = r; });
+    const maxAct = Math.max(1, ...R.byPerson.map(r => Number(r[2]) || 0));
+    const ontime = g('Finished on time')[1];
+    // 2. draw it
+    const kpis = [['Actions logged', g('Actions logged')], ['Updates in chat', g('Updates posted in chat')], ['Bid / job moves', g('Bid / job moves')], ['Proposals sent', g('Proposals sent')],
+      ['Tasks finished', g('Tasks finished'), ontime && ontime !== '—' ? ontime + ' on time' : ''], ['Emails answered', g('Emails answered / linked')], ['Jobs updated', g('Jobs updated')]];
+    const statTiles = (list, warn) => `<div class="rep-stats">${list.map(([lab, val]) => { const n = Number(String(val).replace(/[^\d.]/g, '')) || 0; return `<div class="${warn && n > 0 && warn.test(lab) ? 'warn' : ''}"><b>${esc(val)}</b><span>${esc(lab)}</span></div>`; }).join('')}</div>`;
+    const daysBadge = t => { const m = String(t).match(/\((\d+) days?\)/); if (!m) return esc(t); const d = +m[1]; return `${esc(t.replace(/\s*\(\d+ days?\)/, ''))} <span class="rep-badge ${d >= 21 ? 'bad' : d >= 10 ? 'warn' : ''}">${d} days</span>`; };
+    const personCard = p => {
+      const r = per[norm(p.name)] || [];
+      const nums = [['Actions', r[2]], ['Updates', r[3]], ['Notes', r[4]], ['Moves', r[5]], ['Proposals', r[6]], ['Tasks done', r[7]], ['Files', r[8]], ['Emails', r[9]]].filter(x => Number(x[1]));
+      return `<article class="rep-person ${p.idle ? 'idle' : ''}">
+        <header><span class="rep-av" style="background:hsl(${hue(p.name)} 55% 88%);color:hsl(${hue(p.name)} 50% 28%)">${esc(initials(p.name))}</span>
+          <div><h3>${esc(p.name)}</h3><span class="muted small">${esc(p.team)}</span></div>
+          ${nums.length ? `<div class="rep-pnums">${nums.map(x => `<span><b>${esc(x[1])}</b>${esc(x[0])}</span>`).join('')}</div>` : ''}</header>
+        ${p.idle ? '<p class="muted rep-idle">No activity logged on the site this week.</p>' : ''}
+        ${p.worked.length ? `<div class="rep-kv"><b>Worked on</b><div class="rep-chips">${p.worked.map(x => `<span>${esc(x)}</span>`).join('')}${p.more ? `<span class="rep-more">+${esc(p.more)} more</span>` : ''}</div></div>` : ''}
+        ${p.lists.map(l => `<div class="rep-kv ${/Overdue/.test(l.title) ? 'late' : ''}"><b>${esc(l.title)}${l.count ? (/^\d/.test(l.count) && l.count.length < 12 ? ` <span class="rep-count">${esc(l.count)}</span>` : ` <span class="rep-note">${esc(l.count)}</span>`) : ''}</b>
+          <ul class="rep-list">${l.items.map(x => `<li><span class="rep-when ${/late/.test(x[0]) || /Overdue/.test(l.title) ? 'late' : ''}">${esc(x[0])}</span><span>${esc(x[1])}</span></li>`).join('')}</ul></div>`).join('')}
+      </article>`;
+    };
+    const byWho = {}; R.attention.list.forEach(x => { (byWho[x[0]] = byWho[x[0]] || []).push(x); });
+    return `<div class="report-doc">
+      <header class="rep-top">
+        <img src="logo-light.webp" alt="ABCO Glazing" class="rep-logo" onerror="this.remove()" />
+        <div class="rep-top-txt"><div class="rep-kicker">Team Weekly Report</div><div class="rep-title">${esc(week)}</div><div class="rep-made">${esc(made)}</div></div>
+      </header>
+      <section class="rep-kpis">${kpis.map(([lab, x, sub]) => `<div><span class="rep-kl">${esc(lab)}</span><b>${esc(x[1])}</b>${sub ? `<span class="rep-ks">${esc(sub)}</span>` : ''}${chg(x[3] || '')}</div>`).join('')}</section>
+      ${R.summary.length ? `<section class="rep-summary"><h2 class="rep-h2">This week in short</h2><ul>${R.summary.map(t => `<li>${esc(t)}</li>`).join('')}</ul></section>` : ''}
+      <h2 class="rep-h2">This week against last week</h2>
+      <div class="rep-scroll"><table class="rep-table"><thead><tr><th></th><th>This week</th><th>Last week</th><th>Change</th></tr></thead>
+        <tbody>${R.glance.filter(x => x[0]).map(x => `<tr><td class="rep-first">${esc(x[0])}</td><td><b>${esc(x[1])}</b></td><td class="muted">${esc(x[2])}</td><td>${x[3] ? chg(x[3]) : ''}</td></tr>`).join('')}</tbody></table></div>
+      ${R.bids.stats.length ? `<h2 class="rep-h2">Bids &amp; jobs this week</h2>${statTiles(R.bids.stats)}
+        ${R.bids.list.length ? `<ul class="rep-rows rep-bids">${R.bids.list.map(x => `<li><span><span class="rep-badge ${/Won|Completed/.test(x[0]) ? 'good' : /Not doing/.test(x[0]) ? 'bad' : /Proposal/.test(x[0]) ? 'info' : ''}">${esc(x[0])}</span></span><b>${esc(x[1] || '')}</b><span class="muted">${esc(x[2] || '')}</span></li>`).join('')}</ul>` : ''}` : ''}
+      <h2 class="rep-h2">By person</h2>
+      <div class="rep-scroll"><table class="rep-table rep-byp"><thead><tr><th>Person</th><th>Team</th><th class="rep-barh">Actions</th><th>Updates</th><th>Moves</th><th>Proposals</th><th>Tasks done</th><th>Files</th><th>Emails</th></tr></thead>
+        <tbody>${R.byPerson.map(r => `<tr><td class="rep-first">${esc(r[0])}</td><td class="muted">${esc(r[1])}</td>
+          <td class="rep-bar"><span style="width:${Math.round((Number(r[2]) || 0) / maxAct * 100)}%"></span><b>${esc(r[2] || '0')}</b></td>
+          <td>${esc(r[3])}</td><td>${esc(r[5])}</td><td>${esc(r[6])}</td><td>${esc(r[7])}</td><td>${esc(r[8])}</td><td>${esc(r[9])}</td></tr>`).join('')}</tbody></table></div>
+      <h2 class="rep-h2">Each person</h2>
+      <div class="rep-people">${R.persons.map(personCard).join('')}</div>
+      <h2 class="rep-h2">Project management</h2>
+      ${statTiles(R.pm.stats, /no update/i)}
+      ${R.pm.list.length ? `<ul class="rep-rows">${R.pm.list.map(x => `<li><b>${esc(x[0])}</b><span class="muted">${esc(x[1] || '')}</span><span>${daysBadge(x[2] || '')}</span></li>`).join('')}</ul>` : ''}
+      <h2 class="rep-h2">Email replies</h2>
+      ${statTiles(R.email.stats, /over 1 day/i)}
+      <h2 class="rep-h2">Needs attention</h2>
+      ${statTiles(R.attention.stats, /overdue|past due|no update/i)}
+      ${Object.keys(byWho).length ? `<div class="rep-attn">${Object.keys(byWho).map(w => `<div class="rep-attn-p"><b>${esc(w)}</b><ul>${byWho[w].map(x => `<li><span>${esc(x[1] || '')}</span><span class="rep-badge bad">${esc((x[2] || '').replace(/^due /, 'was due '))}</span></li>`).join('')}</ul></div>`).join('')}</div>` : ''}
+      <footer class="rep-foot">ABCO Glazing · Team Weekly Report · ${esc(week)} · <a href="${esc(siteUrl())}tracking.html">${esc(siteUrl().replace(/^https?:\/\//, ''))}tracking.html</a></footer></div>`;
+  }
+
   /* ---------- projects named in a message (same rules as the server, Dec 16) ---------- */
   const LINK_STOP = new Set(('glass glazing glazed storefront storefronts window windows door doors curtain wall walls railing railings project projects bid bids rfq rfp itb ' +
     'div division the and of at for to in on a an new building bldg phase ph ct nj ny pa ri de ma md hi ga fl inc llc corp co renovation renovations reno ' +
@@ -1755,7 +1880,7 @@ window.ABCO = (() => {
   return {
     cfg, icons, gLink, safeLink, dueInfo, $, $$, esc, clean, norm, todayIso, addDays, daysUntil, prettyDate, money, options, highPriorityReasons,
     setTheme, cycleTheme, currentTheme: () => document.documentElement.getAttribute('data-theme') || 'light', debounce,
-    findProjects, attHtml, linksHtml, toast, modal, ask, installApp, tzPref, setTz, wall, fromWall, stamp, dayOf, getFast, enableNotifications, notifOn, chatPopMode, setChatPopMode: v => store.set('abco_pop_chat', v), confirmBox, busy, apiGet, apiPost, me, isAdmin, session, setSession, ensureMe, setTeam, initPage, wireTabs, signOut,
+    findProjects, welcomeText, attHtml, linksHtml, reportDoc, siteUrl, toast, modal, ask, installApp, tzPref, setTz, wall, fromWall, stamp, dayOf, getFast, enableNotifications, notifOn, chatPopMode, setChatPopMode: v => store.set('abco_pop_chat', v), confirmBox, busy, apiGet, apiPost, me, isAdmin, session, setSession, ensureMe, setTeam, initPage, wireTabs, signOut,
     reminderForm, mountProjectTasks, onDataChange, renderReminders, renderAlerts, renderSettings, mountExtras, mountParser, mountNextUp, uploadFiles, completeTask, renderTaskSummary, linkify, projectLink, chatHtml, wireChatTasks, mountComposer, mountProjectFeed, avatar, setOpener, refreshBell: () => A_bellRefresh(), findByName, handleOpenParam, dataTable, downloadCsv, viewSwitch, handOff, mountExportImport, notifCheck, uploadOk,
   };
 })();
