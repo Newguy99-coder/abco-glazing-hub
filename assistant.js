@@ -290,5 +290,6 @@
 
   // Opens from any link to #assistant (e.g. a "Ask Amir" button elsewhere on the site)
   if (location.hash === '#assistant') open();
+  window.addEventListener('hashchange', () => { if (location.hash === '#assistant') open(); });
   window.ABCO_BOT = { open, close, ask };
 })();

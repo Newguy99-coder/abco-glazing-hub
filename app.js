@@ -514,8 +514,8 @@ window.ABCO = (() => {
     store.set(NOTIF_SEEN, JSON.stringify([...new Set([...items.map(n => n.id), ...seen])].slice(0, 300)));
     if (first || !notifOn()) return;
     fresh.slice(0, 4).forEach(n => {
-      const title = n.type === 'assistant_q' ? `🤖 ${n.from} asked Amir something he couldn't answer` : n.type === 'handoff' ? `🤝 ${n.from} handed you a project` : n.type === 'task_done' ? `✓ ${n.from} finished your task` : n.type === 'mention' ? `${n.from} mentioned you` : n.type === 'dm' ? `Message from ${n.from}` : `New task from ${n.from}`;
-      const url = n.type === 'mention' || n.type === 'dm' ? 'chat.html' + (n.type === 'dm' ? '?dm=' + encodeURIComponent(n.from) : '') : 'index.html';
+      const title = n.type === 'robo' ? '🤖 Robo Amir' : n.type === 'assistant_q' ? `🤖 ${n.from} asked Amir something he couldn't answer` : n.type === 'handoff' ? `🤝 ${n.from} handed you a project` : n.type === 'task_done' ? `✓ ${n.from} finished your task` : n.type === 'mention' ? `${n.from} mentioned you` : n.type === 'dm' ? `Message from ${n.from}` : `New task from ${n.from}`;
+      const url = n.type === 'robo' ? 'index.html#assistant' : n.type === 'mention' || n.type === 'dm' ? 'chat.html' + (n.type === 'dm' ? '?dm=' + encodeURIComponent(n.from) : '') : 'index.html';
       showNote(title, (n.project ? n.project + ' — ' : '') + n.message, url, n.id);
     });
   }
@@ -591,10 +591,10 @@ window.ABCO = (() => {
             ${!team ? `<button type="button" class="link-btn" data-all ${data.unread || data.chatUnread ? '' : 'disabled'}>✓ Mark all read</button>` : ''}</div>
           ${!notifOn() ? '<button type="button" class="bell-enable" data-enable>🔔 Turn on pop-up notifications for this device</button>' : ''}
           <div class="bell-list">${!team ? todayBlock(data.today) : ''}${team && !everyone ? '<div class="muted pad">Loading…</div>' : list.length ? list.map(n => `<div class="bell-item ${n.read || team ? '' : 'unread'}" data-id="${esc(n.id)}">
-            <div class="bell-ico">${n.type === 'assistant_q' ? '🤖' : n.type === 'handoff' ? '🤝' : n.type === 'task_done' ? '✅' : n.type === 'mention' || n.type === 'dm' ? '💬' : '📌'}</div><div class="bell-main">
+            <div class="bell-ico">${n.type === 'robo' || n.type === 'assistant_q' ? '🤖' : n.type === 'handoff' ? '🤝' : n.type === 'task_done' ? '✅' : n.type === 'mention' || n.type === 'dm' ? '💬' : '📌'}</div><div class="bell-main">
             <div>${team
-              ? `<b>${esc(n.from)}</b> ${n.type === 'assistant_q' ? 'asked the assistant, referred to' : n.type === 'handoff' ? 'handed a project to' : n.type === 'task_done' ? 'finished a task for' : n.type === 'mention' ? 'mentioned' : n.type === 'dm' ? 'messaged' : 'gave a task to'} <b>${esc(n.to)}</b>${n.read ? '' : ' <span class="chip">not seen yet</span>'}`
-              : `<b>${esc(n.from)}</b> ${n.type === 'assistant_q' ? 'asked the assistant something he couldn\'t answer' : n.type === 'handoff' ? 'handed you a project' : n.type === 'task_done' ? 'finished a task you gave them' : n.type === 'mention' ? 'mentioned you' : n.type === 'dm' ? 'sent you a message' : 'assigned you a task'}`}${n.project ? ' · ' + projectLink(n.project) : ''}</div>
+              ? `<b>${esc(n.from)}</b> ${n.type === 'robo' ? 'sent a note to' : n.type === 'assistant_q' ? 'asked the assistant, referred to' : n.type === 'handoff' ? 'handed a project to' : n.type === 'task_done' ? 'finished a task for' : n.type === 'mention' ? 'mentioned' : n.type === 'dm' ? 'messaged' : 'gave a task to'} <b>${esc(n.to)}</b>${n.read ? '' : ' <span class="chip">not seen yet</span>'}`
+              : `<b>${esc(n.from)}</b> ${n.type === 'robo' ? 'has a note for you' : n.type === 'assistant_q' ? 'asked the assistant something he couldn\'t answer' : n.type === 'handoff' ? 'handed you a project' : n.type === 'task_done' ? 'finished a task you gave them' : n.type === 'mention' ? 'mentioned you' : n.type === 'dm' ? 'sent you a message' : 'assigned you a task'}`}${n.project ? ' · ' + projectLink(n.project) : ''}</div>
             <div class="bell-msg">${esc(n.message)}</div><div class="muted small">${esc(stamp(n.time))}</div>
             ${!team && n.type === 'task_assigned' && n.taskId ? `<div class="bell-act"><button type="button" class="btn-sm" data-done="${esc(n.taskId)}">✓ Mark task done</button></div>` : ''}</div>
             ${!team && !n.read ? '<button type="button" class="bell-read" data-read title="Mark as read">✓</button>' : ''}</div>`).join('')
@@ -624,6 +624,7 @@ window.ABCO = (() => {
         }));
         $$('.bell-item', p).forEach(it => it.addEventListener('click', async e => {
           const n = (view === 'all' ? everyone || [] : data.items).find(x => x.id === it.dataset.id);
+          if (n && n.type === 'robo' && !e.target.closest('a, button') && window.ABCO_BOT) setTimeout(() => window.ABCO_BOT.open(), 150);
           if (n && (n.type === 'mention' || n.type === 'dm') && !e.target.closest('a, button')) setTimeout(() => { location.href = 'chat.html' + (n.type === 'dm' ? '?dm=' + encodeURIComponent(n.from) : ''); }, 150);
           if (view === 'all' || !n || n.read) return;
           n.read = true; data.unread = Math.max(0, data.unread - 1); it.classList.remove('unread'); paint();
@@ -1554,8 +1555,8 @@ window.ABCO = (() => {
       if (!t) return '';
       const di = dueInfo(t.due, t.status === 'Open');
       return `<span class="chat-task ${t.status === 'Done' ? 'done' : ''}" data-task="${esc(id)}">📌 <b>${esc(t.text)}</b> → ${esc(t.assignedTo)}
-        ${t.status === 'Done' ? `<span class="ok-text">✓ done${t.completedBy ? ' by ' + esc(t.completedBy) : ''}</span>${t.doneNote ? ` “${esc(t.doneNote)}”` : ''}` : t.status === 'Removed' ? '<span class="muted">removed</span>' : `<span class="${di.cls}">${esc(di.label)}</span>`}
-        ${t.status === 'Open' && norm(t.assignedTo) === norm(me()) ? `<button type="button" class="btn-sm chat-done" data-task="${esc(id)}">✓ Done</button>` : ''}</span>`;
+        ${t.status === 'Done' ? `<span class="ok-text">✓ done${t.completedBy ? ' by ' + esc(t.completedBy) : ''}</span>${t.doneNote ? ` “${esc(t.doneNote)}”` : ''}` : `<span class="${di.cls}">${esc(di.label)}</span>`}
+        ${t.status === 'Open' && t.assignedTo === me() ? `<button type="button" class="btn-sm chat-done" data-task="${esc(id)}">✓ Complete</button>` : ''}</span>`;
     });
     h = h.replace(/#\[([^\]]+)\]/g, (m, p) => `<span class="chat-proj">#${projectLink(p.replace(/&amp;/g, '&').replace(/&#39;/g, "'").replace(/&quot;/g, '"'))}</span>`);
     const names = [...team, 'everyone', 'team', 'all'].filter(Boolean).sort((a, b) => b.length - a.length);
