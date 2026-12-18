@@ -14,7 +14,7 @@
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-title" content="ABCO" />
-  <link rel="stylesheet" href="styles.css?v=18" />
+  <link rel="stylesheet" href="styles.css?v=21" />
 </head>
 <body>
   <aside class="rail" aria-label="Main">
@@ -56,8 +56,8 @@
     </div>
   </main>
 
-  <script src="config.js?v=18"></script>
-  <script src="app.js?v=18"></script>
+  <script src="config.js?v=21"></script>
+  <script src="app.js?v=21"></script>
   <script>
   (() => {
     const A = ABCO, $ = A.$, $$ = A.$$, esc = A.esc;
@@ -99,17 +99,32 @@
       const more = q ? S.projectNames.filter(p => A.norm(p.name).includes(q) && !projs.some(x => x.name === p.name)).slice(0, 8) : [];
       $('#clist').innerHTML = `<div class="chat-sec">Team</div>${S.channels.filter(c => !q || A.norm(c.name).includes(q)).map(c => item(c.id, c.name, last(c.last), 'base')).join('')}
         <div class="chat-sec">Projects <button type="button" class="link-btn small" id="cnew">+ project chat</button></div>
-        ${projs.map(p => item(p.id, p.name, last(p.last), 'proj')).join('')}
+        ${projs.map(p => item(p.id, p.name, last(p.last), 'proj').replace(/<\/button>$/, `<span class="chat-hide" role="button" tabindex="0" data-hide="${esc(p.id)}" title="Hide from my list">✕</span></button>`)).join('')}
         ${more.map(p => item('p:' + p.board + '|' + p.name, p.name, 'start a chat', 'proj')).join('')}
         ${!projs.length && !more.length ? '<div class="muted small pad">No project chats yet. Write in a project\'s pop-up or click "+ project chat".</div>' : ''}
         <div class="chat-sec">Direct messages</div>${S.dms.filter(d => !q || A.norm(d.name).includes(q)).sort((a, b) => ((b.last || {}).time || '').localeCompare((a.last || {}).time || '') || a.name.localeCompare(b.name)).map(d => item(d.id, d.name, last(d.last), 'dm')).join('')}`;
-      $$('.chat-item', $('#clist')).forEach(b => b.addEventListener('click', () => go(b.dataset.c)));
+      $$('.chat-item', $('#clist')).forEach(b => b.addEventListener('click', e => { if (e.target.closest('.chat-hide')) return; go(b.dataset.c); }));
+      $$('.chat-hide', $('#clist')).forEach(x => { const f = e => { e.stopPropagation(); e.preventDefault(); hideChat(x.dataset.hide); }; x.addEventListener('click', f); x.addEventListener('keydown', e => { if (e.key === 'Enter') f(e); }); });
       $('#cnew').addEventListener('click', () => { $('#cq').value = ''; $('#cq').placeholder = 'Type a project name…'; $('#cq').focus(); });
+    }
+    async function hideChat(c) {
+      S.projects = S.projects.filter(p => p.id !== c);
+      if (channel === c) go('general'); else drawList();
+      try { await A.apiPost('chatHide', { channel: c }); A.toast('Hidden from your list — it comes back if someone writes in it.'); } catch (err) { A.toast(err.message, true); load(true); }
+    }
+    async function deleteChat(c) {
+      const n = S.messages.filter(m => m.channel === c).length;
+      if (!(await A.confirmBox(`Delete the "${nameOf(c)}" project chat for everyone? This removes ${n} message${n === 1 ? '' : 's'} from the chat. Files already saved to the project stay in its folder.`, 'Delete chat'))) return;
+      try {
+        A.busy($('#cDel'), true, 'Deleting…'); await A.apiPost('chatDeleteChannel', { channel: c });
+        S.projects = S.projects.filter(p => p.id !== c); A.toast('Project chat deleted.'); go('general');
+      } catch (err) { if ($('#cDel')) A.busy($('#cDel'), false); A.toast(err.message, true); }
     }
     function drawRoom() {
       const c = channel, nm = nameOf(c);
       $('#ctitle').innerHTML = c.indexOf('p:') === 0
-        ? `<div class="chat-title"># ${A.projectLink(nm, c.slice(2).split('|')[0])}</div><div class="muted small">Project chat — shows in this project's history too · <a href="tracking.html?project=${encodeURIComponent(nm)}">Full history</a></div>`
+        ? `<div class="chat-head-row"><div><div class="chat-title"># ${A.projectLink(nm, c.slice(2).split('|')[0])}</div><div class="muted small">Project chat — shows in this project's history too · <a href="tracking.html?project=${encodeURIComponent(nm)}">Full history</a></div></div>
+            <div class="chat-head-acts"><button type="button" class="btn btn-sm" id="cHide" title="Take it off your list. It comes back if someone writes in it.">Hide</button>${S.messages.some(m => m.channel === c) && (A.isAdmin() || S.messages.filter(m => m.channel === c).every(m => m.from === A.me())) ? '<button type="button" class="btn btn-sm danger" id="cDel" title="Delete every message in this project chat for everyone">🗑 Delete chat</button>' : ''}</div></div>`
         : c.indexOf('dm:') === 0 ? `<div class="chat-title">${A.avatar(nm)} ${esc(nm)}</div><div class="muted small">Only you and ${esc(nm)} can see this</div>`
         : `<div class="chat-title">💬 ${esc(nm)}</div><div class="muted small">${c === 'general' ? 'The whole team' : 'Team chat for ' + esc(nm)} · type @ for a person, # for a project</div>`;
       let day = '', prev = null;
@@ -127,6 +142,8 @@
         return out.join('');
       }).join('') : `<div class="chat-empty">${c.indexOf('p:') === 0 ? 'No messages about this project yet.' : 'No messages yet — say hello 👋'}</div>`;
       A.wireChatTasks($('#cmsgs'), () => load(true));
+      if ($('#cHide')) $('#cHide').addEventListener('click', () => hideChat(c));
+      if ($('#cDel')) $('#cDel').addEventListener('click', () => deleteChat(c));
       $$('.msg-del', $('#cmsgs')).forEach(b => b.addEventListener('click', async () => {
         if (!(await A.confirmBox('Remove this message for everyone?', 'Remove'))) return;
         try { await A.apiPost('chatDelete', { id: b.closest('.msg').dataset.id }); load(true); } catch (err) { A.toast(err.message, true); }

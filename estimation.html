@@ -14,7 +14,7 @@
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-title" content="ABCO" />
-  <link rel="stylesheet" href="styles.css?v=18" />
+  <link rel="stylesheet" href="styles.css?v=21" />
 </head>
 <body>
   <aside class="rail" aria-label="Main">
@@ -99,8 +99,8 @@
 
   </main>
 
-  <script src="config.js?v=18"></script>
-  <script src="app.js?v=18"></script>
+  <script src="config.js?v=21"></script>
+  <script src="app.js?v=21"></script>
   <script>
   (() => {
     const A = ABCO, I = A.icons, cfg = A.cfg, $ = A.$, $$ = A.$$, esc = A.esc, clean = A.clean;
@@ -353,6 +353,7 @@
       if (!box) return;
       const d = S.deals.find(x => x.row === +box.closest('.card').dataset.row);
       const key = box.dataset.flag;
+      if (key === 'proposalSent' && box.checked && PRE_SENT.includes(clean(d.stage))) { box.checked = false; markSent(d); return; }
       try {
         await saveDeal(d, { [key]: box.checked }, key === 'highPriority' ? (box.checked ? 'Marked high priority' : 'High priority removed') : 'Proposal Sent updated');
         d[key] = box.checked;
@@ -379,6 +380,7 @@
       const stage = col.dataset.stage;
       const d = S.deals.find(x => x.row === dragged);
       if (!d || stage.startsWith('⚠') || d.stage === stage) return;
+      if (clean(stage) === 'Proposal Sent') { markSent(d); return; }
       const prev = d.stage;
       d.stage = stage;
       renderKpis(); renderBoard();
@@ -387,6 +389,29 @@
         load(true);
       } catch (err) { d.stage = prev; renderKpis(); renderBoard(); A.toast(err.message, true); }
     });
+
+    /* Proposal Sent is a fact, like Pipedrive: the bid needs its amount first. Moving the card, ticking the box,
+       or picking the stage all go through here; the amount is asked for if it is missing, and the
+       stage + "Proposal sent" tick + amount are saved together. */
+    const PRE_SENT = ['New Lead', 'Takeoff in Progress', 'Takeoff Complete', 'Pricing', 'Proposal in Progress', 'Addendum Received', 'Revision Requested', ''];
+    const amountOk = v => +String(v || '').replace(/[^0-9.]/g, '') > 0;
+    async function askAmount(d) {
+      const v = await A.ask('Proposal sent — ' + d.name, {
+        label: 'Proposal amount ($)', placeholder: 'e.g. 48,500', value: d.amount ? String(d.amount) : '', okText: 'Mark as sent',
+        note: 'A bid can only be marked Proposal Sent once its amount is in.',
+        check: v => amountOk(v) ? '' : 'Enter the amount of the proposal (more than $0).',
+      });
+      return v == null ? null : String(v).replace(/[^0-9.]/g, '');
+    }
+    async function markSent(d, extra = {}) {
+      const changes = Object.assign({ stage: 'Proposal Sent', proposalSent: true }, extra);
+      if (!amountOk(changes.amount ?? d.amount)) { const a = await askAmount(d); if (a == null) return false; changes.amount = a; }
+      const prev = { stage: d.stage, proposalSent: d.proposalSent, amount: d.amount };
+      Object.assign(d, { stage: 'Proposal Sent', proposalSent: true, amount: +String(changes.amount ?? d.amount).replace(/[^0-9.]/g, '') || d.amount });
+      renderKpis(); renderBoard();
+      try { await saveDeal(d, changes, 'Marked Proposal Sent'); load(true); return true; }
+      catch (err) { Object.assign(d, prev); renderKpis(); renderBoard(); A.toast(err.message, true); return false; }
+    }
 
     async function saveDeal(d, changes, msg) {
       await A.ensureMe();
@@ -468,6 +493,11 @@
         const amt = String(fd.get('amount') ?? '').trim(); if (amt !== clean(d.amountText)) changes.amount = amt.replace(/[^0-9.]/g, '');
         ['proposalSent', 'highPriority'].forEach(k => { const v = f[k].checked; if (v !== !!d[k]) changes[k] = v; });
         if (!clean(changes.name ?? d.name)) return A.toast('Project name is required', true);
+        if (changes.proposalSent === true && PRE_SENT.includes(clean(changes.stage ?? d.stage))) changes.stage = 'Proposal Sent';
+        if (clean(changes.stage) === 'Proposal Sent') {
+          changes.proposalSent = true;
+          if (!amountOk(changes.amount ?? d.amount)) { A.toast('Add the proposal amount before marking it Proposal Sent.', true); f.amount.focus(); return; }
+        }
         if (!Object.keys(changes).length) return A.toast('Nothing changed');
         const btn = $('#saveDealBtn', m.el);
         try { A.busy(btn, true, 'Saving…'); await saveDeal(d, changes, 'Saved'); m.close(); load(true); }

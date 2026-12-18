@@ -14,7 +14,7 @@
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-title" content="ABCO" />
-  <link rel="stylesheet" href="styles.css?v=18" />
+  <link rel="stylesheet" href="styles.css?v=21" />
 </head>
 <body>
   <aside class="rail" aria-label="Main">
@@ -81,8 +81,8 @@
     <section id="tTeam" class="tab-panel panel hidden"><div id="teamRep"></div></section>
   </main>
 
-  <script src="config.js?v=18"></script>
-  <script src="app.js?v=18"></script>
+  <script src="config.js?v=21"></script>
+  <script src="app.js?v=21"></script>
   <script>
   (() => {
     const A = ABCO, $ = A.$, $$ = A.$$, esc = A.esc, clean = A.clean, norm = A.norm;
@@ -156,14 +156,17 @@
       const t = today(), m0 = t.slice(0, 8) + '01', inM = x => day(x) >= m0 && day(x) <= t;
       const ev = (types) => (S.activity || []).filter(a => types.includes(a.event) && inM(a.time));
       const uniq = l => [...new Set(l.map(a => norm(a.project)))];
-      const sent = uniq(ev(['sent'])), won = uniq(ev(['won']));
+      const sentEv = uniq(ev(['sent'])), won = uniq(ev(['won']));
+      // bids marked sent in the sheet before Dec 16 have no logged date: count them by Stage Since, or by the bid due date
+      const guessed = S.deals.filter(d => isSent(d) && !sentEv.includes(norm(d.name)) && inM(d.stageSince || d.dueIso)).map(d => norm(d.name));
+      const sent = sentEv.concat(guessed);
       const sentAll = ev(['sent']).filter((a, i, l) => l.findIndex(b => norm(b.project) === norm(a.project)) === i);
       const timed = sentAll.map(a => ({ a, d: S.deals.find(d => norm(d.name) === norm(a.project)) })).filter(x => x.d && x.d.dueIso);
       const onTime = timed.filter(x => day(x.a.time) <= x.d.dueIso).length;
       const open = S.deals.filter(d => !isSent(d));
       const st = (S.replies && S.replies.stats) || {};
       const k = [
-        ['Proposals sent this month', sent.length, ''],
+        ['Proposals sent this month', sent.length, '', guessed.length ? `${sentEv.length} logged when marked sent + ${guessed.length} marked sent in the sheet (dated by Stage Since or bid due date)` : ''],
         ['Sent on time', timed.length ? Math.round(onTime / timed.length * 100) + '%' : '—', timed.length && onTime < timed.length ? 'warn' : ''],
         ['Won this month', won.length, ''],
         ['Open bids', open.length, ''],
@@ -171,7 +174,7 @@
         ['$ in progress', money(S.projects.reduce((s, p) => s + (p.amount || 0), 0)), ''],
         ['Emails answered within 1 day', st.withinPct == null ? '—' : st.withinPct + '%', st.withinPct != null && st.withinPct < 90 ? 'warn' : ''],
       ];
-      $('#kpis').innerHTML = k.map(([l, v, c]) => `<a class="kpi-tile clickable ${c}" href="tracking.html" style="text-decoration:none;color:inherit" title="Open Tracking">
+      $('#kpis').innerHTML = k.map(([l, v, c, tip]) => `<a class="kpi-tile clickable ${c}" href="tracking.html" style="text-decoration:none;color:inherit" title="${esc(tip || 'Open Tracking')}">
         <div class="kpi-label">${esc(l)}</div><div class="kpi-value">${esc(v)}</div></a>`).join('');
     }
 

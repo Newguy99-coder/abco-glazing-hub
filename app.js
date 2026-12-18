@@ -192,13 +192,14 @@ window.ABCO = (() => {
     $$('[data-close]', back).forEach(b => b.addEventListener('click', close));
     return { el: back, close };
   }
-  function ask(title, { label = '', placeholder = '', type = 'text', required = true, okText = 'OK', textarea = false } = {}) {
+  function ask(title, { label = '', placeholder = '', type = 'text', required = true, okText = 'OK', textarea = false, value = '', note = '', check } = {}) {
     return new Promise(resolve => {
       let done = false;
       const m = modal(title, `<form class="stack">
           ${label ? `<label class="lbl">${esc(label)}</label>` : ''}
           ${textarea ? `<textarea name="v" rows="4" placeholder="${esc(placeholder)}"></textarea>`
-                     : `<input name="v" type="${type}" placeholder="${esc(placeholder)}" autocomplete="off" />`}
+                     : `<input name="v" type="${type}" placeholder="${esc(placeholder)}" value="${esc(value)}" autocomplete="off" />`}
+          ${note ? `<div class="muted small">${esc(note)}</div>` : ''}<div class="ask-err danger-text small" hidden></div>
           <div class="modal-actions"><button type="button" data-close>Cancel</button><button class="btn-primary">${esc(okText)}</button></div>
         </form>`, { onClose: () => { if (!done) resolve(null); } });
       const f = $('form', m.el);
@@ -206,7 +207,9 @@ window.ABCO = (() => {
       f.addEventListener('submit', e => {
         e.preventDefault();
         const v = f.v.value.trim();
-        if (required && !v) return;
+        if (required && !v && !check) return;
+        const bad = check ? check(v) : '';
+        if (bad) { const er = $('.ask-err', m.el); er.textContent = bad; er.hidden = false; f.v.focus(); return; }
         done = true; m.close(); resolve(v);
       });
     });

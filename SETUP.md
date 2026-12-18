@@ -123,3 +123,19 @@ Install: paste Code.gs → Deploy → New version; upload all .html, app.js, sty
 - **Hub:** "Team notes" is now "Latest updates" (team chat updates from the last 2 weeks, with the projects they name and any files). New "Team report" tab. The Team tasks table is now a one-line "Team today" strip (tap a person to open their Tracking activity). "Old bids to clean up" is one line until you press Review.
 - Welcome screen is personal: greeting by time of day, the person's first name, a line for their team (Estimation / Project Management / others) and the day (Monday, Thursday report day, Friday, weekends), and the date. It changes day to day and differs between people.
 - Version bumped to v18 (sw abco-v18, ?v=18). Code.gs changed — paste it and Deploy → New version.
+
+## Dec 16 — project chats: hide / delete, slimmer list scrollbar (v19)
+- Hover a project chat in the list and press ✕, or open it and press **Hide**: it leaves *your* list only, and comes back if someone writes in it.
+- **🗑 Delete chat** (admins, or whoever wrote every message in it): removes the whole project chat for everyone. Rows are only marked removed in the Team Chat tab (column I), and files saved to the project stay in its Drive folder.
+- The chat list scrollbar is thin and no longer crowds the names.
+- Code.gs changed (chatHide, chatDeleteChannel) — paste it and Deploy → New version.
+
+## Dec 16 — "Proposals sent this month" fix (v20)
+- Why it showed 0: the tile counts "sent" entries in the Activity Log, and those were only written when a bid was marked sent **on the site**. The team marks bids sent straight in the Priority List (column B tick or column T stage), so nothing was logged. Also, the Hub only loaded the last 14 days of activity.
+- Fix: the sheet edit trigger (`onEdit`, which already turned names typed in the sheet into New Leads) now also logs sheet edits to column B (Proposal Sent tick) and column T (Pipeline Stage) to the Activity Log, with who did it, and stamps Stage Since (column Y). Nothing to install — it runs as soon as the new Code.gs is saved.
+- The Hub now loads activity from the 1st of the month. Bids marked sent in the sheet before this fix are counted by Stage Since, or by their bid due date if that is all there is (hover the tile to see the split).
+
+## Dec 18 — Proposal Sent works like Pipedrive (v21)
+- Moving a card to **Proposal Sent**, ticking the card's "Proposal sent" box, or picking the stage in the details all do the same thing: stage = Proposal Sent, the box is ticked, it is logged as sent (counts on the Hub, Tracking and reports).
+- The amount is required. If the bid has no amount, a box asks for it before the move; Cancel leaves the card where it was. The back end refuses it too, so it can't be skipped.
+- In the sheet: setting Pipeline Stage to Proposal Sent also ticks column B; if the amount is empty, the amount cell gets a note to fill it in (a sheet edit can't be blocked).

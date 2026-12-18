@@ -1026,3 +1026,19 @@ body.lite { padding: 0 0 calc(64px + env(safe-area-inset-bottom)) 0 !important; 
 .stale-line { display: flex; align-items: center; justify-content: space-between; gap: 0.75rem; flex-wrap: wrap; }
 .up-item { display: flex; gap: 0.6rem; }
 .up-main { flex: 1; min-width: 0; }
+
+/* Chat list: thin scrollbar that doesn't crowd the names; hide / delete project chats (Dec 16) */
+.chat-list { scrollbar-width: thin; scrollbar-color: color-mix(in srgb, var(--muted) 45%, transparent) transparent; scrollbar-gutter: stable; padding-right: 0.25rem; }
+.chat-list::-webkit-scrollbar { width: 6px; }
+.chat-list::-webkit-scrollbar-track { background: transparent; }
+.chat-list::-webkit-scrollbar-thumb { background: color-mix(in srgb, var(--muted) 40%, transparent); border-radius: 6px; }
+.chat-list::-webkit-scrollbar-thumb:hover { background: color-mix(in srgb, var(--muted) 70%, transparent); }
+.chat-item { position: relative; }
+.chat-hide { opacity: 0; flex: none; width: 22px; height: 22px; display: inline-grid; place-items: center; border-radius: 6px; font-size: 0.75rem; color: var(--muted); }
+.chat-item:hover .chat-hide, .chat-item:focus-within .chat-hide { opacity: 1; }
+.chat-hide:hover { background: var(--card); color: var(--danger, #c0392b); }
+@media (hover: none) { .chat-hide { opacity: 0.55; } }
+#ctitle { flex: 1; min-width: 0; }
+.chat-head-row { width: 100%; display: flex; justify-content: space-between; align-items: flex-start; gap: 0.75rem; flex-wrap: wrap; }
+.chat-head-acts { display: flex; gap: 0.4rem; }
+.btn.danger { color: var(--danger, #c0392b); border-color: color-mix(in srgb, var(--danger, #c0392b) 40%, transparent); }
