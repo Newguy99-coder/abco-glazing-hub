@@ -216,6 +216,7 @@
       chips.appendChild(b);
     });
     chips.hidden = !chips.children.length;
+    scroll();   // showing or hiding the chips resizes the log, so keep the newest message in view
   }
   function typing(on) {
     let t = log.querySelector('.bot-typing');
