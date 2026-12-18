@@ -1,8 +1,8 @@
 // ABCO Team app: keeps the site's own files on the phone so it opens fast, and always tries the
 // network first so updates show up straight away. Data calls (Google Apps Script) are never cached.
-const CACHE = 'abco-v21';
+const CACHE = 'abco-v22';
 const SHELL = ['lite.html', 'index.html', 'login.html', 'chat.html', 'estimation.html', 'pm.html', 'calendar.html', 'tracking.html', 'files.html',
-  'users.html', 'app.js', 'styles.css', 'config.js', 'logo.webp', 'logo-light.webp', 'icon-192.png'];
+  'users.html', 'app.js', 'assistant.js', 'styles.css', 'config.js', 'logo.webp', 'logo-light.webp', 'icon-192.png'];
 // cache: 'reload' = straight from the server, never an older copy the browser kept
 self.addEventListener('install', e => { e.waitUntil(caches.open(CACHE).then(c => c.addAll(SHELL.map(u => new Request(u, { cache: 'reload' })))).catch(() => {})); self.skipWaiting(); });
 self.addEventListener('activate', e => {

@@ -15,6 +15,35 @@
   <meta name="mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-title" content="ABCO" />
   <link rel="stylesheet" href="styles.css?v=21" />
+  <style id="hub-top-css">
+    /* hub header + month stats (Dec 18 reshape) */
+    .hub-hero { display: grid; grid-template-columns: minmax(220px, 1fr) minmax(0, 2.4fr); align-items: stretch; gap: 1.2rem; padding: 1.1rem 1.2rem; }
+    .hello { display: flex; flex-direction: column; justify-content: center; gap: .15rem; }
+    .hello-sum { margin-top: .45rem; font-size: .92rem; color: var(--text); }
+    .hello-sum b { color: var(--heading); }
+    .today-cards { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: .6rem; }
+    .today-card { display: flex; align-items: center; gap: .7rem; padding: .7rem .8rem; border-radius: 12px; text-decoration: none; color: var(--text);
+      background: var(--card); border: 1px solid var(--border); border-left: 4px solid var(--border-strong); transition: transform .12s, box-shadow .12s; }
+    .today-card:hover { transform: translateY(-1px); box-shadow: var(--shadow-sm); }
+    .tc-n { font-size: 1.7rem; font-weight: 700; line-height: 1; min-width: 1.6ch; text-align: center; color: var(--heading); }
+    .tc-t { display: flex; flex-direction: column; min-width: 0; }
+    .tc-t b { font-size: .85rem; color: var(--heading); font-weight: 600; }
+    .tc-t small { font-size: .74rem; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .today-card.warn { border-left-color: var(--warn); background: var(--warn-soft); } .today-card.warn .tc-n { color: var(--warn); }
+    .today-card.danger { border-left-color: var(--danger); background: var(--danger-soft); } .today-card.danger .tc-n { color: var(--danger); }
+    .today-card.info { border-left-color: var(--info); } .today-card.info .tc-n { color: var(--info); }
+    .today-card.clear { opacity: .75; } .today-card.clear .tc-n { color: var(--ok); font-size: 1.3rem; }
+    .hub-kpis { display: grid; grid-template-columns: 4fr 2fr 1.15fr; gap: .8rem; overflow: visible; background: none; border: 0; box-shadow: none; padding: 0; }
+    .kpi-group { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); box-shadow: var(--shadow-sm); overflow: hidden; min-width: 0; }
+    .kpi-group-h { font-size: .7rem; font-weight: 700; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); padding: .6rem 1rem 0; }
+    .kpi-row { display: flex; }
+    .kpi-row .kpi-tile { flex: 1 1 0; min-width: 0; text-decoration: none; color: inherit; padding: .35rem 1rem .75rem; }
+    .kpi-sub { font-size: .74rem; color: var(--muted); margin-top: .1rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .kpi-tile.good .kpi-value { color: var(--ok); }
+    @media (max-width: 1250px) { .hub-hero { grid-template-columns: minmax(0, 1fr); } .hub-kpis { grid-template-columns: 1fr 1fr; } .g-est { grid-column: 1 / -1; } }
+    @media (max-width: 720px) { .today-cards { grid-template-columns: repeat(2, minmax(0, 1fr)); } .today-card { padding: .6rem; gap: .5rem; } .tc-n { font-size: 1.4rem; } .tc-t small { white-space: normal; } .hub-kpis { grid-template-columns: 1fr; }
+      .g-est .kpi-row { flex-wrap: wrap; } .g-est .kpi-tile { flex: 1 1 45%; border-right: 0; } }
+  </style>
 </head>
 <body>
   <aside class="rail" aria-label="Main">
@@ -82,7 +111,8 @@
   </main>
 
   <script src="config.js?v=21"></script>
-  <script src="app.js?v=21"></script>
+  <script src="app.js?v=22"></script>
+  <script src="assistant.js?v=22" defer></script>
   <script>
   (() => {
     const A = ABCO, $ = A.$, $$ = A.$$, esc = A.esc, clean = A.clean, norm = A.norm;
@@ -135,47 +165,88 @@
       const me = A.me() || 'there', h = new Date().getHours();
       const hi = h < 12 ? 'Good morning' : h < 17 ? 'Good afternoon' : 'Good evening';
       const t = today(), tmr = A.addDays(t, 1);
-      const myTasks = S.reminders.filter(r => r.status === 'Open' && norm(r.assignedTo) === norm(A.me()) && r.due && day(r.due) <= t);
+      const mine = S.reminders.filter(r => r.status === 'Open' && norm(r.assignedTo) === norm(A.me()) && r.due);
+      const dueToday = mine.filter(r => day(r.due) === t).length, overdue = mine.filter(r => day(r.due) < t).length;
       const myBids = S.deals.filter(d => !isSent(d) && norm(d.estimator) === norm(A.me()) && (d.dueIso === t || d.dueIso === tmr));
       const teamBids = S.deals.filter(d => !isSent(d) && d.dueIso === t);
-      const waiting = mineWaiting();
-      const bits = [
-        myTasks.length ? `<a href="#nextUp" class="hero-chip warn">${myTasks.length} task${myTasks.length > 1 ? 's' : ''} due today</a>` : '<span class="hero-chip ok">No tasks due today</span>',
-        myBids.length ? `<a href="#coming" class="hero-chip">${myBids.length} of your bids due today/tomorrow</a>` : '',
-        teamBids.length ? `<a href="#coming" class="hero-chip">${teamBids.length} team bid${teamBids.length > 1 ? 's' : ''} due today</a>` : '',
-        waiting.length ? `<a href="#replies" class="hero-chip ${waiting.some(r => r.ageH > 24) ? 'danger' : 'warn'}">${waiting.length} email${waiting.length > 1 ? 's' : ''} waiting on your reply</a>` : '',
-        S.replies.late ? `<a href="#replies" class="hero-chip danger">${S.replies.late} team email${S.replies.late > 1 ? 's' : ''} over 1 day</a>` : '',
-      ].filter(Boolean);
-      $('#hero').innerHTML = `<div><div class="hero-hi">${hi}, ${esc(me)}</div>
-        <div class="muted">${new Date().toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric' })}</div></div>
-        <div class="hero-chips">${bits.join('')}</div>`;
+      const waiting = mineWaiting(), late = (S.replies && S.replies.late) || 0;
+      const card = (href, n, label, sub, tone) => `<a class="today-card ${n ? tone : 'clear'}" href="${href}">
+          <span class="tc-n">${n || '✓'}</span><span class="tc-t"><b>${esc(label)}</b><small>${esc(sub)}</small></span></a>`;
+      const cards = [
+        card('#nextUp', dueToday + overdue, 'Your tasks', overdue ? `${dueToday} due today · ${overdue} overdue` : dueToday ? 'due today' : 'nothing due today', overdue ? 'danger' : 'warn'),
+        card('#coming', teamBids.length, 'Bids due today', myBids.length ? `${myBids.length} yours by tomorrow` : teamBids.length ? 'whole team' : 'none today', 'info'),
+        card('#replies', waiting.length, 'Emails waiting on you', waiting.length ? 'oldest ' + ageTxt(waiting[0].ageH) : 'all answered', waiting.some(r => r.ageH > 24) ? 'danger' : 'warn'),
+        card('#replies', late, 'Team emails over 1 day', late ? 'still no reply' : 'none late', 'danger'),
+      ];
+      const need = dueToday + overdue + waiting.length;
+      $('#hero').innerHTML = `<div class="hello"><div class="hero-hi">${hi}, ${esc(me)}</div>
+          <div class="muted">${new Date().toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric' })}</div>
+          <div class="hello-sum">${need ? `<b>${need}</b> thing${need > 1 ? 's' : ''} need${need > 1 ? '' : 's'} you today.` : 'Nothing urgent on your plate. 👍'}</div></div>
+        <div class="today-cards">${cards.join('')}</div>`;
     }
 
     /* ---------- this month at a glance ---------- */
     function renderKpis() {
-      const t = today(), m0 = t.slice(0, 8) + '01', inM = x => day(x) >= m0 && day(x) <= t;
-      const ev = (types) => (S.activity || []).filter(a => types.includes(a.event) && inM(a.time));
-      const uniq = l => [...new Set(l.map(a => norm(a.project)))];
-      const sentEv = uniq(ev(['sent'])), won = uniq(ev(['won']));
-      // bids marked sent in the sheet before Dec 16 have no logged date: count them by Stage Since, or by the bid due date
-      const guessed = S.deals.filter(d => isSent(d) && !sentEv.includes(norm(d.name)) && inM(d.stageSince || d.dueIso)).map(d => norm(d.name));
-      const sent = sentEv.concat(guessed);
-      const sentAll = ev(['sent']).filter((a, i, l) => l.findIndex(b => norm(b.project) === norm(a.project)) === i);
-      const timed = sentAll.map(a => ({ a, d: S.deals.find(d => norm(d.name) === norm(a.project)) })).filter(x => x.d && x.d.dueIso);
-      const onTime = timed.filter(x => day(x.a.time) <= x.d.dueIso).length;
-      const open = S.deals.filter(d => !isSent(d));
-      const st = (S.replies && S.replies.stats) || {};
-      const k = [
-        ['Proposals sent this month', sent.length, '', guessed.length ? `${sentEv.length} logged when marked sent + ${guessed.length} marked sent in the sheet (dated by Stage Since or bid due date)` : ''],
-        ['Sent on time', timed.length ? Math.round(onTime / timed.length * 100) + '%' : '—', timed.length && onTime < timed.length ? 'warn' : ''],
-        ['Won this month', won.length, ''],
-        ['Open bids', open.length, ''],
-        ['Active projects', S.projects.length, ''],
-        ['$ in progress', money(S.projects.reduce((s, p) => s + (p.amount || 0), 0)), ''],
-        ['Emails answered within 1 day', st.withinPct == null ? '—' : st.withinPct + '%', st.withinPct != null && st.withinPct < 90 ? 'warn' : ''],
-      ];
-      $('#kpis').innerHTML = k.map(([l, v, c, tip]) => `<a class="kpi-tile clickable ${c}" href="tracking.html" style="text-decoration:none;color:inherit" title="${esc(tip || 'Open Tracking')}">
-        <div class="kpi-label">${esc(l)}</div><div class="kpi-value">${esc(v)}</div></a>`).join('');
+      const t = today(), m0 = t.slice(0, 8) + '01', inM = x => !!x && day(x) >= m0 && day(x) <= t;
+      const month = new Date().toLocaleDateString('en-US', { month: 'long' });
+      const ev = types => (S.activity || []).filter(a => types.includes(a.event) && inM(a.time));
+      const dealOf = n => S.deals.find(d => norm(d.name) === norm(n));
+      const pct = (a, b) => b ? Math.round(a / b * 100) : null;
+      const tone = p => p == null ? '' : p < 70 ? 'danger' : p < 90 ? 'warn' : 'good';
+
+      // Proposals sent: one per bid. Date = when it was logged as sent, else the sheet's Stage Since.
+      // Bids marked sent before logging started (Dec 16) with no Stage Since are counted by due date but have no send date.
+      const sent = {};
+      ev(['sent']).forEach(a => { const k = norm(a.project); if (!sent[k] || day(a.time) < sent[k].on) sent[k] = { name: a.project, on: day(a.time) }; });
+      S.deals.filter(d => isSent(d) && !sent[norm(d.name)]).forEach(d => {
+        if (inM(d.stageSince)) sent[norm(d.name)] = { name: d.name, on: day(d.stageSince) };
+        else if (!d.stageSince && inM(d.dueIso)) sent[norm(d.name)] = { name: d.name, on: '' };
+      });
+      const sentL = Object.values(sent);
+      const timed = sentL.map(s => ({ s, d: dealOf(s.name) })).filter(x => x.s.on && x.d && x.d.dueIso);
+      const onTime = timed.filter(x => x.s.on <= x.d.dueIso).length, onPct = pct(onTime, timed.length);
+      const undated = sentL.length - timed.length;
+
+      // Won: "Won → Project Management" moves, plus projects added straight to Project Management this month
+      const wonEv = ev(['won']).filter((a, i, l) => l.findIndex(b => norm(b.project) === norm(a.project)) === i);
+      const wonPm = new Set(wonEv.map(a => norm(a.to || a.project)));
+      const newPm = S.projects.filter(p => inM(p.started) && !wonPm.has(norm(p.name)));
+      const wonN = wonEv.length + newPm.length;
+      const wonAmt = wonEv.reduce((s, a) => s + (Number(a.amount) || 0), 0) + newPm.reduce((s, p) => s + (p.amount || 0), 0);
+
+      const open = S.deals.filter(d => !isSent(d)), pastDue = open.filter(d => d.dueIso && d.dueIso < t).length;
+      const week = A.addDays(t, 7), dueWeek = open.filter(d => d.dueIso && d.dueIso >= t && d.dueIso <= week).length;
+      const P = S.projects, hold = P.filter(p => /hold|block/i.test(p.stage || '')).length;
+      const total = P.reduce((s, p) => s + (p.amount || 0), 0), noAmt = P.filter(p => !p.amount).length;
+
+      // Replies: answered in the last 30 days, and unanswered emails already past 1 day count as misses
+      const st = (S.replies && S.replies.stats) || {}, ans = st.answered || 0;
+      const within = st.withinPct == null ? 0 : Math.round(st.withinPct * ans / 100);
+      const missed = ((S.replies && S.replies.waiting) || []).filter(r => r.ageH > 24 && r.ageH <= 30 * 24).length;
+      const rPct = pct(within, ans + missed);
+
+      const tile = (href, label, value, sub, cls, tip) => `<a class="kpi-tile clickable ${cls || ''}" href="${href}" title="${esc(tip || '')}">
+          <div class="kpi-label">${esc(label)}</div><div class="kpi-value">${esc(value)}</div>${sub ? `<div class="kpi-sub">${esc(sub)}</div>` : ''}</a>`;
+      const group = (title, tiles, cls) => `<div class="kpi-group ${cls}"><div class="kpi-group-h">${esc(title)}</div><div class="kpi-row">${tiles.join('')}</div></div>`;
+      $('#kpis').innerHTML = [
+        group('Estimating · ' + month, [
+          tile('tracking.html?v=est', 'Proposals sent', sentL.length, undated ? `${undated} with no send date` : 'this month', '',
+            'One per bid: logged when marked sent, else dated by Stage Since' + (undated ? '. Bids marked sent before Dec 16 with no Stage Since are counted by their due date.' : '')),
+          tile('tracking.html?v=est', 'Sent on time', onPct == null ? 'n/a' : onPct + '%', timed.length ? `${onTime} of ${timed.length} by the due date` : 'no sends with a date yet', tone(onPct),
+            'Send date on or before the bid due date. Only bids with both dates count.'),
+          tile('tracking.html?v=est', 'Won', wonN, wonAmt ? money(wonAmt) : 'this month', wonN ? 'good' : '', 'Won → Project Management this month, plus projects added straight to Project Management'),
+          tile('estimation.html', 'Open bids', open.length, [pastDue ? pastDue + ' past due' : '', dueWeek ? dueWeek + ' due in 7 days' : ''].filter(Boolean).join(' · '), pastDue ? 'warn' : '',
+            'Bids on the board not yet marked Proposal Sent'),
+        ], 'g-est'),
+        group('Projects', [
+          tile('pm.html', 'Active projects', P.length, hold ? hold + ' on hold' : '', ''),
+          tile('pm.html', '$ in progress', money(total), noAmt ? noAmt + ' with no amount' : '', '', 'Sum of the Amount column in Project Management'),
+        ], 'g-pm'),
+        group('Email replies · 30 days', [
+          tile('tracking.html?v=replies', 'Answered within 1 day', rPct == null ? 'n/a' : rPct + '%', ans + missed ? `${within} of ${ans + missed}${missed ? ' · ' + missed + ' still waiting' : ''}` : '', tone(rPct),
+            'Project emails from customers and vendors. Emails still waiting after 1 day count as missed.'),
+        ], 'g-mail'),
+      ].join('');
     }
 
     /* ---------- emails waiting on our reply (the 1-day rule, no pop-ups) ---------- */
