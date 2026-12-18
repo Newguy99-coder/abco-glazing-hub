@@ -22,17 +22,19 @@
     .hello-sum { margin-top: .45rem; font-size: .92rem; color: var(--text); }
     .hello-sum b { color: var(--heading); }
     .today-cards { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: .6rem; }
-    .today-card { display: flex; align-items: center; gap: .7rem; padding: .7rem .8rem; border-radius: 12px; text-decoration: none; color: var(--text);
+    .today-card { font: inherit; text-align: left; cursor: pointer; width: 100%; position: relative; display: flex; align-items: center; gap: .7rem; padding: .7rem .8rem; border-radius: 12px; text-decoration: none; color: var(--text);
       background: var(--card); border: 1px solid var(--border); border-left: 4px solid var(--border-strong); transition: transform .12s, box-shadow .12s; }
     .today-card:hover { transform: translateY(-1px); box-shadow: var(--shadow-sm); }
     .tc-n { font-size: 1.7rem; font-weight: 700; line-height: 1; min-width: 1.6ch; text-align: center; color: var(--heading); }
+    .tc-go { margin-left: auto; font-size: 1.3rem; color: var(--muted); opacity: .6; }
+    .today-card:hover .tc-go { opacity: 1; }
     .tc-t { display: flex; flex-direction: column; min-width: 0; }
     .tc-t b { font-size: .85rem; color: var(--heading); font-weight: 600; }
     .tc-t small { font-size: .74rem; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
     .today-card.warn { border-left-color: var(--warn); background: var(--warn-soft); } .today-card.warn .tc-n { color: var(--warn); }
     .today-card.danger { border-left-color: var(--danger); background: var(--danger-soft); } .today-card.danger .tc-n { color: var(--danger); }
     .today-card.info { border-left-color: var(--info); } .today-card.info .tc-n { color: var(--info); }
-    .today-card.clear { opacity: .75; } .today-card.clear .tc-n { color: var(--ok); font-size: 1.3rem; }
+    .today-card.clear { opacity: .75; cursor: default; } .today-card.clear .tc-n { color: var(--ok); font-size: 1.3rem; }
     .hub-kpis { display: grid; grid-template-columns: 4fr 2fr 1.15fr; gap: .8rem; overflow: visible; background: none; border: 0; box-shadow: none; padding: 0; }
     .kpi-group { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); box-shadow: var(--shadow-sm); overflow: hidden; min-width: 0; }
     .kpi-group-h { font-size: .7rem; font-weight: 700; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); padding: .6rem 1rem 0; }
@@ -111,8 +113,8 @@
   </main>
 
   <script src="config.js?v=21"></script>
-  <script src="app.js?v=22"></script>
-  <script src="assistant.js?v=22" defer></script>
+  <script src="app.js?v=23"></script>
+  <script src="assistant.js?v=23" defer></script>
   <script>
   (() => {
     const A = ABCO, $ = A.$, $$ = A.$$, esc = A.esc, clean = A.clean, norm = A.norm;
@@ -151,7 +153,7 @@
       if (!S) return;
       renderHero(); renderKpis(); renderReplies(); renderStale(); renderAttention(); renderComing(); renderHappened(); renderNotes(); renderWeekly();
       renderTeamToday();
-      if (!$('#nextUp')._nx) A.mountNextUp($('#nextUp'), { title: 'Your tasks', limit: 8 }); else $('#nextUp')._redraw();
+      if (!$('#nextUp')._nx) { A.mountNextUp($('#nextUp'), { title: 'Your tasks', limit: 8 }); $('#nextUp').addEventListener('tasks-changed', () => load(true)); } else $('#nextUp')._redraw();
     }
 
     /* ---------- hello + today's summary ---------- */
@@ -170,19 +172,51 @@
       const myBids = S.deals.filter(d => !isSent(d) && norm(d.estimator) === norm(A.me()) && (d.dueIso === t || d.dueIso === tmr));
       const teamBids = S.deals.filter(d => !isSent(d) && d.dueIso === t);
       const waiting = mineWaiting(), late = (S.replies && S.replies.late) || 0;
-      const card = (href, n, label, sub, tone) => `<a class="today-card ${n ? tone : 'clear'}" href="${href}">
-          <span class="tc-n">${n || '✓'}</span><span class="tc-t"><b>${esc(label)}</b><small>${esc(sub)}</small></span></a>`;
+      const card = (go, n, label, sub, tone) => `<button type="button" class="today-card ${n ? tone : 'clear'}" data-go="${go}" title="${n ? 'Open the list' : 'Nothing here right now'}">
+          <span class="tc-n">${n || '✓'}</span><span class="tc-t"><b>${esc(label)}</b><small>${esc(sub)}</small></span><span class="tc-go" aria-hidden="true">›</span></button>`;
       const cards = [
-        card('#nextUp', dueToday + overdue, 'Your tasks', overdue ? `${dueToday} due today · ${overdue} overdue` : dueToday ? 'due today' : 'nothing due today', overdue ? 'danger' : 'warn'),
-        card('#coming', teamBids.length, 'Bids due today', myBids.length ? `${myBids.length} yours by tomorrow` : teamBids.length ? 'whole team' : 'none today', 'info'),
-        card('#replies', waiting.length, 'Emails waiting on you', waiting.length ? 'oldest ' + ageTxt(waiting[0].ageH) : 'all answered', waiting.some(r => r.ageH > 24) ? 'danger' : 'warn'),
-        card('#replies', late, 'Team emails over 1 day', late ? 'still no reply' : 'none late', 'danger'),
+        card('tasks', dueToday + overdue, 'Your tasks', overdue ? `${dueToday} due today · ${overdue} overdue` : dueToday ? 'due today' : 'nothing due today', overdue ? 'danger' : 'warn'),
+        card('bids', teamBids.length, 'Bids due today', myBids.length ? `${myBids.length} yours by tomorrow` : teamBids.length ? 'whole team' : 'none today', 'info'),
+        card('mymail', waiting.length, 'Emails waiting on you', waiting.length ? 'oldest ' + ageTxt(waiting[0].ageH) : 'all answered', waiting.some(r => r.ageH > 24) ? 'danger' : 'warn'),
+        card('teammail', late, 'Team emails over 1 day', late ? 'still no reply' : 'none late', 'danger'),
       ];
       const need = dueToday + overdue + waiting.length;
       $('#hero').innerHTML = `<div class="hello"><div class="hero-hi">${hi}, ${esc(me)}</div>
           <div class="muted">${new Date().toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric' })}</div>
           <div class="hello-sum">${need ? `<b>${need}</b> thing${need > 1 ? 's' : ''} need${need > 1 ? '' : 's'} you today.` : 'Nothing urgent on your plate. 👍'}</div></div>
         <div class="today-cards">${cards.join('')}</div>`;
+      $$('#hero [data-go]').forEach(b => b.addEventListener('click', () => openToday(b.dataset.go)));
+    }
+
+    /* ---------- Today cards: each opens exactly the items it counts ---------- */
+    function openToday(go) {
+      const t = today(), tmr = A.addDays(t, 1);
+      if (go === 'teammail') { location.href = 'tracking.html?v=replies'; return; }
+      if (go === 'tasks') {
+        const m = A.modal('Your tasks: due today and overdue', '<div id="todayTasks"></div><div class="modal-actions"><a class="btn" href="calendar.html">Open Calendar</a><button type="button" data-close>Close</button></div>', { wide: true });
+        const box = $('#todayTasks', m.el); box._st = { mine: true, done: false };
+        A.renderReminders(box, { reminders: S.reminders, filter: r => norm(r.assignedTo) === norm(A.me()) && r.due && day(r.due) <= t,
+          emptyText: 'Nothing due today. 👍', onChange: () => { $('#nextUp')._redraw && $('#nextUp')._redraw(); load(true).then(() => box.isConnected && A.renderReminders(box, { reminders: S.reminders, filter: r => norm(r.assignedTo) === norm(A.me()) && r.due && day(r.due) <= t, emptyText: 'All done for today. 👍' })); } });
+        $$('.seg', box).forEach(x => x.classList.add('hidden'));
+        return;
+      }
+      if (go === 'bids') {
+        const list = S.deals.filter(d => !isSent(d) && (d.dueIso === t || (d.dueIso === tmr && norm(d.estimator) === norm(A.me()))))
+          .sort((a, b) => a.dueIso.localeCompare(b.dueIso) || (a.estimator || '').localeCompare(b.estimator || ''));
+        A.modal('Bids due today', `${list.length ? list.map(d => `<div class="rw-item"><span class="rw-age">${d.dueIso === t ? 'Today' : 'Tmrw'}</span>
+            <div class="rw-main"><div class="rw-subj">${A.projectLink(d.name, 'Estimation')}</div><div class="muted small">${esc([d.estimator || 'Unassigned', d.gc, d.due].filter(Boolean).join(' · '))}</div></div></div>`).join('')
+          : '<div class="muted pad">No bids due today. 👍</div>'}
+          <div class="modal-actions"><a class="btn" href="estimation.html">Open Estimation</a><button type="button" data-close>Close</button></div>`, { wide: true });
+        return;
+      }
+      if (go === 'mymail') {
+        const list = mineWaiting();
+        A.modal('Emails waiting on your reply', `<div class="muted small" style="margin-bottom:.5rem">Oldest first. Reply within 1 day, or mark the ones that need no answer.</div>
+          ${list.length ? list.map(r => `<div class="rw-item ${r.ageH > 24 ? 'late' : r.ageH > 12 ? 'soon' : ''}"><span class="rw-age">${esc(ageTxt(r.ageH))}</span>
+            <div class="rw-main"><div class="rw-subj">${esc(r.subject)}</div><div class="muted small">${esc((r.from || '').replace(/<.*>/, '').replace(/"/g, ''))} · ${A.projectLink(r.project, r.board)}</div></div></div>`).join('')
+          : '<div class="muted pad">Nothing waiting on you. 👍</div>'}
+          <div class="modal-actions"><a class="btn" href="tracking.html?v=replies&who=${encodeURIComponent(A.me())}">Open in Tracking</a><button type="button" data-close>Close</button></div>`, { wide: true });
+      }
     }
 
     /* ---------- this month at a glance ---------- */
@@ -280,7 +314,7 @@
         const mine = R.filter(r => norm(r.assignedTo) === norm(n));
         const plan = mine.filter(r => r.status === 'Open' && r.due && day(r.due) === today).length;
         const late = mine.filter(r => r.status === 'Open' && r.due && A.dueInfo(r.due).when < new Date()).length;
-        const done = mine.filter(r => r.status !== 'Open' && day(r.completedAt) === today).length;
+        const done = mine.filter(r => r.status === 'Done' && day(r.completedAt) === today).length;
         const did = acts.filter(a => norm(a.person) === norm(n)).length + ups.filter(u => norm(u.from) === norm(n)).length;
         return { n, plan, late, done, did };
       });

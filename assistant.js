@@ -63,6 +63,13 @@
   .bot-confirm .row{display:flex;gap:8px;margin-top:8px;justify-content:flex-end}
   .bot-confirm .row button{min-height:36px}
   .bot-confirm.done{opacity:.6}
+  .bot-choices{align-self:stretch;display:flex;flex-wrap:wrap;gap:6px}
+  .bot-choices button{font-size:.84rem;padding:7px 12px;border-radius:999px;border:1px solid var(--accent);background:var(--accent-soft);color:var(--text);min-height:34px}
+  .bot-choices button:hover{background:var(--accent);color:#fff}
+  .bot-choices button:disabled{opacity:.5}.bot-choices button.picked{opacity:1;background:var(--accent);color:#fff}
+  .bot-links{align-self:flex-start;display:flex;flex-wrap:wrap;gap:6px}
+  .bot-links a{font-size:.82rem;padding:6px 11px;border-radius:9px;border:1px solid var(--border);background:var(--surface);color:var(--accent);text-decoration:none;font-weight:600}
+  .bot-links a:hover{border-color:var(--accent)}
   .bot-chips{display:flex;flex-wrap:wrap;gap:6px;padding:8px 12px 0;background:var(--surface)}
   .bot-chips button{font-size:.8rem;padding:6px 10px;border-radius:999px;border:1px solid var(--border);background:var(--surface);color:var(--text);min-height:32px}
   .bot-chips button:hover{border-color:var(--accent);color:var(--accent)}
@@ -178,6 +185,29 @@
     log.appendChild(box); scroll();
     setTimeout(() => box.querySelector('[data-yes]').focus(), 50);
   }
+  // "Who should I ask?" buttons: each one sends its action to the server, once
+  function choices(list) {
+    const box = document.createElement('div'); box.className = 'bot-choices';
+    list.forEach(c => {
+      const b = document.createElement('button'); b.type = 'button'; b.textContent = c.label;
+      b.addEventListener('click', () => { box.querySelectorAll('button').forEach(x => { x.disabled = true; }); b.classList.add('picked'); act(c.act, c.label); });
+      box.appendChild(b);
+    });
+    log.appendChild(box); scroll();
+  }
+  // "Open it" buttons: only our own pages, or Google Drive/Docs links
+  function links(list) {
+    const box = document.createElement('div'); box.className = 'bot-links';
+    list.forEach(l => {
+      const url = String(l.url || '');
+      const own = /^[a-z]+\.html(\?[^#\s]*)?$/i.test(url), google = /^https:\/\/(drive|docs)\.google\.com\//.test(url);
+      if (!own && !google) return;
+      const a = document.createElement('a'); a.href = url; a.textContent = l.label; a.className = 'btn-sm';
+      if (google) { a.target = '_blank'; a.rel = 'noopener noreferrer'; }
+      box.appendChild(a);
+    });
+    if (box.children.length) { log.appendChild(box); scroll(); }
+  }
   function setChips(list) {
     chips.innerHTML = '';
     (list || []).slice(0, 4).forEach(label => {
@@ -198,8 +228,10 @@
     if (res.reply) { bubble('bot', res.reply); remember('bot', res.reply); }
     items(res.items, res.pick ? { op: res.pick, newDue: res.newDue } : null);
     if (res.confirm) confirmCard(res.confirm);
+    if (res.actions && res.actions.length) choices(res.actions);
+    if (res.links && res.links.length) links(res.links);
     expect = res.expect || '';
-    setChips(res.chips || (res.confirm || res.expect ? [] : null) || []);
+    setChips(res.actions && res.actions.length ? [] : res.chips || (res.confirm || res.expect ? [] : null) || []);
     if (res.changed) { changed = true; try { A.refreshBell(); } catch (e) { /* fine */ } }
   }
 

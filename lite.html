@@ -2,6 +2,11 @@
 <html lang="en" data-theme="light">
 <head>
   <meta charset="UTF-8" />
+  <script>
+    // Dec 18: the installed app starts here. On a computer (wide screen) it goes straight to the full site;
+    // on a phone it stays on the Lite app.
+    (function () { try { if (/[?&]app=1\b/.test(location.search) && window.innerWidth >= 900) location.replace('index.html' + location.hash); } catch (e) { /* stay */ } })();
+  </script>
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
   <title>ABCO</title>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
@@ -89,8 +94,8 @@
   </nav>
 
   <script src="config.js?v=21"></script>
-  <script src="app.js?v=22"></script>
-  <script src="assistant.js?v=22" defer></script>
+  <script src="app.js?v=23"></script>
+  <script src="assistant.js?v=23" defer></script>
   <script>
   (() => {
     const A = ABCO, $ = A.$, $$ = A.$$, esc = A.esc;

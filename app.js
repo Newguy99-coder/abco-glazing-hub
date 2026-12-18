@@ -651,21 +651,25 @@ window.ABCO = (() => {
     let list = reminders.filter(r => norm(r.project) === norm(project));
     const paint = () => {
       const open = list.filter(r => r.status === 'Open').sort((a, b) => timeKeyC(a.due).localeCompare(timeKeyC(b.due)));
-      const done = list.filter(r => r.status !== 'Open').sort((a, b) => timeKeyC(b.completedAt).localeCompare(timeKeyC(a.completedAt))).slice(0, 3);
+      const done = list.filter(r => r.status === 'Done').sort((a, b) => timeKeyC(b.completedAt).localeCompare(timeKeyC(a.completedAt))).slice(0, 3);
       if (!open.length && !done.length) { el.innerHTML = ''; return; }
       el.innerHTML = `<div class="ptasks">
         <div class="ptasks-h">Tasks <span class="muted">${open.length} open${done.length ? ' · recently done below' : ''}</span></div>
         ${open.map(r => { const d = r.due ? dueInfo(r.due) : null; return `<div class="ptask" data-id="${esc(r.id)}">
           <span class="ptask-ico">📌</span><div class="ptask-main"><div class="ptask-text">${esc(r.text)}</div>
           <div class="muted small">${esc(r.assignedTo || 'Unassigned')}${r.createdBy && norm(r.createdBy) !== norm(r.assignedTo) ? ' · from ' + esc(r.createdBy) : ''}${d ? ` · <span class="${d.rel === 'over' || d.when < new Date() ? 'due-over' : ''}">${esc(d.label)}</span>` : ''}</div></div>
-          <button type="button" class="btn-sm ptask-done">✓ Done</button></div>`; }).join('')}
+          <button type="button" class="btn-sm ptask-done" title="Finished: mark it done">✓ Done</button>${canRemoveTask(r) ? '<button type="button" class="link-btn ptask-remove" title="Not needed any more: take it off the list">Remove</button>' : ''}</div>`; }).join('')}
         ${done.map(r => `<div class="ptask is-done"><span class="ptask-ico">✅</span><div class="ptask-main"><div class="ptask-text">${esc(r.text)}</div>
           <div class="muted small">Done by ${esc(r.completedBy || r.assignedTo || '—')}${r.completedAt ? ' · ' + esc(stamp(r.completedAt)) : ''}${r.doneNote ? ' — “' + esc(r.doneNote) + '”' : ''}</div></div></div>`).join('')}
       </div>`;
+      $$('.ptask-remove', el).forEach(b => b.addEventListener('click', async () => {
+        const r = list.find(x => x.id === b.closest('[data-id]').dataset.id);
+        if (r && await removeTask(r.id, { text: r.text, repeat: r.repeat })) { r.status = 'Removed'; paint(); onChange && onChange(); }
+      }));
       $$('.ptask-done', el).forEach(b => b.addEventListener('click', async () => {
         const r = list.find(x => x.id === b.closest('[data-id]').dataset.id);
         if (!r) return;
-        if (await completeTask(r.id, { text: r.text, assignedBy: r.createdBy })) {
+        if (await completeTask(r.id, { text: r.text, assignedBy: r.createdBy, repeat: r.repeat })) {
           r.status = 'Done'; r.completedBy = me(); r.completedAt = wall(new Date(), ET).date + ' ' + wall(new Date(), ET).time; paint();
           onChange && onChange();
         }
@@ -676,14 +680,14 @@ window.ABCO = (() => {
   const timeKeyC = t => { const m = String(t || '').match(/^(\d{4}-\d{2}-\d{2})(?:[ T](\d{1,2}):(\d{2}))?/); return m ? m[1] + ' ' + (m[2] ? m[2].padStart(2, '0') + ':' + m[3] : '23:59') : '9999'; };
 
   /** Mark a task done, with an optional note. Whoever assigned it is notified. */
-  function completeTask(id, { text = '', assignedBy = '' } = {}) {
+  function completeTask(id, { text = '', assignedBy = '', repeat = '' } = {}) {
     return new Promise(resolve => {
       let done = false;
       const m = modal('Mark task done', `<form class="stack">
           ${text ? `<div><b>${esc(text)}</b></div>` : ''}
           <label class="lbl">Anything to add? <span class="muted">(optional — e.g. "Sent to GC, waiting on reply")</span></label>
           <textarea name="note" rows="3"></textarea>
-          <p class="muted small" style="margin:0">${assignedBy && assignedBy !== me() ? esc(assignedBy) + ' will get a notification and an email that it\'s done.' : 'Whoever assigned it gets a notification and an email.'}</p>
+          <p class="muted small" style="margin:0">${assignedBy && norm(assignedBy) !== norm(me()) ? esc(assignedBy) + ' will get a notification and an email that it\'s done.' : 'This is your own task, so nobody else is notified.'}${repeat && repeat !== 'None' ? ` It repeats ${esc(String(repeat).toLowerCase())}, so the next one is added automatically. To stop it, use <b>Remove</b> instead.` : ''}</p>
           <div class="modal-actions"><button type="button" data-close>Cancel</button><button class="btn-primary">✓ Done</button></div></form>`, { onClose: () => { if (!done) resolve(false); } });
       setTimeout(() => $('textarea', m.el).focus(), 30);
       $('form', m.el).addEventListener('submit', async e => {
@@ -695,6 +699,30 @@ window.ABCO = (() => {
           const res = await apiPost('updateReminder', { id, changes: { status: 'Done' }, note: e.target.note.value.trim() });
           toast('Done ✓' + (assignedBy && assignedBy !== me() ? ' — ' + assignedBy + ' has been told' : '') +
             (res && res.nextDue ? ` · it repeats ${String(res.repeat).toLowerCase()}, so the next one is on ${prettyDate(res.nextDue)}` : ''), false, 6000);
+          done = true; m.close(); resolve(true);
+        } catch (err) { busy(btn, false); toast(err.message, true); }
+      });
+    });
+  }
+  /** Who may remove a task: whoever it's for, whoever made it, or an admin. */
+  function canRemoveTask(r) { const m = norm(me()); return !!m && (norm(r.assignedTo || r.who) === m || norm(r.createdBy || r.from) === m || isAdmin()); }
+  /** Remove a task that isn't needed any more (it does not count as done, nobody is emailed, a repeat stops). Resolves true when removed. */
+  function removeTask(id, { text = '', repeat = '' } = {}) {
+    return new Promise(resolve => {
+      let done = false;
+      const m = modal('Remove task', `<form class="stack">
+          ${text ? `<div><b>${esc(text)}</b></div>` : ''}
+          <p style="margin:0">Use this when the task isn't needed any more. It won't count as done and nobody is notified.${repeat && repeat !== 'None' ? ` It repeats ${esc(String(repeat).toLowerCase())}: removing it stops the repeat too.` : ''}</p>
+          <p class="muted small" style="margin:0">Finished it instead? Cancel and press ✓ Done.</p>
+          <div class="modal-actions"><button type="button" data-close>Cancel</button><button class="btn-primary task-remove-go" style="background:var(--danger);border-color:var(--danger)">Remove task</button></div></form>`, { onClose: () => { if (!done) resolve(false); } });
+      $('form', m.el).addEventListener('submit', async e => {
+        e.preventDefault();
+        const btn = $('.task-remove-go', m.el);
+        try {
+          busy(btn, true, 'Removing…');
+          await ensureMe();
+          await apiPost('updateReminder', { id, changes: { status: 'Removed' } });
+          toast('Task removed');
           done = true; m.close(); resolve(true);
         } catch (err) { busy(btn, false); toast(err.message, true); }
       });
@@ -825,8 +853,9 @@ window.ABCO = (() => {
           · <span class="${dueCls}">${esc(dueTxt)}</span>${r.status === 'Done' && r.completedBy ? ` · done by ${esc(r.completedBy)}` : ''}</div>
         ${r.status === 'Done' && r.doneNote ? `<div class="small" style="color:var(--ok)">“${esc(r.doneNote)}”</div>` : ''}
       </div>
-      ${r.status === 'Open' && (r.assignedTo === me() || !me()) ? '<button type="button" class="btn-sm rem-complete" title="Mark done and tell whoever assigned it">✓ Complete</button>' : ''}
+      ${r.status === 'Open' && (norm(r.assignedTo) === norm(me()) || !me()) ? '<button type="button" class="btn-sm rem-complete" title="Finished: mark it done">✓ Done</button>' : ''}
       ${r.status === 'Open' ? '<button type="button" class="icon-btn rem-snooze" title="Move to tomorrow">⏭</button>' : ''}
+      ${r.status === 'Open' && canRemoveTask(r) ? '<button type="button" class="link-btn rem-remove" title="Not needed any more: take it off the list">Remove</button>' : ''}
     </div>`;
   }
 
@@ -852,7 +881,7 @@ window.ABCO = (() => {
         const id = row.dataset.id;
         const cur = () => reminders.find(x => x.id === id) || {};
         const finish = async box => {
-          if (await completeTask(id, { text: cur().text, assignedBy: cur().createdBy })) onChange && onChange();
+          if (await completeTask(id, { text: cur().text, assignedBy: cur().createdBy, repeat: cur().repeat })) onChange && onChange();
           else if (box) box.checked = false;
         };
         $('.rem-done', row).addEventListener('change', async e => {
@@ -862,6 +891,8 @@ window.ABCO = (() => {
         });
         const cb = $('.rem-complete', row);
         if (cb) cb.addEventListener('click', () => finish(null));
+        const rm = $('.rem-remove', row);
+        if (rm) rm.addEventListener('click', async () => { if (await removeTask(id, { text: cur().text, repeat: cur().repeat })) { cur().status = 'Removed'; if (onChange) onChange(); else draw(); } });
         const sn = $('.rem-snooze', row);
         if (sn) sn.addEventListener('click', async () => {
           const cur = reminders.find(x => x.id === id) || {};
@@ -1379,7 +1410,8 @@ window.ABCO = (() => {
             ${it.project ? ` · <b>${projectLink(it.project, it.board)}</b>` : ''}${it.from && norm(it.from) !== norm(it.who) ? ' · from ' + esc(it.from) : ''}
             ${it.priority && it.priority !== 'Normal' ? `<span class="chip chip-warn">${esc(it.priority)}</span>` : ''}${it.repeat ? `<span class="chip">↻ ${esc(it.repeat)}</span>` : ''}</div></div>
         ${mine ? `<div class="nx-acts"><button type="button" class="btn-icon nx-up" title="Move up" ${i === 0 ? 'disabled' : ''}>↑</button><button type="button" class="btn-icon nx-down" title="Move down" ${i === items.length - 1 ? 'disabled' : ''}>↓</button>` : '<div class="nx-acts">'}
-        ${mine || norm(it.who) === norm(me()) ? '<button type="button" class="btn-sm nx-done" title="Mark done">✓ Done</button>' : ''}</div></div>`;
+        ${mine || norm(it.who) === norm(me()) ? '<button type="button" class="btn-sm nx-done" title="Finished: mark it done">✓ Done</button>' : ''}
+        ${canRemoveTask(it) ? '<button type="button" class="link-btn nx-remove" title="Not needed any more: take it off the list">Remove</button>' : ''}</div></div>`;
     };
     const paint = () => {
       const mine = st.scope === 'me', list = $('.nx-list', container);
@@ -1397,7 +1429,11 @@ window.ABCO = (() => {
       const more = $('.nx-more', container); if (more) more.addEventListener('click', () => { st.all = true; paint(); });
       $$('.nx-done', list).forEach(b => b.addEventListener('click', async () => {
         const it = shown[+b.closest('[data-i]').dataset.i];
-        if (await completeTask(it.id, { text: it.text, assignedBy: it.from })) { items = items.filter(x => x !== it); paint(); }
+        if (await completeTask(it.id, { text: it.text, assignedBy: it.from, repeat: it.repeat })) { items = items.filter(x => x !== it); paint(); container.dispatchEvent(new CustomEvent('tasks-changed', { detail: { id: it.id } })); }
+      }));
+      $$('.nx-remove', list).forEach(b => b.addEventListener('click', async () => {
+        const it = shown[+b.closest('[data-i]').dataset.i];
+        if (await removeTask(it.id, { text: it.text, repeat: it.repeat })) { items = items.filter(x => x !== it); paint(); container.dispatchEvent(new CustomEvent('tasks-changed', { detail: { id: it.id } })); }
       }));
       if (!mine) return;
       const move = (from, to) => { if (to < 0 || to >= items.length || from === to) return; const [it] = items.splice(from, 1); items.splice(to, 0, it); paint(); saveOrder(); };
@@ -1415,7 +1451,7 @@ window.ABCO = (() => {
       container.innerHTML = `<div class="nx-head"><h2>${esc(title)}</h2>
           <div class="nx-tools"><div class="seg" style="margin:0"><button type="button" data-s="me" class="${st.scope === 'me' ? 'on' : ''}">Mine</button><button type="button" data-s="team" class="${st.scope === 'team' ? 'on' : ''}">Whole team</button></div>
           <button type="button" class="btn-sm nx-add">+ Add</button></div></div>
-        <div class="muted small nx-hint">${st.scope === 'me' ? 'Your tasks, in your order — drag or use ↑ ↓ to reorder.' : 'Everyone\'s open tasks.'}</div>
+        <div class="muted small nx-hint">${st.scope === 'me' ? 'Your tasks, in your order. Drag or use ↑ ↓ to reorder. ✓ Done when it\'s finished, Remove if it\'s not needed.' : 'Everyone\'s open tasks.'}</div>
         <div class="nx-list"><div class="muted small">Loading…</div></div>`;
       $$('[data-s]', container).forEach(b => b.addEventListener('click', () => { st.scope = b.dataset.s; st.all = false; draw(); }));
       $('.nx-add', container).addEventListener('click', () => reminderForm({
@@ -1892,6 +1928,6 @@ window.ABCO = (() => {
     cfg, icons, gLink, safeLink, dueInfo, $, $$, esc, clean, norm, todayIso, addDays, daysUntil, prettyDate, money, options, highPriorityReasons,
     setTheme, cycleTheme, currentTheme: () => document.documentElement.getAttribute('data-theme') || 'light', debounce,
     findProjects, welcomeText, attHtml, linksHtml, reportDoc, siteUrl, toast, modal, ask, installApp, tzPref, setTz, wall, fromWall, stamp, dayOf, getFast, enableNotifications, notifOn, chatPopMode, setChatPopMode: v => store.set('abco_pop_chat', v), confirmBox, busy, apiGet, apiPost, me, isAdmin, session, setSession, ensureMe, setTeam, initPage, wireTabs, signOut,
-    reminderForm, mountProjectTasks, onDataChange, renderReminders, renderAlerts, renderSettings, mountExtras, mountParser, mountNextUp, uploadFiles, completeTask, renderTaskSummary, linkify, projectLink, chatHtml, wireChatTasks, mountComposer, mountProjectFeed, avatar, setOpener, refreshBell: () => A_bellRefresh(), findByName, handleOpenParam, dataTable, downloadCsv, viewSwitch, handOff, mountExportImport, notifCheck, uploadOk,
+    reminderForm, removeTask, canRemoveTask, mountProjectTasks, onDataChange, renderReminders, renderAlerts, renderSettings, mountExtras, mountParser, mountNextUp, uploadFiles, completeTask, renderTaskSummary, linkify, projectLink, chatHtml, wireChatTasks, mountComposer, mountProjectFeed, avatar, setOpener, refreshBell: () => A_bellRefresh(), findByName, handleOpenParam, dataTable, downloadCsv, viewSwitch, handOff, mountExportImport, notifCheck, uploadOk,
   };
 })();

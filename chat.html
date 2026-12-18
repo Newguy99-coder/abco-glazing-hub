@@ -15,6 +15,17 @@
   <meta name="mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-title" content="ABCO" />
   <link rel="stylesheet" href="styles.css?v=21" />
+  <style>
+    /* Dec 18: foldable chat sections */
+    .chat-sec-fold { display: flex; align-items: center; justify-content: space-between; gap: 6px; }
+    .chat-fold { all: unset; cursor: pointer; display: inline-flex; align-items: center; gap: 6px; font: inherit; color: inherit; text-transform: inherit; letter-spacing: inherit; padding: 2px 0; }
+    .chat-fold:focus-visible { outline: 2px solid var(--accent-bright); outline-offset: 2px; border-radius: 4px; }
+    .chat-caret { display: inline-block; transition: transform .15s ease; font-size: .8em; }
+    .chat-group.shut .chat-caret { transform: rotate(-90deg); }
+    .chat-group.shut .chat-group-body { display: none; }
+    .chat-fold .badge-count { font-size: .7rem; }
+    @media (prefers-reduced-motion: reduce) { .chat-caret { transition: none; } }
+  </style>
 </head>
 <body>
   <aside class="rail" aria-label="Main">
@@ -57,8 +68,8 @@
   </main>
 
   <script src="config.js?v=21"></script>
-  <script src="app.js?v=22"></script>
-  <script src="assistant.js?v=22" defer></script>
+  <script src="app.js?v=23"></script>
+  <script src="assistant.js?v=23" defer></script>
   <script>
   (() => {
     const A = ABCO, $ = A.$, $$ = A.$$, esc = A.esc;
@@ -98,15 +109,40 @@
       const projs = S.projects.filter(p => !q || A.norm(p.name).includes(q));
       if (channel.indexOf('p:') === 0 && !S.projects.some(p => p.id === channel)) projs.unshift({ id: channel, name: nameOf(channel), last: null });
       const more = q ? S.projectNames.filter(p => A.norm(p.name).includes(q) && !projs.some(x => x.name === p.name)).slice(0, 8) : [];
-      $('#clist').innerHTML = `<div class="chat-sec">Team</div>${S.channels.filter(c => !q || A.norm(c.name).includes(q)).map(c => item(c.id, c.name, last(c.last), 'base')).join('')}
-        <div class="chat-sec">Projects <button type="button" class="link-btn small" id="cnew">+ project chat</button></div>
-        ${projs.map(p => item(p.id, p.name, last(p.last), 'proj').replace(/<\/button>$/, `<span class="chat-hide" role="button" tabindex="0" data-hide="${esc(p.id)}" title="Hide from my list">✕</span></button>`)).join('')}
-        ${more.map(p => item('p:' + p.board + '|' + p.name, p.name, 'start a chat', 'proj')).join('')}
-        ${!projs.length && !more.length ? '<div class="muted small pad">No project chats yet. Write in a project\'s pop-up or click "+ project chat".</div>' : ''}
-        <div class="chat-sec">Direct messages</div>${S.dms.filter(d => !q || A.norm(d.name).includes(q)).sort((a, b) => ((b.last || {}).time || '').localeCompare((a.last || {}).time || '') || a.name.localeCompare(b.name)).map(d => item(d.id, d.name, last(d.last), 'dm')).join('')}`;
+      // Dec 18: each section folds (click its heading). Choices are remembered; searching opens everything,
+      // and a folded section shows its unread count on the heading.
+      const teamHtml = S.channels.filter(c => !q || A.norm(c.name).includes(q)).map(c => item(c.id, c.name, last(c.last), 'base')).join('');
+      const projHtml = projs.map(p => item(p.id, p.name, last(p.last), 'proj').replace(/<\/button>$/, `<span class="chat-hide" role="button" tabindex="0" data-hide="${esc(p.id)}" title="Hide from my list">✕</span></button>`)).join('') +
+        more.map(p => item('p:' + p.board + '|' + p.name, p.name, 'start a chat', 'proj')).join('') +
+        (!projs.length && !more.length ? '<div class="muted small pad">No project chats yet. Write in a project\'s pop-up or click "+ project chat".</div>' : '');
+      const dms = S.dms.filter(d => !q || A.norm(d.name).includes(q)).sort((a, b) => ((b.last || {}).time || '').localeCompare((a.last || {}).time || '') || a.name.localeCompare(b.name));
+      const dmHtml = dms.map(d => item(d.id, d.name, last(d.last), 'dm')).join('');
+      const unreadOf = ids => ids.reduce((n, id) => n + ((S.unread || {})[id] || 0), 0);
+      const groups = [
+        { g: 'team', title: 'Team', html: teamHtml, ids: S.channels.map(c => c.id) },
+        { g: 'proj', title: 'Projects', html: projHtml, ids: projs.map(p => p.id), extra: '<button type="button" class="link-btn small" id="cnew">+ project chat</button>' },
+        { g: 'dm', title: 'Direct messages', html: dmHtml, ids: dms.map(d => d.id) },
+      ];
+      const fold = foldState();
+      $('#clist').innerHTML = groups.map(x => {
+        const n = unreadOf(x.ids);
+        const shut = !q && fold[x.g] === true;   // a folded section still shows its unread count on the heading
+        return `<div class="chat-group ${shut ? 'shut' : ''}" data-g="${x.g}">
+          <div class="chat-sec chat-sec-fold"><button type="button" class="chat-fold" aria-expanded="${!shut}" data-fold="${x.g}"><span class="chat-caret">▾</span>${x.title}${n ? ` <span class="badge-count">${n}</span>` : ''}</button>${x.extra || ''}</div>
+          <div class="chat-group-body">${x.html}</div></div>`;
+      }).join('');
+      $$('[data-fold]', $('#clist')).forEach(btn => btn.addEventListener('click', () => {
+        const box = btn.closest('.chat-group'), shut = !box.classList.contains('shut');
+        box.classList.toggle('shut', shut); btn.setAttribute('aria-expanded', String(!shut));
+        const f = foldState(); f[btn.dataset.fold] = shut; try { localStorage.setItem('abco_chat_fold', JSON.stringify(f)); } catch (e) { /* fine */ }
+      }));
       $$('.chat-item', $('#clist')).forEach(b => b.addEventListener('click', e => { if (e.target.closest('.chat-hide')) return; go(b.dataset.c); }));
       $$('.chat-hide', $('#clist')).forEach(x => { const f = e => { e.stopPropagation(); e.preventDefault(); hideChat(x.dataset.hide); }; x.addEventListener('click', f); x.addEventListener('keydown', e => { if (e.key === 'Enter') f(e); }); });
       $('#cnew').addEventListener('click', () => { $('#cq').value = ''; $('#cq').placeholder = 'Type a project name…'; $('#cq').focus(); });
+    }
+    function foldState() {
+      try { const f = JSON.parse(localStorage.getItem('abco_chat_fold') || 'null'); if (f) return f; } catch (e) { /* fall through */ }
+      return { dm: true };   // first visit: Team and Projects open, Direct messages folded
     }
     async function hideChat(c) {
       S.projects = S.projects.filter(p => p.id !== c);
