@@ -67,8 +67,8 @@
   </main>
 
   <script src="config.js?v=21"></script>
-  <script src="app.js?v=23"></script>
-  <script src="assistant.js?v=23" defer></script>
+  <script src="app.js?v=24"></script>
+  <script src="assistant.js?v=24" defer></script>
   <script>
   (() => {
     const A = ABCO, $ = A.$, $$ = A.$$, esc = A.esc, clean = A.clean, norm = A.norm;
@@ -109,6 +109,20 @@
     const isMe = (name, who) => !who || norm(name) === norm(who);
     const isSent = d => clean(d.stage) === 'Proposal Sent';
     const ev = (types, extra = () => true) => (S.activity || []).filter(a => types.includes(a.event) && extra(a));
+    // Dec 18: the same "sent" and "won" rules as the Hub and the emailed reports
+    const sentEv = (extra = () => true) => {
+      const logged = ev(['sent'], a => !/^(From Pipedrive|Imported)/.test(a.note || '')).slice().sort((x, y) => (x.time < y.time ? -1 : 1));
+      const seen = new Set(logged.map(a => norm(a.project)));
+      const sheet = (S.deals || []).filter(d => isSent(d) && d.stageSince && !seen.has(norm(d.name))).map(d => ({ project: d.name, time: d.stageSince, person: d.estimator, event: 'sent' }));
+      return logged.concat(sheet).filter(extra);
+    };
+    const wonEv = (extra = () => true) => {
+      const logged = ev(['won']);
+      const seen = new Set(logged.map(a => norm(a.to || a.project)).concat(logged.map(a => norm(a.project))));
+      const pm = (S.projects || []).filter(p => p.started && !seen.has(norm(p.name)) && !/^pipedrive/i.test(p.source || ''))
+        .map(p => ({ project: p.name, to: p.name, time: p.started, person: p.pm || '', event: 'won', amount: p.amount }));
+      return logged.concat(pm).filter(extra);
+    };
     const uniq = list => { const seen = new Set(); return list.filter(a => { const k = norm(a.project); if (seen.has(k)) return false; seen.add(k); return true; }); };
 
     /* ---------- building blocks ---------- */
@@ -138,10 +152,10 @@
       const dealOf = n => S.deals.find(d => norm(d.name) === norm(n));
       const byEst = a => { const d = dealOf(a.project); return isMe(d ? d.estimator : a.person, who); };
       const received = uniq([...ev(['new'], a => inP(a.time) && byEst(a)), ...deals.filter(d => inP(d.created)).map(d => ({ project: d.name }))]);
-      const sent = uniq(ev(['sent'], a => inP(a.time) && byEst(a)));
+      const sent = uniq(sentEv(a => inP(a.time) && byEst(a)));
       const timed = sent.map(a => ({ a, d: dealOf(a.project) })).filter(x => x.d && x.d.dueIso);
       const onTime = timed.filter(x => day(x.a.time) <= x.d.dueIso).length;
-      const won = uniq(ev(['won'], a => inP(a.time) && isMe(a.person, '') && (!who || norm(a.person) === norm(who) || byEst(a))));
+      const won = uniq(wonEv(a => inP(a.time) && isMe(a.person, '') && (!who || norm(a.person) === norm(who) || byEst(a))));
       const turn = sent.map(a => { const d = dealOf(a.project); return d && d.created ? daysBetween(d.created, a.time) : null; }).filter(x => x != null && x >= 0);
       const open = deals.filter(d => !isSent(d)), today = A.todayIso();
       const overdue = open.filter(d => d.dueIso && d.dueIso < today);
@@ -156,7 +170,7 @@
         { label: 'Open bids', value: open.length, sub: pipe ? money(pipe) + ' priced' : '' },
         { label: 'Past due, not sent', value: overdue.length, cls: overdue.length ? 'danger' : '' },
       ]);
-      html += `<div class="two-col">` + weekBars('Proposals sent per week (last 12 weeks)', (a, b) => uniq(ev(['sent'], x => day(x.time) >= a && day(x.time) <= b && byEst(x))).length)
+      html += `<div class="two-col">` + weekBars('Proposals sent per week (last 12 weeks)', (a, b) => uniq(sentEv(x => day(x.time) >= a && day(x.time) <= b && byEst(x))).length)
         + weekBars('Bids received per week (last 12 weeks)', (a, b) => uniq([...ev(['new'], x => day(x.time) >= a && day(x.time) <= b && byEst(x)), ...deals.filter(d => d.created >= a && d.created <= b).map(d => ({ project: d.name }))]).length) + `</div>`;
       const names = [...new Set(S.deals.map(d => d.estimator || 'Unassigned'))].filter(n => isMe(n, who)).sort();
       const rows = names.map(n => {
@@ -402,11 +416,12 @@
       const within = ans.filter(r => r.hours <= 24).length;
       const hrs = ans.map(r => r.hours).sort((a, b) => a - b), med = hrs.length ? hrs[Math.floor(hrs.length / 2)] : null;
       const waiting = (rp.waiting || []).filter(forWho);
+      const missed = waiting.filter(r => r.ageH > 24 && inP(r.inAt)).length;
       let html = tiles([
         { label: 'Waiting on us now', value: waiting.length, cls: waiting.length ? 'warn' : '' },
         { label: 'Over 1 day', value: waiting.filter(r => r.ageH > 24).length, cls: waiting.some(r => r.ageH > 24) ? 'danger' : '' },
         { label: 'Answered (period)', value: ans.length },
-        { label: 'Within 1 day', value: pct(within, ans.length), cls: ans.length && within / ans.length < 0.9 ? 'warn' : '' },
+        { label: 'Within 1 day', value: pct(within, ans.length + missed), sub: ans.length + missed ? `${within} of ${ans.length + missed}${missed ? ' · ' + missed + ' still waiting' : ''}` : '', tip: 'Emails still waiting after 1 day count as missed', cls: ans.length + missed && within / (ans.length + missed) < 0.9 ? 'warn' : '' },
         { label: 'Typical reply time', value: med == null ? '—' : (med < 1 ? Math.round(med * 60) + ' min' : med.toFixed(1) + ' h'), tip: 'Median hours from their email to our first reply' },
       ]);
       const ppl = {};

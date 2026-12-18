@@ -5,7 +5,17 @@
   <script>
     // Dec 18: the installed app starts here. On a computer (wide screen) it goes straight to the full site;
     // on a phone it stays on the Lite app.
-    (function () { try { if (/[?&]app=1\b/.test(location.search) && window.innerWidth >= 900) location.replace('index.html' + location.hash); } catch (e) { /* stay */ } })();
+    (function () { try {
+      // Installed app on a computer opens the full site. Windows keeps the app's old start page, so don't rely on ?app=1:
+      // any launch as an installed app (standalone window) with a mouse, or a wide window, goes to index.html (once per launch,
+      // so the "Lite" link still works afterwards). Phones stay on Lite.
+      var app = /[?&]app=1\b/.test(location.search) || matchMedia('(display-mode: standalone)').matches || matchMedia('(display-mode: window-controls-overlay)').matches || matchMedia('(display-mode: minimal-ui)').matches;
+      var phone = /Mobi|Android|iPhone|iPad|iPod/i.test(navigator.userAgent) || matchMedia('(any-pointer: coarse)').matches && !matchMedia('(pointer: fine)').matches;
+      var computer = !phone && (matchMedia('(pointer: fine)').matches || window.innerWidth >= 900);
+      var fromSite = document.referrer && document.referrer.indexOf(location.origin) === 0;
+      if (app && computer && !fromSite && !sessionStorage.getItem('abco_launched')) { sessionStorage.setItem('abco_launched', '1'); location.replace('index.html' + location.hash); return; }
+      sessionStorage.setItem('abco_launched', '1');
+    } catch (e) { /* stay */ } })();
   </script>
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
   <title>ABCO</title>
@@ -94,8 +104,8 @@
   </nav>
 
   <script src="config.js?v=21"></script>
-  <script src="app.js?v=23"></script>
-  <script src="assistant.js?v=23" defer></script>
+  <script src="app.js?v=24"></script>
+  <script src="assistant.js?v=24" defer></script>
   <script>
   (() => {
     const A = ABCO, $ = A.$, $$ = A.$$, esc = A.esc;
@@ -139,7 +149,7 @@
       return `<div class="lt-task" data-id="${esc(r.id)}">
         <div class="lt-task-main"><div class="lt-task-text">${esc(r.text)}</div>
           <div class="muted small">${r.project ? A.projectLink(r.project) + ' · ' : ''}<span class="${di.cls}">${esc(di.label)}</span> · ${mine ? 'from ' + esc(r.createdBy || '—') : 'for <b>' + esc(r.assignedTo) + '</b>'}</div></div>
-        ${mine ? '<button type="button" class="btn-sm lt-done">✓ Done</button>' : ''}</div>`;
+        ${mine ? '<button type="button" class="btn-sm lt-done">✓ Done</button>' : ''}<button type="button" class="link-btn lt-remove" title="Not needed any more: take it off the list">Remove</button></div>`;
     }
     function drawToday() {
       const me = A.me(), today = L.today;
@@ -159,9 +169,13 @@
       $('#myTasks').innerHTML = mine.length ? mine.map(r => taskRow(r, true)).join('') : '<div class="muted pad">Nothing on your list. 👍</div>';
       $$('#myTasks .lt-done').forEach(b => b.addEventListener('click', async () => {
         const r = L.tasks.find(x => x.id === b.closest('.lt-task').dataset.id);
-        if (await A.completeTask(r.id, { text: r.text, assignedBy: r.createdBy })) load();
+        if (await A.completeTask(r.id, { text: r.text, assignedBy: r.createdBy, repeat: r.repeat })) load();
       }));
       $('#gave').innerHTML = L.gave.length ? L.gave.sort((a, b) => (day(a) || '9999').localeCompare(day(b) || '9999')).map(r => taskRow(r, false)).join('') : '<div class="muted pad">You haven\'t given anyone a task.</div>';
+      $$('#myTasks .lt-remove, #gave .lt-remove').forEach(b => b.addEventListener('click', async () => {
+        const id = b.closest('.lt-task').dataset.id, r = L.tasks.concat(L.gave).find(x => x.id === id);
+        if (r && await A.removeTask(r.id, { text: r.text, repeat: r.repeat })) load();
+      }));
     }
     $('#addTask').addEventListener('click', () => A.reminderForm({ team: L ? L.team : [], projects: L ? L.projects.map(p => p.name) : [], onSaved: load }));
 

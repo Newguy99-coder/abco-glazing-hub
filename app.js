@@ -1554,8 +1554,8 @@ window.ABCO = (() => {
       if (!t) return '';
       const di = dueInfo(t.due, t.status === 'Open');
       return `<span class="chat-task ${t.status === 'Done' ? 'done' : ''}" data-task="${esc(id)}">📌 <b>${esc(t.text)}</b> → ${esc(t.assignedTo)}
-        ${t.status === 'Done' ? `<span class="ok-text">✓ done${t.completedBy ? ' by ' + esc(t.completedBy) : ''}</span>${t.doneNote ? ` “${esc(t.doneNote)}”` : ''}` : `<span class="${di.cls}">${esc(di.label)}</span>`}
-        ${t.status === 'Open' && t.assignedTo === me() ? `<button type="button" class="btn-sm chat-done" data-task="${esc(id)}">✓ Complete</button>` : ''}</span>`;
+        ${t.status === 'Done' ? `<span class="ok-text">✓ done${t.completedBy ? ' by ' + esc(t.completedBy) : ''}</span>${t.doneNote ? ` “${esc(t.doneNote)}”` : ''}` : t.status === 'Removed' ? '<span class="muted">removed</span>' : `<span class="${di.cls}">${esc(di.label)}</span>`}
+        ${t.status === 'Open' && norm(t.assignedTo) === norm(me()) ? `<button type="button" class="btn-sm chat-done" data-task="${esc(id)}">✓ Done</button>` : ''}</span>`;
     });
     h = h.replace(/#\[([^\]]+)\]/g, (m, p) => `<span class="chat-proj">#${projectLink(p.replace(/&amp;/g, '&').replace(/&#39;/g, "'").replace(/&quot;/g, '"'))}</span>`);
     const names = [...team, 'everyone', 'team', 'all'].filter(Boolean).sort((a, b) => b.length - a.length);

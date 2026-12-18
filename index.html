@@ -113,8 +113,8 @@
   </main>
 
   <script src="config.js?v=21"></script>
-  <script src="app.js?v=23"></script>
-  <script src="assistant.js?v=23" defer></script>
+  <script src="app.js?v=24"></script>
+  <script src="assistant.js?v=24" defer></script>
   <script>
   (() => {
     const A = ABCO, $ = A.$, $$ = A.$$, esc = A.esc, clean = A.clean, norm = A.norm;
@@ -255,8 +255,8 @@
 
       // Replies: answered in the last 30 days, and unanswered emails already past 1 day count as misses
       const st = (S.replies && S.replies.stats) || {}, ans = st.answered || 0;
-      const within = st.withinPct == null ? 0 : Math.round(st.withinPct * ans / 100);
-      const missed = ((S.replies && S.replies.waiting) || []).filter(r => r.ageH > 24 && r.ageH <= 30 * 24).length;
+      const within = st.within != null ? st.within : st.withinPct == null ? 0 : Math.round(st.withinPct * ans / 100);
+      const missed = st.missed != null ? st.missed : ((S.replies && S.replies.waiting) || []).filter(r => r.ageH > 24 && r.ageH <= 30 * 24).length;
       const rPct = pct(within, ans + missed);
 
       const tile = (href, label, value, sub, cls, tip) => `<a class="kpi-tile clickable ${cls || ''}" href="${href}" title="${esc(tip || '')}">
