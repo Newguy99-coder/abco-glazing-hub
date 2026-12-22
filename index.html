@@ -14,7 +14,7 @@
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-title" content="ABCO" />
-  <link rel="stylesheet" href="styles.css?v=21" />
+  <link rel="stylesheet" href="styles.css?v=22" />
   <style id="hub-top-css">
     /* hub header + month stats (Dec 18 reshape) */
     .hub-hero { display: grid; grid-template-columns: minmax(220px, 1fr) minmax(0, 2.4fr); align-items: stretch; gap: 1.2rem; padding: 1.1rem 1.2rem; }
@@ -113,8 +113,8 @@
   </main>
 
   <script src="config.js?v=21"></script>
-  <script src="app.js?v=26"></script>
-  <script src="assistant.js?v=27" defer></script>
+  <script src="app.js?v=27"></script>
+  <script src="assistant.js?v=28" defer></script>
   <script>
   (() => {
     const A = ABCO, $ = A.$, $$ = A.$$, esc = A.esc, clean = A.clean, norm = A.norm;
@@ -396,6 +396,7 @@
       new: ['🆕', 'New bid'], sent: ['📤', 'Proposal sent'], won: ['🏆', 'Won → Project Management'], notdoing: ['✖️', 'Not doing'], completed: ['✔️', 'Moved to completed'],
       stage: ['➡️', 'Stage'], pm_new: ['🏗️', 'New project'], pm_stage: ['➡️', 'Project stage'], pm_update: ['📝', 'Project update'], task_new: ['📌', 'Task given'],
       task_done: ['✅', 'Task done'], file: ['📎', 'File'], note: ['💬', 'Note'], restored: ['↩️', 'Brought back'],
+      bm_new: ['📐', 'Started a takeoff'], bm_review: ['📐', 'Sent a takeoff for review'], bm_approved: ['📐', 'Approved a takeoff'], biz_new: ['💲', 'Started an estimate'], biz_review: ['💲', 'Sent pricing for review'], biz_approved: ['💲', 'Approved pricing'], biz_document: ['📄', 'Document'], biz_order: ['🚚', 'Purchasing'],
     };
     function renderHappened() {
       const t = today(), y = prevWorkday();

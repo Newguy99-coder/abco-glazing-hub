@@ -9,10 +9,11 @@
 
   let P = null;                 // the open takeoff: { project, sheets, items, markups, ... }
   let route = { view: 'dash' };
-  const ui = { sheet: '', tool: 'pan', item: '', sel: '', tab: 'items', nav: 'pages', vb: null, fit: true, undo: [], redo: [], chat: {}, group: 'building', q: '', st: '', picked: new Set(), dash: { q: '', st: '', who: '', due: '' }, vq: '', vIn: false, find: '', path: [], preset: null, reg: { q: '', type: '', st: '', layer: '', sheet: '' } };
+  const ui = { sheet: '', tool: 'pan', item: '', sel: '', tab: 'items', nav: 'pages', vb: null, fit: true, undo: [], redo: [], chat: {}, search: {}, hit: null, group: 'building', q: '', st: '', picked: new Set(), dash: { q: '', st: '', who: '', due: '' }, vq: '', vIn: false, find: '', path: [], preset: null, reg: { q: '', type: '', st: '', layer: '', sheet: '' } };
 
   /* ---------- helpers ---------- */
-  const canApprove = () => A.isAdmin();   // sample rule: Hub admins act as Reviewer. The server must check this once data is live.
+  const canApprove = () => P ? S.projects.saving(P.project.id).approve : A.isAdmin();       // the Hub checks this again when it saves
+  const mayEdit = () => S.projects.saving(P.project.id).edit;
   const later = (label, why = '') => `<button type="button" class="btn-sm bm-later" disabled title="${esc(why || 'Coming in a later phase')}">${esc(label)} <small>Later</small></button>`;
   const pill = s => `<span class="pill ${{ Approved: 'pill-normal', Active: 'pill-normal', 'Needs review': 'pill-high', 'In progress': 'pill-medium', 'Pending review': 'pill-high', Confirmed: 'pill-medium', 'Requires verification': 'pill-urgent', Superseded: 'pill-low', Expired: 'pill-urgent', Rejected: 'pill-low', Inactive: 'pill-low' }[s] || 'pill-low'}">${esc(s)}</span>`;
   const num = (n, d = 0) => Number(n || 0).toLocaleString('en-US', { minimumFractionDigits: d, maximumFractionDigits: d });
@@ -122,7 +123,7 @@
   function frame(html, full) {
     const p = P && P.project;
     document.body.classList.toggle('bm-draw', !!full);
-    $('#bmProj').innerHTML = p ? `<a href="#dash" title="All takeoffs" aria-label="All takeoffs">‹</a><h1 title="${esc(p.name)}">${esc(p.name.replace(/ \(sample\)$/, ''))}</h1><span>Rev ${esc(p.revision)}${p.bid_due_at ? `, bid due ${esc(A.prettyDate(p.bid_due_at))}` : ''}, <b>${esc(p.status.toLowerCase())}</b></span>` : '<h1>BEAMER</h1>';
+    $('#bmProj').innerHTML = p ? `<a href="#dash" title="All takeoffs" aria-label="All takeoffs">‹</a><h1 title="${esc(p.name)}">${esc(p.name.replace(/ \(sample\)$/, ''))}</h1><span>${p.revision ? `Rev ${esc(p.revision)}, ` : ''}${p.bid_due_at ? `bid due ${esc(A.prettyDate(p.bid_due_at))}, ` : ''}<b>${esc(p.status.toLowerCase())}</b></span>` : '<h1>BEAMER</h1>';
     $('#bmNav').innerHTML = p ? VIEWS.map(([v, l]) => `<button type="button" class="${route.view === v ? 'on' : ''}" ${route.view === v ? 'aria-current="page"' : ''} data-view="${v}">${l}</button>`).join('')
       : [['dash', 'Takeoffs'], ['vendors', 'Vendor library']].map(([v, l]) => `<button type="button" class="${route.view === v ? 'on' : ''}" ${route.view === v ? 'aria-current="page"' : ''} data-top="${v}">${l}</button>`).join('');
     const on = $('#bmNav .on'); if (on && $('#bmNav').scrollWidth > $('#bmNav').clientWidth) $('#bmNav').scrollLeft = on.offsetLeft - 60;
@@ -135,9 +136,13 @@
   async function onRoute() {
     const [view, pid, extra] = location.hash.slice(1).split('-');
     const isP = VIEWS.some(v => v[0] === view);
+    S.projects.watch(isP ? pid : '');
     if (isP && pid) {
       if (!P || P.project.id !== pid) { closeDocs(); ui.find = ''; ui.undo = []; ui.redo = []; ui.item = ''; ui.sel = ''; ui.sheet = ''; ui.tab = 'items'; ui.vb = null; ui.picked.clear(); }
-      P = await S.projects.open(pid);
+      if (!P || P.project.id !== pid) { if (/^r[0-9a-f]{32}$/.test(pid)) { P = null; route = { view }; frame('<div class="loading">Opening the takeoff…</div>'); } }
+      let got; try { got = await S.projects.open(pid); } catch (e) { P = null; if (location.hash.split('-')[1] !== pid) return; A.toast(e.message, true); location.hash = 'dash'; return; }
+      if (location.hash.split('-')[1] !== pid) return;                       // the person went somewhere else meanwhile
+      P = got; paintSave();
       if (!P) { A.toast('That takeoff is not in this browser.', true); location.hash = 'dash'; return; }
       if (extra && sheetOf(extra) && ui.sheet !== extra) { ui.sheet = extra; ui.vb = null; ui.sel = ''; }
       if (!sheetOf(ui.sheet)) ui.sheet = P.sheets[0].id;
@@ -147,11 +152,54 @@
   }
   async function draw() { const y = window.scrollY; if (route.view !== 'draw') { PDF.view.clear(); PDF.dropThumbs(); } await ({ dash, vendors, setup, sheets, draw: workspace, marks: register, qty, summary, price, ai: assistant, compare, review })[route.view](); window.scrollTo(0, y); }
 
+  /* ---------- shared takeoffs: how saving stands, and what other people changed ---------- */
+  const SAVED = { saved: 'Saved for the team', saving: 'Saving…', offline: 'Not sent yet', unreachable: 'No connection', refused: 'Not saved', gone: 'Removed', browser: 'Only in this browser', memory: 'Not saved' };
+  function paintSave() {
+    const b = $('#bmSample'); if (!P) { b.textContent = 'About saving'; b.className = 'bm-sample'; return; }
+    const s = S.projects.saving(P.project.id), n = s.conflicts.length;
+    b.textContent = n ? `${n} change${n > 1 ? 's' : ''} to settle` : s.shared && !s.edit && s.state === 'saved' ? s.role && P.project.status === 'Approved' ? 'Approved, view only' : 'View only' : SAVED[s.state];
+    b.className = 'bm-sample ' + (n || ['refused', 'gone', 'memory'].includes(s.state) ? 'bad' : ['offline', 'unreachable'].includes(s.state) ? 'wait' : s.shared ? 'ok' : '');
+    const w = $('#wSaved'); if (w) w.textContent = SAVED[s.state];
+  }
+  /** Someone else's change is shown once this person is not in the middle of something */
+  let due = 0, down = false;
+  addEventListener('pointerdown', () => { down = true; }, true); ['pointerup', 'pointercancel'].forEach(k => addEventListener(k, () => { down = false; }, true));
+  const busy = () => down || ui.path.length || $('.modal-backdrop') || $('.bm-pop') || (document.activeElement && root.contains(document.activeElement) && document.activeElement.matches('input:not([type=checkbox]), textarea, select'));
+  S.projects.onchange(pid => { clearTimeout(due); const go = guard(async () => { if (!P || P.project.id !== pid) return; if (busy()) { due = setTimeout(go, 700); return; } await refresh(); paintSave(); }); go(); }, () => paintSave());
+  const recordName = (c, v) => { const x = v || {}; return { items: 'Line ' + (x.mark_tag || ''), marks: 'Markup ' + (x.label || x.markup_type || ''), scales: 'Scale', project: 'Project detail', files: x.name || 'Drawing file', sheets: 'Sheet ' + (x.sheet_number || ''), layers: 'Layer ' + (x.name || ''), summary: 'Scope notes', pricing: 'Pricing inputs', compare: 'Revision changes' }[c] || 'Record'; };
+  const WORDS = { mark_tag: 'mark', glass_spec: 'glass', frame_system: 'frame', item_type: 'type', geometry_json: 'position', scale_ratio: 'scale', layer_id: 'layer', takeoff_item_id: 'takeoff line', dim_source: 'source', sheet_number: 'number', sheet_title: 'title' };
+  /** The fields where two versions differ, as [field, mine, theirs] */
+  function between(c) {
+    const show = v => v === undefined || v === null || v === '' ? 'empty' : typeof v === 'object' ? 'changed' : String(v);
+    if (!c.mine || !c.theirs) return [['', c.mine ? 'keeps it' : 'removed it', c.theirs ? 'changed it' : 'removed it']];
+    if (typeof c.mine !== 'object') return [[c.k.replace(/_/g, ' '), show(c.mine), show(c.theirs)]];
+    return [...new Set([...Object.keys(c.mine), ...Object.keys(c.theirs)])].filter(k => !/_(by|at)$/.test(k) && k !== 'system_category' && JSON.stringify(c.mine[k]) !== JSON.stringify(c.theirs[k])).map(k => [WORDS[k] || k.replace(/_/g, ' '), show(c.mine[k]), show(c.theirs[k])]);
+  }
+  function saveInfo() {
+    const pid = P.project.id, s = S.projects.saving(pid);
+    if (s.conflicts.length) {
+      const m = A.modal('Two people changed the same thing', `<p>The other person's version is in the takeoff now. Choose which one to keep.</p><ul class="bm-list">${s.conflicts.map((c, i) => `<li><div><b>${esc(recordName(c.c, c.mine || c.theirs))}</b>${c.sheet ? `<span class="muted small"> on ${esc(sheetNo(c.sheet))}</span>` : ''}${between(c).slice(0, 6).map(([f, a, b]) => `<div class="small">${f ? esc(f) + ': ' : ''}you ${f ? 'have ' : ''}${esc(a)}, they ${f ? 'have ' : ''}${esc(b)}</div>`).join('')}</div><button type="button" class="btn-sm" data-mine="${i}">Use mine</button><button type="button" class="btn-sm" data-theirs="${i}">Keep theirs</button></li>`).join('')}</ul>`);
+      const done = async (i, mine) => { m.close(); await S.projects.settle(pid, i, mine); ui.undo = []; ui.redo = []; await refresh(); paintSave(); if (S.projects.saving(pid).conflicts.length) saveInfo(); };
+      $$('[data-mine]', m.el).forEach(b => b.addEventListener('click', guard(() => done(+b.dataset.mine, true)))); $$('[data-theirs]', m.el).forEach(b => b.addEventListener('click', guard(() => done(+b.dataset.theirs, false)))); return;
+    }
+    if (!s.shared) return aboutSaving();
+    const text = { saved: s.edit ? 'Everyone on the team who can see takeoffs sees this one. Changes by other people show up here within about 20 seconds.' : P.project.status === 'Approved' ? 'This takeoff is approved. A reviewer can reopen it by changing it.' : 'You can look at this takeoff but not change it. An admin can change your role.', saving: 'Your last changes are on their way to the Hub.', offline: `The Hub could not be reached. ${s.kept ? 'Your changes are kept on this computer and are sent when the connection is back, also after you close the page.' : '<b>This browser cannot keep them</b>, so leave this page open.'}`, unreachable: 'The Hub could not be reached. You are looking at the last version it sent.', refused: `The Hub did not take your last changes: ${esc(s.error)}`, gone: esc(s.error) }[s.state];
+    const m = A.modal(SAVED[s.state], `<p>${text}</p><div class="modal-actions">${s.state === 'refused' ? '<button type="button" id="svDrop">Drop my last changes</button>' : ''}${['offline', 'refused', 'unreachable'].includes(s.state) ? '<button type="button" class="btn-primary" id="svTry">Try again</button>' : '<button type="button" class="btn-primary" data-close>Close</button>'}</div>`);
+    if ($('#svTry')) $('#svTry').addEventListener('click', guard(async () => { m.close(); await S.projects.retry(pid); paintSave(); }));
+    if ($('#svDrop')) $('#svDrop').addEventListener('click', guard(async () => { m.close(); if (!await A.confirmBox('Go back to the version in the Hub? Your changes that were not saved are lost.', 'Drop them')) return; await S.projects.discard(pid); ui.undo = []; ui.redo = []; await refresh(); paintSave(); }));
+  }
+  const shareIt = guard(async (id, name) => {
+    if (!await A.confirmBox(`Share ${name} with the team? Everyone who can open takeoffs will see it, with its markups and prices. PDFs from your computer are not uploaded.`, 'Share')) return;
+    A.toast('Sharing…'); const to = await S.projects.share(id); A.toast('Shared with the team'); ui.undo = []; ui.redo = []; if (P) go('setup', to); else dash();
+  });
+
   /* ---------- dashboard ---------- */
   const PROJECT_FIELDS = [['name', 'Project name', { required: true, full: true }], ['project_number', 'Project number'], ['bid_due_at', 'Bid due date', { type: 'date' }], ['client_gc', 'Client / GC'], ['architect', 'Architect'], ['address', 'Address', { full: true }],
     ['estimator_id', 'Estimator'], ['building', 'Building / phase'], ['drawing_set', 'Drawing set'], ['revision', 'Revision'], ['issue_date', 'Issue date', { type: 'date' }], ['drive_folder_url', 'Drive folder link', { full: true, placeholder: 'https://drive.google.com/…' }], ['pricing_sheet_url', 'Google pricing / takeoff sheet link', { full: true, placeholder: 'https://docs.google.com/spreadsheets/…' }], ['scope', 'Scope', { type: 'area' }], ['notes', 'Notes', { type: 'area' }]];
   async function dash() {
-    const all = await S.projects.list(), v = await S.vendors.all(), f = ui.dash;
+    const all = await S.projects.list(), v = await S.vendors.all(), f = ui.dash, shown = team.state; if (route.view !== 'dash') return; paintSave();
+    const fetchTeam = guard(async () => { const was = JSON.stringify([shown, all.filter(p => p.shared)]), c = await S.projects.connect(); team = c; const now = JSON.stringify([c.state, c.rows]); if (route.view !== 'dash' || P) return; if (was !== now) { if (busy()) return paintLink(); fetched = Date.now(); return dash(); } paintLink(); });
+    const paintLink = () => { const el = $('#dl'); if (el) el.textContent = { unknown: 'Looking for the team\'s takeoffs…', off: 'Team saving is not switched on in the Hub yet. Takeoffs are kept in this browser.', offline: 'The Hub could not be reached, so the team\'s takeoffs may be out of date.', on: '' }[team.state]; };
     const mine = p => A.norm(p.estimator_id) === A.norm(A.me());
     frame(`<div class="toolbar"><div class="filters">
         <input type="text" id="dq" placeholder="Search project, GC, estimator…" aria-label="Search takeoffs" value="${esc(f.q)}" />
@@ -163,38 +211,80 @@
         <div class="kpi-tile ${all.some(p => p.status === 'Needs review') ? 'warn' : ''}"><div class="kpi-label">Needs review</div><div class="kpi-value">${all.filter(p => p.status === 'Needs review').length}</div></div>
         <div class="kpi-tile"><div class="kpi-label">Due in 7 days</div><div class="kpi-value">${all.filter(p => p.bid_due_at && A.daysUntil(p.bid_due_at) >= 0 && A.daysUntil(p.bid_due_at) <= 7).length}</div></div>
         <div class="kpi-tile"><div class="kpi-label">Active vendors</div><div class="kpi-value">${v.vendors.filter(x => x.active).length}</div></div></div>
-      <section class="panel"><h2>Takeoffs</h2><div class="table-wrap" id="dt"></div></section>`);
+      <section class="panel"><h2>Takeoffs</h2><p class="muted small" id="dl" role="status"></p><div class="table-wrap" id="dt"></div></section>`);
+    paintLink(); if (Date.now() - fetched > 5000) fetchTeam();
     const paint = () => {
       const rows = all.filter(p => (!f.st || p.status === f.st) && (f.who !== 'me' || mine(p)) && (!f.q || A.norm([p.name, p.project_number, p.client_gc, p.estimator_id].join(' ')).includes(A.norm(f.q)))
         && (!f.due || (p.bid_due_at && (f.due === 'late' ? A.daysUntil(p.bid_due_at) < 0 : A.daysUntil(p.bid_due_at) >= 0 && A.daysUntil(p.bid_due_at) <= +f.due))));
       A.dataTable($('#dt'), { key: 'beamer', empty: 'No takeoffs match. Clear the filters or start a new one.', onRow: p => go('draw', p.id), rows, cols: [
         { key: 'name', label: 'Project', get: p => p.name, html: p => `<a href="#draw-${p.id}">${esc(p.name)}</a><div class="muted small">${esc(p.project_number)}</div>` }, { key: 'gc', label: 'Client / GC', get: p => p.client_gc }, { key: 'est', label: 'Estimator', get: p => p.estimator_id },
-        { key: 'due', label: 'Bid due', get: p => p.bid_due_at, html: p => esc(A.prettyDate(p.bid_due_at)) }, { key: 'sheets', label: 'Sheets', num: true, get: p => p.sheets }, { key: 'items', label: 'Lines', num: true, get: p => p.items }, { key: 'open', label: 'To review', num: true, get: p => p.open }, { key: 'status', label: 'Status', get: p => p.status, html: p => pill(p.status) }] });
+        { key: 'due', label: 'Bid due', get: p => p.bid_due_at, html: p => esc(A.prettyDate(p.bid_due_at)) }, { key: 'sheets', label: 'Sheets', num: true, get: p => p.sheets }, { key: 'items', label: 'Lines', num: true, get: p => p.items }, { key: 'open', label: 'To review', num: true, get: p => p.open }, { key: 'status', label: 'Status', get: p => p.status, html: p => pill(p.status) }, { key: 'where', label: 'Saved', get: p => p.shared ? 'Team' : 'This browser', html: p => p.shared ? 'Team' : /\(sample\)$/.test(p.name) ? '<span class="muted">Sample</span>' : team.state === 'on' && team.edit ? `<button type="button" class="btn-sm" data-share="${p.id}">Share with team</button>` : 'This browser' }] });
     };
+    $('#dt').addEventListener('click', e => { const b = e.target.closest('[data-share]'); if (!b) return; e.stopPropagation(); e.preventDefault(); shareIt(b.dataset.share, all.find(p => p.id === b.dataset.share).name); }, true);
     paint();
     [['#dq', 'q', 'input'], ['#dw', 'who', 'change'], ['#ds', 'st', 'change'], ['#dd', 'due', 'change']].forEach(([s, k, ev]) => $(s).addEventListener(ev, e => { f[k] = e.target.value; paint(); }));
-    $('#dpricing').addEventListener('click', () => A.toast('Open a takeoff first, then use its Pricing tab.'));\n    $('#dn').addEventListener('click', guard(async () => { const d = await form('New takeoff', PROJECT_FIELDS, { estimator_id: A.me(), revision: 'A', building: 'Building A' }, 'Create takeoff'); if (!d) return; const p = await S.projects.save(d); A.toast('Takeoff created. Open your PDF, or try it on the sample drawings.'); go('sheets', p.id); }));
+    $('#dpricing').addEventListener('click', () => A.toast('Open a takeoff first, then use its Pricing tab.'));
+    $('#dn').addEventListener('click', guard(async () => { const from = await fromBoard(null); if (!from) return; const d = await form('New takeoff', PROJECT_FIELDS, { estimator_id: A.me(), revision: 'A', building: 'Building A', ...from }, 'Create takeoff'); if (!d) return; if (from.board_project) d.board_project = from.board_project; let id = (await S.projects.save(d)).id;
+      if (team.state === 'unknown') team = await S.projects.connect();
+      if (team.state === 'on' && team.edit) { try { id = await S.projects.share(id); } catch (e) { A.toast('The takeoff is only in this browser for now. ' + e.message, true); return go('sheets', id); } }
+      A.toast(team.state === 'on' && team.edit ? 'Takeoff created for the team. Open a PDF, or try it on the sample drawings.' : 'Takeoff created in this browser. Open your PDF, or try it on the sample drawings.'); go('sheets', id); }));
   }
 
   /* ---------- setup ---------- */
   function setup() {
     const p = P.project, link = A.safeLink(p.drive_folder_url, 'Open folder ↗');
-    const sheetLink = A.safeLink(p.pricing_sheet_url, 'Open Google Sheet ↗');
-    frame(`<section class="panel"><h2>Project details <button type="button" class="btn-sm" id="pe">Edit</button></h2><dl class="bm-dl">${PROJECT_FIELDS.map(([k, l]) => `<div><dt>${esc(l)}</dt><dd>${k === 'drive_folder_url' ? link || 'Not set' : k === 'pricing_sheet_url' ? sheetLink || 'Not set' : esc(/_at$|date/.test(k) ? A.prettyDate(p[k]) || 'Not set' : p[k] || 'Not set')}</dd></div>`).join('')}</dl></section>
-      <section class="panel"><h2>Project Google Drive files</h2><p class="muted small">Uses the existing ABCO project-file connection. Add drawings to the project folder here. To measure a Drive PDF in BEAMER, download it to your computer and then open it from the Drawings screen.</p><div id="beamerExtras"><div class="loading">Loading project files…</div></div></section>`);
+    frame(`<section class="panel"><h2>Project details <button type="button" class="btn-sm" id="pe">Edit</button></h2><dl class="bm-dl">${PROJECT_FIELDS.map(([k, l]) => `<div><dt>${esc(l)}</dt><dd>${k === 'drive_folder_url' ? link || 'Not set' : k === 'pricing_sheet_url' ? A.safeLink(p.pricing_sheet_url, 'Open Google Sheet ↗') || 'Not set' : esc(/_at$|date/.test(k) ? A.prettyDate(p[k]) || 'Not set' : p[k] || 'Not set')}</dd></div>`).join('')}</dl></section>
+      <section class="panel"><h2>Connections</h2><div class="x-actions">${mayEdit() ? '<button type="button" class="btn-sm" id="fbT">Fill in from the Estimation board</button>' : ''}${p.shared ? '<button type="button" class="btn-sm" id="rmT">Remove takeoff</button>' : team.state === 'on' && team.edit && !/\(sample\)$/.test(p.name) ? '<button type="button" class="btn-sm" id="shT">Share with team</button>' : ''}</div>${p.board_project ? `<p class="muted small">Linked to ${esc(p.board_project)} on the Estimation board.</p>` : ''}</section>
+      <section class="panel"><h2>Project files in Google Drive</h2><div id="beamerExtras"></div></section>`);
+    projectFiles($('#beamerExtras'));
+    if ($('#fbT')) $('#fbT').addEventListener('click', guard(async () => { const d = await fromBoard(p); if (!d) return; await S.projects.save({ id: p.id, ...d }); A.toast('Filled in from the Estimation board'); await refresh(); }));
+    if ($('#shT')) $('#shT').addEventListener('click', () => shareIt(p.id, p.name));
+    if ($('#rmT')) $('#rmT').addEventListener('click', guard(async () => { if (!await A.confirmBox(`Remove ${p.name} for the whole team? An admin can still find it in the Hub's records.`, 'Remove')) return; await S.projects.remove(p.id); A.toast('Removed'); location.hash = 'dash'; }));
     $('#pe').addEventListener('click', doIt(async () => { const d = await form('Edit project', PROJECT_FIELDS, p); return d ? S.projects.save({ id: p.id, ...d }) : false; }, 'Saved'));
-    A.mountExtras($('#beamerExtras'), { board: 'Estimation', project: p.name });
+  }
+
+  /* ---------- the Estimation board and the project's Drive files ---------- */
+  const boardName = () => P.project.board_project || P.project.name;      // the Hub keeps files and activity under the board's own name
+  /** Lets the person pick a project from the Estimation board. Resolves with its details, {} to type them in, or null when closed. */
+  async function fromBoard(p) {
+    let deals = null, why = ''; try { deals = ((await A.apiGet('estimation')) || {}).deals || []; } catch (e) { why = e.message; }
+    return new Promise(done => {
+      let out = null; const m = A.modal(p ? 'Fill in from the Estimation board' : 'New takeoff: which project?', `<div class="stack">${deals && deals.length ? '<input type="text" id="fbQ" placeholder="Search project, GC or estimator…" aria-label="Search the Estimation board"><div id="fbL" style="max-height:46vh;overflow:auto"></div>' : `<p class="muted">${esc(why || 'There are no projects on the Estimation board.')}</p>`}<div class="modal-actions">${p ? '<button type="button" id="fbX">Cancel</button>' : '<button type="button" id="fbN">Not on the board, type it in</button>'}</div></div>`, { onClose: () => done(out) });
+      if ($('#fbX', m.el)) $('#fbX', m.el).addEventListener('click', () => m.close()); if ($('#fbN', m.el)) $('#fbN', m.el).addEventListener('click', () => { out = {}; m.close(); });
+      if (!deals || !deals.length) return;
+      const paint = () => { const q = A.norm($('#fbQ', m.el).value), l = deals.filter(d => d.name && (!q || A.norm([d.name, d.gc, d.estimator, d.location].join(' ')).includes(q))); const show = l.slice(0, 60);
+        $('#fbL', m.el).innerHTML = show.length ? `<ul class="bm-list">${show.map(d => `<li><div><b>${esc(d.name)}</b><div class="muted small">${esc([d.gc, d.location, d.estimator, d.dueIso ? 'due ' + A.prettyDate(d.dueIso) : '', d.stage].filter(Boolean).join(', '))}</div></div><button type="button" class="btn-sm" data-fb="${deals.indexOf(d)}">Choose</button></li>`).join('')}</ul>${l.length > 60 ? '<p class="muted small">Type more to narrow the list.</p>' : ''}` : '<p class="muted">No project matches.</p>';
+        $$('[data-fb]', m.el).forEach(b => b.addEventListener('click', () => { const d = deals[b.dataset.fb], v = { name: d.name, board_project: d.name, client_gc: d.gc, address: d.location, estimator_id: d.estimator, bid_due_at: d.dueIso, revision: d.revision, pricing_sheet_url: /docs\.google\.com\/spreadsheets\//.test(d.link || '') ? d.link : '' };
+          out = {}; Object.keys(v).forEach(k => { if (v[k] && (!p || k === 'board_project' || !p[k])) out[k] = v[k]; }); m.close(); })); };      // what is filled in already stays
+      $('#fbQ', m.el).addEventListener('input', A.debounce(paint, 120)); paint(); setTimeout(() => $('#fbQ', m.el) && $('#fbQ', m.el).focus(), 30);
+    });
+  }
+  /** The Hub's own files panel for this project, with a button on each PDF that opens it here */
+  function projectFiles(box) {
+    if (!box) return; const pid = P.project.id;
+    const mark = () => $$('.x-item a[href]', box).forEach(a => {
+      if (!/\.pdf$/i.test(a.textContent.trim()) || !/drive\.google\.com/.test(a.href) || !mayEdit() || a.parentElement.querySelector('[data-open]')) return;
+      const b = document.createElement('button'); b.type = 'button'; b.className = 'btn-sm'; b.style.cssText = 'justify-self:start;align-self:flex-start;width:auto'; b.dataset.open = '1'; b.textContent = 'Open in BEAMER'; a.after(' ', b);
+      b.addEventListener('click', guard(async () => {
+        if (!P || P.project.id !== pid) return; const has = P.files.find(f => f.drive_id && a.href.includes(f.drive_id)); if (has) return go('draw', pid, P.sheets.find(s => s.file_id === has.id).id);
+        if (!P.project.shared) throw new Error(team.state === 'on' ? 'Share this takeoff with the team first (Setup). Then drawings open straight from Drive.' : 'Opening from Drive needs the team saving update. For now, download the PDF and use "Open PDF from this computer".');
+        b.disabled = true; b.textContent = 'Opening…'; try { await addDrive(a.href); } finally { b.disabled = false; b.textContent = 'Open in BEAMER'; }
+      }));
+    });
+    new MutationObserver(mark).observe(box, { childList: true, subtree: true });
+    A.mountExtras(box, { board: 'Estimation', project: boardName() }).catch(e => { box.innerHTML = `<p class="muted">${esc(e.message)}</p>`; });
   }
 
   /* ---------- drawing set ---------- */
   function sheets() {
-    frame(`<section class="panel"><h2>Drawing set <span class="filters">${later('Choose from Drive', 'Comes in Stage 3')}${later('Read title blocks', 'Comes with search and AI')}<button type="button" class="btn-primary" id="so">Open PDF from this computer</button></span></h2>
-      ${P.files.length ? `<ul class="bm-list">${P.files.map(f => `<li><div><b>${esc(f.name)}</b><div class="muted small">${f.pages} page${f.pages > 1 ? 's' : ''}, ${mb(f.size)}, added by ${esc(f.added_by)}. ${docs.get(f.id) && docs.get(f.id).doc ? 'Open now.' : 'Opens from this computer when you view a page.'}</div></div><button type="button" class="btn-sm" data-rf="${f.id}">Remove</button></li>`).join('')}</ul><p class="muted small">The PDFs stay on your computer. BEAMER saves the markups and scales in this browser, never a copy of the drawing.</p>`
+    frame(`<section class="panel"><h2>Drawing set <span class="filters">${P.project.shared ? '<button type="button" class="btn-sm" id="sd">Add from Google Drive</button>' : later('Add from Google Drive', 'Share this takeoff with the team first')}<button type="button" class="btn-sm" id="tb">Read title blocks</button><button type="button" class="btn-primary" id="so">Open PDF from this computer</button></span></h2>
+      ${P.files.length ? `<ul class="bm-list">${P.files.map(f => `<li><div><b>${esc(f.name)}</b><div class="muted small">${f.pages} page${f.pages > 1 ? 's' : ''}, ${mb(f.size)}, added by ${esc(f.added_by)}. ${docs.get(f.id) && docs.get(f.id).doc ? 'Open now.' : f.drive_id ? 'Opens from Google Drive when you view a page.' : 'Opens from this computer when you view a page.'}</div></div><button type="button" class="btn-sm" data-bw="${f.id}" title="A copy of the drawing with your markups, which can be edited in Bluebeam">Save marked-up PDF</button><button type="button" class="btn-sm" data-br="${f.id}">Bring in markups…</button><button type="button" class="btn-sm" data-rf="${f.id}">Remove</button></li>`).join('')}</ul><p class="muted small">BEAMER saves the markups and scales, never a copy of the drawing. A PDF from Google Drive opens for everyone on the takeoff. One from your computer opens only for people who have the same file${P.project.shared && P.files.some(f => !f.drive_id) ? '. Add it from Google Drive as well and it opens for everyone' : ''}.</p>`
         : '<p class="muted small">The sheets below are samples. Open your own PDF, or drop one on this page. It stays on your computer and is never uploaded or changed.</p>'}<div class="table-wrap" id="st"></div></section>`);
-    $('#so').addEventListener('click', openPdf);
-    const drivePanel = document.createElement('section'); drivePanel.className = 'panel'; drivePanel.innerHTML = '<h2>Project files in Google Drive</h2><p class="muted small">Use the existing ABCO project Drive connection. Download a drawing PDF to your computer before opening it in BEAMER.</p><div id="beamerDrawingExtras"></div>'; root.querySelector('.panel').after(drivePanel); A.mountExtras($('#beamerDrawingExtras'), { board: 'Estimation', project: P.project.name });
+    $('#so').addEventListener('click', openPdf); $('#tb').addEventListener('click', nameSheets); if ($('#sd')) $('#sd').addEventListener('click', fromDrive);
+    [['bw', saveMarked], ['br', bringIn]].forEach(([k, fn]) => $$(`[data-${k}]`, root).forEach(b => b.addEventListener('click', async () => { b.disabled = true; await fn(P.files.find(x => x.id === b.dataset[k])); b.disabled = false; })));
+    const drivePanel = document.createElement('section'); drivePanel.className = 'panel'; drivePanel.innerHTML = '<h2>Project files in Google Drive</h2><div id="beamerDrawingExtras"></div>'; root.querySelector('.panel').after(drivePanel); projectFiles($('#beamerDrawingExtras'));
     $$('[data-rf]', root).forEach(b => b.addEventListener('click', async () => { const f = P.files.find(x => x.id === b.dataset.rf), n = P.markups.filter(m => (sheetOf(m.sheet_id) || {}).file_id === f.id).length;
-      if (await A.confirmBox(`Remove ${f.name} from this takeoff?${n ? ` Its ${n} markup${n > 1 ? 's' : ''} and scales are deleted too.` : ''} The PDF on your computer is not touched.`, 'Remove')) doIt(async () => { closeDoc(f.id); await S.drawings.removeFile(P.project.id, f.id); ui.undo = []; ui.redo = []; ui.sheet = ''; ui.sel = ''; }, 'Removed')(); }));
+      if (await A.confirmBox(`Remove ${f.name} from this takeoff?${n ? ` Its ${n} markup${n > 1 ? 's' : ''} and scales are deleted too.` : ''} The PDF itself is not touched.`, 'Remove')) doIt(async () => { closeDoc(f.id); await S.drawings.removeFile(P.project.id, f.id); ui.undo = []; ui.redo = []; ui.sheet = ''; ui.sel = ''; }, 'Removed')(); }));
     A.dataTable($('#st'), { key: 'beamersheets', rows: P.sheets, onRow: s => go('draw', undefined, s.id), cols: [
       { key: 'n', label: 'Sheet', get: s => s.sheet_number, html: s => `<a href="#draw-${P.project.id}-${s.id}">${esc(s.sheet_number)}</a>` }, { key: 't', label: 'Title', get: s => s.sheet_title }, { key: 'd', label: 'Discipline', get: s => s.discipline }, { key: 'r', label: 'Revision', get: s => s.revision }, { key: 'dt', label: 'Date', get: s => s.date, html: s => esc(A.prettyDate(s.date)) },
       { key: 'f', label: 'File', get: s => `${s.file_name}, page ${s.page_number} of ${s.file_id ? P.files.find(f => f.id === s.file_id).pages : P.sheets.filter(x => !x.file_id).length}` }, { key: 'c', label: 'Scale', get: s => s.scale_text, html: s => `${esc(s.scale_text)}<div class="small ${scaleOf(s.id) ? 'muted' : 'due-soon'}">${s.art === 'schedule' ? 'No scale needed' : scaleOf(s.id) ? 'Calibrated' : 'Not calibrated'}</div>` },
@@ -204,6 +294,7 @@
   }
 
   /* ---------- PDFs from this computer. BEAMER keeps a pointer to the file where the browser allows it, never a copy. ---------- */
+  let team = { state: 'unknown', edit: false }, fetched = 0;        // the Hub, and when its list was last asked for
   const docs = new Map();        // file id → { doc } open, { busy } opening, { need, error, handle } waiting for the person
   const mb = n => n < 1e6 ? Math.max(1, Math.round(n / 1000)) + ' KB' : num(n / 1e6, n < 1e7 ? 1 : 0) + ' MB';
   const fileOf = s => s.file_id ? P.files.find(f => f.id === s.file_id) : null;
@@ -212,7 +303,7 @@
   const closeDocs = () => [...docs.keys()].forEach(closeDoc);
   const redraw = () => { if (P && ['draw', 'sheets'].includes(route.view) && !$('.modal-backdrop')) draw(); };
   const askPassword = again => A.ask(again ? 'That password did not work' : 'This PDF has a password', { label: 'Password', type: 'password', placeholder: 'Used once, never saved', okText: 'Open' });
-  function ready(id, doc) { docs.set(id, { doc }); doc.onFail = e => { docs.set(id, { need: true, error: e.message }); PDF.view.clear(); redraw(); }; }
+  function ready(id, doc) { const f = P && P.files.find(x => x.id === id); doc.bare = !!(f && f.bare); docs.set(id, { doc }); doc.onFail = e => { docs.set(id, { need: true, error: e.message }); PDF.view.clear(); redraw(); }; }
   async function openPdf(given) {
     try {
       const got = given && given.file ? given : await PDF.pick(); if (!got) return;
@@ -225,11 +316,66 @@
       P = await S.projects.open(pid); if (location.hash === `#draw-${pid}-${r.first}`) draw(); else go('draw', pid, r.first);
     } catch (e) { A.toast(e.message, true); }
   }
+  /* markups to and from PDF, for Bluebeam (beamer-bluebeam.js) */
+  async function opened(f) {
+    if (!(docs.get(f.id) || {}).doc) await reopen(f, !f.drive_id);
+    const d = docs.get(f.id); if (!d || !d.doc) throw new Error((d && d.error) || `Open ${f.name} first.`); return d.doc;
+  }
+  const saveMarked = guard(async f => {
+    const doc = await opened(f), list = [];
+    for (const s of P.sheets.filter(x => x.file_id === f.id)) {
+      const marks = P.markups.filter(m => m.sheet_id === s.id && m.verification_status === 'Verified'); if (!marks.length) continue;
+      const page = s.page || await doc.geometry(s.page_number), here = marks.filter(m => m.markup_type === 'count'), lines = [...new Set(here.map(m => m.takeoff_item_id))].map(itemOf).filter(Boolean);
+      const perInch = m => { const c = BM.scaleAt(P.calibrations, s.id, m.geometry_json.points[0]); return c ? c.scale_ratio * 100 * (page.unit || 1) : 0; };
+      list.push({ index: s.page_number - 1, page, marks: marks.map(m => ({ m, color: colorOf(m), text: measureOf(m), item: itemOf(m.takeoff_item_id), per: perInch(m) })),
+        legend: lines.length ? { at: s.legend || [0.03, 0.04], rows: lines.map(it => ({ color: itemColor(it), text: `${it.mark_tag}  ${here.filter(m => m.takeoff_item_id === it.id).length} of ${it.quantity}  ${feet(it.width)} x ${feet(it.height)}` })) } : null });
+    }
+    if (!list.length) throw new Error('There are no markups on this drawing yet.');
+    A.toast('Making the marked-up copy…'); const blob = await BeamerBluebeam.write(doc.source, list, A.me()), a = document.createElement('a');
+    a.href = URL.createObjectURL(blob); a.download = f.name.replace(/\.pdf$/i, '') + ' - marked up.pdf'; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 60000);
+    A.toast('Marked-up copy saved. The original PDF is unchanged.'); S.projects.exported(P.project.id, 'marked-up PDF');
+  });
+  const bringIn = guard(async f => {
+    if (!mayEdit()) throw new Error('You can look at this takeoff but not change it.');
+    const pid = P.project.id, which = await new Promise(ok => { let v = ''; const m = A.modal('Bring in markups', `<p>Markups made in Bluebeam become BEAMER markups you can edit. Openings named like W1 (4'-0" x 5'-0") also become takeoff lines to review.</p><div class="modal-actions"><button type="button" data-w="copy">From a marked-up copy…</button><button type="button" class="btn-primary" data-w="own">From this drawing</button></div>`, { onClose: () => ok(v) }); $$('[data-w]', m.el).forEach(b => b.addEventListener('click', () => { v = b.dataset.w; m.close(); })); });
+    if (!which) return;
+    const got = which === 'copy' ? await PDF.pick() : null; if (which === 'copy' && !got) return;
+    const source = got ? PDF.fromFile(got.file) : (await opened(f)).source; A.toast('Reading the markups…');
+    const r = await BeamerBluebeam.read(source); if (r.pages !== f.pages) throw new Error(`That PDF has ${r.pages} pages and this drawing has ${f.pages}. Choose a marked-up copy of the same drawing.`);
+    if (!P || P.project.id !== pid) return;
+    const n = await S.drawings.importMarks(pid, f.id, r.marks, !got, !Object.keys(r.left).length), left = Object.entries(r.left); ui.undo = []; ui.redo = []; await refresh();
+    const d = docs.get(f.id), now = P && P.files.find(x => x.id === f.id); if (d && d.doc && now) d.doc.bare = !!now.bare;
+    A.modal('Markups', `<p>${n.added} new, ${n.changed} changed, ${n.same} already the same.${n.lines ? ` ${n.lines} new takeoff line${n.lines > 1 ? 's' : ''} to review. Each quantity is the number of openings marked, so check any "Qty" notes on the drawing.` : ''}</p>${left.length ? `<p class="muted">Not brought in: ${left.map(([k, c]) => `${c} ${esc(k.toLowerCase())}`).join(', ')}. They stay on the PDF.</p>` : ''}<div class="modal-actions"><button type="button" class="btn-primary" data-close>Close</button></div>`);
+  });
+  /** Opens a PDF that is in one of the Hub's Drive folders and adds it to the takeoff. It is read in small pieces and never copied. */
+  async function addDrive(file, before = () => {}) {
+    const pid = P.project.id, l = await S.drawings.drive.link(file), doc = await PDF.open(S.drawings.drive.linked(l), askPassword); if (!P || P.project.id !== pid) return doc.close();
+    let r; try { r = await S.drawings.addFile(pid, { name: l.name, size: l.size, fingerprint: doc.id, pages: doc.pages, drive_id: l.drive_id }); } catch (e) { doc.close(); throw e; }
+    before(); closeDoc(r.file.id); ready(r.file.id, doc); ui.undo = []; ui.redo = []; ui.sheet = r.first; ui.vb = null; ui.fit = true; ui.sel = ''; A.toast(`${l.name}: ${doc.pages} page${doc.pages > 1 ? 's' : ''}`);
+    P = await S.projects.open(pid); go('draw', pid, r.first);
+  }
+  const fromDrive = guard(async () => {
+    if (!mayEdit()) throw new Error('You can look at this takeoff but not change it.');
+    const pid = P.project.id, folder = P.project.drive_folder_url;
+    const m = A.modal('Add from Google Drive', `<form class="ask-form"><label for="gdL">Link to the PDF or its folder</label><input id="gdL" value="${esc(folder || '')}" placeholder="https://drive.google.com/…" /><div class="modal-actions"><button class="btn-primary">Look</button></div></form><div id="gdR" role="status"></div>`);
+    const out = $('#gdR', m.el), say = t => { out.innerHTML = `<p class="muted">${esc(t)}</p>`; };
+    const add = async file => { say('Opening the drawing…'); try { await addDrive(file, () => m.close()); } catch (e) { say(e.message); } };
+    const look = async v => {
+      if (!v) return; if (!/folders\//.test(v)) return add(v);
+      say('Looking in the folder…');
+      try { const l = await S.drawings.drive.list(v); if (!l.length) return say('There are no PDFs in that folder.');
+        out.innerHTML = `<ul class="bm-list">${l.map(f => `<li><div><b>${esc(f.name)}</b><div class="muted small">${mb(f.size)}${f.folder ? ', in ' + esc(f.folder) : ''}</div></div><button type="button" class="btn-sm" data-gd="${esc(f.id)}">Add</button></li>`).join('')}</ul>`;
+        $$('[data-gd]', out).forEach(b => b.addEventListener('click', () => add(b.dataset.gd)));
+      } catch (e) { say(e.message); }
+    };
+    $('form', m.el).addEventListener('submit', e => { e.preventDefault(); look($('#gdL', m.el).value.trim()); }); if (folder) look(folder);
+  });
   /** Opens a file this takeoff already knows. ask: the person pressed the button, so the browser may show its own prompt. */
   async function reopen(f, ask) {
     const was = docs.get(f.id); if (was && (was.busy || was.doc)) return;
     docs.set(f.id, { busy: true }); const pid = P.project.id, mine = () => P && P.project.id === pid && (docs.get(f.id) || {}).busy;
     try {
+      if (f.drive_id) { const doc = await PDF.open(S.drawings.drive.source(pid, f), askPassword); if (!mine()) return doc.close(); if (doc.id !== f.fingerprint) { doc.close(); throw new Error(`${f.name} was replaced in Google Drive after this takeoff was marked. Add the new version as another file.`); } ready(f.id, doc); return redraw(); }
       let handle = await PDF.recall(handleKey(f.id)), file = null;
       if (handle) { const o = { mode: 'read' }, may = await handle.queryPermission(o); if (may === 'granted' || (ask && await handle.requestPermission(o) === 'granted')) file = await handle.getFile().catch(() => null); }
       if (!file && ask && (!handle || was && was.tried)) { const got = await PDF.pick(); if (got) { file = got.file; handle = got.handle; } }
@@ -331,8 +477,15 @@
   const TOOLS = [['select', 'Select', 'V', 'cursor'], ['pan', 'Pan', 'H', 'hand'], ['count', 'Count', 'C'], ['length', 'Length', 'L'], ['area', 'Area', 'R'], ['cloud', 'Cloud', 'O'], ['text', 'Text', 'T'], ['scale', 'Set scale', 'K'], ['polylength', 'Polylength', 'P'], ['perimeter', 'Perimeter', 'M'], ['polygon', 'Area by points', 'G'], ['volume', 'Volume', 'U'], ['angle', 'Angle', 'N'], ['callout', 'Callout', 'Q'], ['arrow', 'Arrow', 'W'], ['pen', 'Pen', 'I'], ['viewport', 'Scale area', 'Y']];
   const TOOL = Object.fromEntries(TOOLS.map(t => [t[0], t[1]])), HOW = { polylength: 'Click each point along the run.', perimeter: 'Click each corner of the outline.', polygon: 'Click each corner of the area.', volume: 'Click each corner of the footprint.', angle: 'Click one side, the corner, then the other side.' };
   const TABS = [['items', 'Quantities'], ['marks', 'Markups'], ['detail', 'Properties'], ['ai', 'AI']];
-  async function setMarkups(list, action) { ui.undo.push(P.markups); if (ui.undo.length > 60) ui.undo.shift(); ui.redo = []; await S.drawings.setMarkups(P.project.id, list, action); await refresh(); }
-  const step = (from, to, word) => guard(async () => { if (!ui[from].length) return; const list = ui[from].pop(); ui[to].push(P.markups); ui.sel = ''; await S.drawings.setMarkups(P.project.id, list, word); await refresh(); });
+  /* undo keeps only what a step changed, so it never takes back what someone else did meanwhile */
+  const steps = (from, to) => { const a = new Map(from.map(m => [m.id, m])), b = new Map(to.map(m => [m.id, m])); return [...new Set([...a.keys(), ...b.keys()])].filter(id => JSON.stringify(a.get(id)) !== JSON.stringify(b.get(id))).map(id => ({ id, from: a.get(id) || null, to: b.get(id) || null })); };
+  const core = m => m && JSON.stringify([m.geometry_json, m.label, m.layer_id, m.color, m.takeoff_item_id, m.custom, m.verification_status, m.depth, m.subject]);
+  function noteUndo(list) { const s = steps(P.markups, list); if (s.length) ui.undo.push(s); if (ui.undo.length > 60) ui.undo.shift(); ui.redo = []; }
+  async function setMarkups(list, action) { const from = P.markups; await S.drawings.setMarkups(P.project.id, list, action, from); noteUndo(list); await refresh(); }
+  const step = (from, to, word) => guard(async () => { if (!ui[from].length) return; if (!mayEdit()) return A.toast('You can look at this takeoff but not change it.', true);
+    const s = ui[from].pop(), key = from === 'undo' ? 'from' : 'to', now = new Map(P.markups.map(m => [m.id, m])), ok = s.filter(x => (core(now.get(x.id)) || null) === (core(x[key === 'from' ? 'to' : 'from']) || null)), put = new Map(ok.map(x => [x.id, x[key]]));
+    ui.sel = ''; if (ok.length < s.length) A.toast('Someone else changed that markup, so it stays as it is.', true); if (!ok.length) return refresh(); ui[to].push(ok);
+    await S.drawings.setMarkups(P.project.id, P.markups.filter(m => put.get(m.id) !== null).map(m => put.get(m.id) || m).concat(ok.filter(x => x[key] && !now.has(x.id)).map(x => x[key])), word, P.markups); await refresh(); });
   const undo = step('undo', 'redo', 'Undo'), redo = step('redo', 'undo', 'Redo');
 
   /* panels: remembered per person on this device. On small screens they are drawers and start closed. */
@@ -404,6 +557,7 @@
     shelf = await S.tools.list(); if (!P || route.view !== 'draw') return;
     const s = sheetOf(ui.sheet), c = scaleOf(s.id), needsScale = s.art !== 'schedule', at0 = P.sheets.indexOf(s), pages = P.sheets.length;
     const file = fileOf(s), open = file && docs.get(file.id), doc = open && open.doc, G = pageOf(s), turn = turnOf(s), F = PDF.geometry.size(G, turn);
+    const hit = ui.hit && ui.hit.sheet === s.id && doc && s.page ? ui.hit : null; if (ui.hit && ui.hit.sheet !== s.id) ui.hit = null;
     if (file && !open) reopen(file);
     const marks = visible(s.id), show = panes(), cur = itemOf(ui.item) || P.items.find(i => i.source_sheet_id === s.id) || P.items[0], hidden = !show.left && !show.right;
     const scroll = $$('.bm-scroll', root).map(x => x.scrollTop);
@@ -422,15 +576,15 @@
       <aside class="bm-left" aria-label="Sheets and layers"><div class="bm-tabs"><button type="button" class="${ui.nav === 'pages' ? 'on' : ''}" data-nav="pages">Sheets</button><button type="button" class="${ui.nav === 'layers' ? 'on' : ''}" data-nav="layers">Layers</button><button type="button" class="${ui.nav === 'tools' ? 'on' : ''}" data-nav="tools">Tools</button></div>${ui.nav === 'pages' && pages > 12 ? `<input type="search" class="bm-find" id="wFind" placeholder="Find a sheet" aria-label="Find a sheet" value="${esc(ui.find)}" />` : ''}<div class="bm-scroll">${ui.nav === 'tools' ? toolsPanel() : ui.nav === 'layers'
         ? P.layers.map(l => `<div class="bm-layer"><label><input type="checkbox" data-lv="${l.id}" ${l.visible ? 'checked' : ''} />${esc(l.name)}</label><input type="color" data-lc="${l.id}" value="${esc(l.color)}" aria-label="${esc(l.name)} color" /></div>`).join('')
         : P.sheets.map(x => { const k = marked(x.id), n = x.file_id ? k ? `${k} marked` : scaleOf(x.id) ? 'Scale set' : '' : x.art === 'schedule' ? '' : scaleOf(x.id) ? `${k} marked` : 'No scale'; return `<button type="button" class="bm-pg ${x.id === s.id ? 'on' : ''}" data-sheet="${x.id}" ${x.id === s.id ? 'aria-current="page"' : ''}><img ${x.file_id ? `data-th="${x.id}" ${thumbOf(x)}` : `src="${thumb(x)}"`} alt="" /><span><b>${esc(x.sheet_number)}</b><em class="${n === 'No scale' ? 'warn' : ''}">${n}</em></span><small>${esc(x.sheet_title)}</small></button>`; }).join('')}</div></aside>
-      <div class="bm-canvas ${ui.tool === 'pan' ? 'pan' : ui.tool === 'select' ? '' : 'draw'}" id="cv"><svg id="svg" role="img" aria-label="${esc(s.sheet_number + ' ' + s.sheet_title)}"><g transform="${PDF.geometry.transform(G, turn)}">${doc ? '' : `<rect x="14" y="18" width="${G.w}" height="${G.h}" fill="#3f4d53" opacity=".35"/>`}${file && !doc ? `<rect width="${G.w}" height="${G.h}" fill="#fff"/>` : ''}${art(s)}<g id="vp">${P.calibrations.filter(v => v.sheet_id === s.id && v.box).map(v => { const z = zOf(s), [a, b, X, Y] = [v.box[0] * G.w / z, v.box[1] * G.h / z, v.box[2] * G.w / z, v.box[3] * G.h / z]; return `<g ${z === 1 ? '' : `transform="scale(${z})"`} pointer-events="none"><rect x="${a}" y="${b}" width="${X - a}" height="${Y - b}" fill="none" stroke="#5d6f78" stroke-width="4" stroke-dasharray="26 14"/><text x="${a + 12}" y="${b - 12}" font-size="28" font-weight="600" fill="#5d6f78" font-family="'Red Hat Text',Arial,sans-serif">${esc(v.name)}, ${esc(scaleName(v))}</text></g>`; }).join('')}</g><g id="lg">${legend(s.id)}</g><g id="mk">${[...marks].sort((a, b) => (a.id === ui.sel) - (b.id === ui.sel)).map(m => shape(m, c)).join('')}</g><g id="tmp"></g></g></svg>
-        ${file ? '<div id="pdfSt" class="bm-chip" role="status"></div>' : ''}${file && !doc ? `<div class="bm-need">${!open || open.busy ? `<p>Opening ${esc(file.name)}…</p>` : `<h2>Open the drawing to go on</h2><p>${esc(open.error || `${file.name} is on your computer. BEAMER keeps your markups, not a copy of the PDF.`)}</p><button type="button" id="wOpen">${open.tried || open.error ? 'Choose the file' : 'Open ' + esc(file.name)}</button>`}</div>` : ''}
+      <div class="bm-canvas ${ui.tool === 'pan' ? 'pan' : ui.tool === 'select' ? '' : 'draw'}" id="cv"><svg id="svg" role="img" aria-label="${esc(s.sheet_number + ' ' + s.sheet_title)}"><g transform="${PDF.geometry.transform(G, turn)}">${doc ? '' : `<rect x="14" y="18" width="${G.w}" height="${G.h}" fill="#3f4d53" opacity=".35"/>`}${file && !doc ? `<rect width="${G.w}" height="${G.h}" fill="#fff"/>` : ''}${art(s)}<g id="vp">${P.calibrations.filter(v => v.sheet_id === s.id && v.box).map(v => { const z = zOf(s), [a, b, X, Y] = [v.box[0] * G.w / z, v.box[1] * G.h / z, v.box[2] * G.w / z, v.box[3] * G.h / z]; return `<g ${z === 1 ? '' : `transform="scale(${z})"`} pointer-events="none"><rect x="${a}" y="${b}" width="${X - a}" height="${Y - b}" fill="none" stroke="#5d6f78" stroke-width="4" stroke-dasharray="26 14"/><text x="${a + 12}" y="${b - 12}" font-size="28" font-weight="600" fill="#5d6f78" font-family="'Red Hat Text',Arial,sans-serif">${esc(v.name)}, ${esc(scaleName(v))}</text></g>`; }).join('')}</g><g id="lg">${legend(s.id)}</g><g id="mk">${[...marks].sort((a, b) => (a.id === ui.sel) - (b.id === ui.sel)).map(m => shape(m, c)).join('')}</g><g id="tmp"></g>${hit ? `<rect id="ht" x="${hit.box[0] * G.w - 8}" y="${hit.box[1] * G.h - 8}" width="${(hit.box[2] - hit.box[0]) * G.w + 16}" height="${(hit.box[3] - hit.box[1]) * G.h + 16}" fill="#ffd84d" fill-opacity=".35" stroke="#d99a00" stroke-width="3" pointer-events="none"/>` : ''}</g></svg>${hit && ['select', 'pan'].includes(ui.tool) ? `<div class="bm-cal"><span>Found "${esc(hit.q)}"</span><button type="button" id="hB">Back to results</button><button type="button" class="ghost" id="hX">Clear</button></div>` : ''}
+        ${file ? '<div id="pdfSt" class="bm-chip" role="status"></div>' : ''}${file && !doc ? `<div class="bm-need">${!open || open.busy ? `<p>Opening ${esc(file.name)}…</p>` : `<h2>Open the drawing to go on</h2><p>${esc(open.error || (P.project.shared && file.added_by !== A.me() ? `${file.added_by} opened ${file.name} from their computer. Choose your copy of the same file, or add it from Google Drive.` : `${file.name} is on your computer. BEAMER keeps your markups, not a copy of the PDF.`))}</p><button type="button" id="wOpen">${file.drive_id ? 'Try again' : open.tried || open.error ? 'Choose the file' : 'Open ' + esc(file.name)}</button>`}</div>` : ''}
         ${ui.tool === 'scale' ? `<div class="bm-cal"><span>Drag along a dimension you know, or</span><select id="wPrinted" aria-label="Printed scale"><option value="">choose the printed scale</option>${PRINTED.map(([v, l]) => `<option value="${v}">${esc(l)} = 1'-0"</option>`).join('')}</select><button type="button" id="wVp">Scale areas…</button></div>` : ''}
         ${ui.tool === 'viewport' ? '<div class="bm-cal"><span>Drag a box around the detail that has its own scale.</span></div>' : ''}${BM.MULTI.includes(ui.tool) ? `<div class="bm-cal" id="wPath"><span>${HOW[ui.tool]}</span>${ui.tool === 'angle' ? '' : '<button type="button" id="pFin">Finish</button>'}<button type="button" class="ghost" id="pBack">Undo point</button></div>` : ''}
         ${!file && needsScale && !c && ui.tool !== 'scale' ? '<div class="bm-cal"><span>Set the scale before you measure this sheet.</span><button type="button" id="calNow">Set scale</button></div>' : ''}</div>
       <aside class="bm-right" aria-label="Takeoff panel"><div class="bm-body"><div class="bm-tabs">${TABS.map(([k, l]) => `<button type="button" class="${ui.tab === k ? 'on' : ''}" data-tab="${k}">${l}</button>`).join('')}</div><div class="bm-scroll">${body}</div>${foot ? `<div class="bm-foot">${foot}</div>` : ''}</div>
         <div class="bm-strip">${TABS.map(([k, l]) => `<button type="button" data-open="${k}" aria-label="${l}" title="${l}">${icon(k)}${k === 'ai' && waiting ? `<u>${waiting}</u>` : ''}</button>`).join('')}</div></aside>
       <div class="bm-status"><span class="bm-pager"><button type="button" id="pv" aria-label="Previous sheet" ${at0 ? '' : 'disabled'}>${icon('prev')}</button><button type="button" id="gp" class="bm-goto" title="Go to a sheet"><b>${esc(s.sheet_number)}, ${at0 + 1} of ${pages}</b></button><button type="button" id="nx" aria-label="Next sheet" ${at0 < pages - 1 ? '' : 'disabled'}>${icon('next')}</button></span>
-        <span class="bm-scale" title="${c ? esc(c.printed ? c.calibration_method : `${c.calibration_method}, ${feet(c.reference_length)}`) : ''}">${!needsScale ? 'No scale on this sheet' : c ? `Scale ${esc(scaleName(c))}${P.calibrations.some(v => v.sheet_id === s.id && v.box) ? ' and scale areas' : ''}, ${c.printed ? 'not checked' : 'set by ' + esc(c.confirmed_by)}` : 'Scale not set'}</span>${file ? '<span class="bm-saved" id="pdfKind"></span>' : ''}<span class="bm-saved">${S.isMemoryOnly() ? 'Not saved' : 'Saved in this browser'}</span>
+        <span class="bm-scale" title="${c ? esc(c.printed ? c.calibration_method : `${c.calibration_method}, ${feet(c.reference_length)}`) : ''}">${!needsScale ? 'No scale on this sheet' : c ? `Scale ${esc(scaleName(c))}${P.calibrations.some(v => v.sheet_id === s.id && v.box) ? ' and scale areas' : ''}, ${c.printed ? 'not checked' : 'set by ' + esc(c.confirmed_by)}` : 'Scale not set'}</span>${file ? '<span class="bm-saved" id="pdfKind"></span>' : ''}<span class="bm-saved" id="wSaved">${esc(SAVED[S.projects.saving(P.project.id).state])}</span>
         <span class="bm-pager end"><button type="button" id="tn" aria-label="Turn the sheet" title="Turn the sheet on screen">${icon('turn')}</button><button type="button" id="zo" aria-label="Zoom out">${icon('minus')}</button><b id="zp"></b><button type="button" id="zi" aria-label="Zoom in">${icon('plus')}</button><button type="button" id="zf" aria-label="Fit sheet" title="Fit sheet (F)">${icon('fit')}</button></span></div></div>`, true);
     $$('.bm-scroll', root).forEach((x, i) => { x.scrollTop = scroll[i] || 0; });
     const pid = P.project.id, svg = $('#svg'), cv = $('#cv'), V = () => ui.vb;
@@ -443,6 +597,11 @@
       else { const v = V(), k = v.w / (ui.cw || W); ui.vb = { x: v.x + v.w / 2 - W * k / 2, y: v.y + v.h / 2 - H * k / 2, w: W * k, h: H * k }; }
       ui.cw = W; applyVb();
     };
+    if (hit && hit.zoom) {      // go to what the search found
+      const W = cv.clientWidth, H = cv.clientHeight, x = (hit.box[0] + hit.box[2]) / 2 * G.w, y = (hit.box[1] + hit.box[3]) / 2 * G.h, [X, Y] = PDF.geometry.toPage({ w: F.w, h: F.h }, (360 - turn) % 360, [x, y]);
+      if (W && H) { const w = Math.min(F.w, Math.max(900, (hit.box[2] - hit.box[0]) * G.w * 3)); hit.zoom = false; ui.fit = false; ui.cw = W; ui.vb = { x: X - w / 2, y: Y - w * H / W / 2, w, h: w * H / W }; }
+    }
+    if (hit && $('#hX')) { $('#hX').addEventListener('click', () => { ui.hit = null; draw(); }); $('#hB').addEventListener('click', () => { ui.hit = null; go('ai'); }); }
     sync(); if (watch) watch.disconnect(); watch = new ResizeObserver(sync); watch.observe(cv);
     const zoom = (f, at) => { const v = V(), w = Math.min(Math.max(F.w, F.h) * 2.5, Math.max(file ? 100 : 250, v.w * f)), k = w / v.w, [cx, cy] = at || [v.x + v.w / 2, v.y + v.h / 2]; ui.fit = false; ui.vb = { x: cx - (cx - v.x) * k, y: cy - (cy - v.y) * k, w, h: v.h * k }; applyVb(); };
     const spot = e => { const p = new DOMPoint(e.clientX, e.clientY).matrixTransform(svg.getScreenCTM().inverse()); return [p.x, p.y]; };      // on the sheet as it is turned
@@ -500,7 +659,7 @@
     if ($('#wAdd')) $('#wAdd').addEventListener('click', () => editItem(null));
     if ($('#wLine')) $('#wLine').addEventListener('click', () => editItem(itemOf(P.markups.find(m => m.id === ui.sel).takeoff_item_id)));
 
-    const review1 = (ids, ok) => doIt(async () => { ui.undo.push(P.markups); ui.redo = []; await S.ai.review(pid, ids, ok); }, ok ? 'Accepted' : 'Rejected');
+    const review1 = (ids, ok) => doIt(async () => { const was = P.markups; await S.ai.review(pid, ids, ok); P = await S.projects.open(pid); const s = steps(was, P.markups); if (s.length) ui.undo.push(s); ui.redo = []; }, ok ? 'Accepted' : 'Rejected');
     if ($('#wSug')) $('#wSug').addEventListener('click', doIt(async () => { const n = await S.ai.suggest(pid, s.id); if (n) { ui.undo = []; ui.redo = []; } A.toast(n ? `${n} simulated suggestion${n > 1 ? 's' : ''}` : 'Nothing new to suggest on this sheet'); }));
     $$('[data-ok]', root).forEach(b => b.addEventListener('click', review1([b.dataset.ok], true))); $$('[data-no]', root).forEach(b => b.addEventListener('click', review1([b.dataset.no], false)));
     const mine = suggested().filter(m => m.sheet_id === s.id).map(m => m.id);
@@ -677,11 +836,11 @@
         ${['width', 'height', 'quantity'].map(k => `<td class="num" data-label="${{ width: 'Width (ft)', height: 'Height (ft)', quantity: 'Quantity' }[k]}"><input type="number" min="0" step="any" data-f="${k}" data-id="${r.id}" value="${esc(r[k])}" aria-label="${esc(r.mark_tag)} ${k}" /></td>`).join('')}<td class="num ${n === +r.quantity ? '' : 'due-soon'}" data-label="Marked">${n}</td><td class="num" data-label="Total SF">${num(r.width * r.height * r.quantity)}</td><td class="t-wrap" data-label="Glass">${esc(r.glass_spec)}</td>
         <td data-label="Source">${r.source_sheet_id ? `<a href="#draw-${pid}-${r.source_sheet_id}">${esc(sheetNo(r.source_sheet_id))}</a>` : 'Not set'}<div class="muted small">${esc(r.dim_source)}</div></td><td data-label="Status">${pill(stText(r))}</td><td><button type="button" class="btn-sm" data-ed="${r.id}">Edit</button> <button type="button" class="icon-btn" data-hi="${r.id}" title="History of ${esc(r.mark_tag)}" aria-label="History of ${esc(r.mark_tag)}">🕘</button></td></tr>`; }).join(''); }).join('')}
       ${rows.length ? `<tr class="bm-total"><td></td><td colspan="5">Total shown</td><td class="num" data-label="Quantity">${num(sums(rows.filter(live)).n)}</td><td></td><td class="num" data-label="Total SF">${num(sums(rows.filter(live)).sf)}</td><td colspan="4"></td></tr>` : '<tr><td colspan="13" class="muted">No lines here yet. Add one, or clear the search.</td></tr>'}</tbody></table></div>
-      <p class="muted small">Changing a size or quantity on a confirmed or approved line sends it back to review. Rejected and superseded lines stay on record and are left out of every total. ${canApprove() ? '' : 'Approving needs a reviewer (a Hub admin in this sample).'}</p>`);
+      <p class="muted small">Changing a size or quantity on a confirmed or approved line sends it back to review. Rejected and superseded lines stay on record and are left out of every total. ${canApprove() ? '' : 'Approving needs a reviewer or a Hub admin.'}</p>`);
     $('#qq').addEventListener('input', A.debounce(e => { ui.q = e.target.value; const p = e.target.selectionStart; qty(); const x = $('#qq'); x.focus(); x.setSelectionRange(p, p); }, 200));
     $('#qs').addEventListener('change', e => { ui.st = e.target.value; qty(); }); $('#qg').addEventListener('change', e => { ui.group = e.target.value; qty(); });
     $('#qa').addEventListener('click', () => editItem(null));
-    $('#qx').addEventListener('click', () => A.downloadCsv(`${P.project.project_number || 'takeoff'}-quantities.csv`, [['Building', 'building'], ['Elevation', 'elevation'], ['Mark', 'mark_tag'], ['Type', 'item_type'], ['Description', 'description'], ['Width (ft)', 'width'], ['Height (ft)', 'height'], ['Quantity', 'quantity'], ['Glass', 'glass_spec'], ['Frame / system', 'frame_system'], ['Finish', 'finish'], ['Status', 'status'], ['Notes', 'notes']].map(([label, k]) => ({ label, get: r => r[k] })).concat({ label: 'Sheet', get: r => sheetNo(r.source_sheet_id) }), rows));
+    $('#qx').addEventListener('click', () => S.projects.exported(P.project.id, 'quantities') || A.downloadCsv(`${P.project.project_number || 'takeoff'}-quantities.csv`, [['Building', 'building'], ['Elevation', 'elevation'], ['Mark', 'mark_tag'], ['Type', 'item_type'], ['Description', 'description'], ['Width (ft)', 'width'], ['Height (ft)', 'height'], ['Quantity', 'quantity'], ['Glass', 'glass_spec'], ['Frame / system', 'frame_system'], ['Finish', 'finish'], ['Status', 'status'], ['Notes', 'notes']].map(([label, k]) => ({ label, get: r => r[k] })).concat({ label: 'Sheet', get: r => sheetNo(r.source_sheet_id) }), rows));
     $('#qall').addEventListener('change', e => { ui.picked = new Set(e.target.checked ? rows.map(r => r.id) : []); qty(); });
     $$('[data-pick]', root).forEach(b => b.addEventListener('change', () => { b.checked ? ui.picked.add(b.dataset.pick) : ui.picked.delete(b.dataset.pick); qty(); }));
     $$('[data-f]', root).forEach(b => b.addEventListener('change', () => { const v = parseFloat(b.value); if (!(v >= 0)) { A.toast('Enter a number, 0 or more.', true); b.value = itemOf(b.dataset.id)[b.dataset.f]; return; } doIt(() => S.takeoff.saveItem(pid, { id: b.dataset.id, [b.dataset.f]: v }))(); }));
@@ -726,7 +885,7 @@
     $('#bmPrint').innerHTML = `<div class="bm-paper"><h1>ABCO Glazing takeoff: ${esc(P.project.name)}</h1>${P.project.status === 'Approved' ? '' : '<p><b>DRAFT, not approved</b></p>'}${summaryDoc()}</div>${marked.map(s => `<div class="bm-sheet"><h2>${esc(s.sheet_number)} ${esc(s.sheet_title)}</h2><svg viewBox="0 0 ${PDF.geometry.size(pageOf(s), turnOf(s)).w} ${PDF.geometry.size(pageOf(s), turnOf(s)).h}"><g transform="${PDF.geometry.transform(pageOf(s), turnOf(s))}">${pics[s.id] ? `<image href="${pics[s.id]}" width="${pageOf(s).w}" height="${pageOf(s).h}"/>` : art(s)}${legend(s.id)}${P.markups.filter(m => m.sheet_id === s.id && m.verification_status === 'Verified').map(m => shape(m, scaleOf(s.id), { paper: true })).join('')}</g></svg></div>`).join('')}`;
     document.body.classList.add('bm-printing');
     window.addEventListener('afterprint', () => { document.body.classList.remove('bm-printing'); $('#bmPrint').innerHTML = ''; Object.values(pics).forEach(URL.revokeObjectURL); }, { once: true });
-    window.print();
+    window.print(); S.projects.exported(P.project.id, 'takeoff PDF');
   });
   function summary() {
     frame(`<div class="toolbar"><span class="muted">Page 1 of the takeoff PDF, built from the takeoff lines.</span><div class="filters"><button type="button" class="btn-sm" id="sn">Edit scope notes</button><button type="button" class="btn-primary" id="sp">Print / save as PDF</button></div></div><section class="panel bm-doc">${summaryDoc()}</section>`);
@@ -758,7 +917,7 @@
     const pid = P.project.id, val = b => { const v = parseFloat(b.value); if (v >= 0) return v; A.toast('Enter a number, 0 or more.', true); draw(); return null; };
     $$('[data-rate]', root).forEach(b => b.addEventListener('change', () => { const v = val(b); if (v != null) doIt(() => S.pricing.save(pid, { rates: { ...r, [b.dataset.rate]: v } }))(); }));
     $$('[data-hw]', root).forEach(b => b.addEventListener('change', () => { const v = val(b); if (v != null) doIt(() => S.pricing.save(pid, { hardware: { ...pr.hardware, [b.dataset.hw]: v } }))(); }));
-    $('#pc').addEventListener('click', () => A.downloadCsv(`${P.project.project_number || 'takeoff'}-pricing-sample.csv`, L.columns.map(c => ({ label: c.label, get: x => c.num == null ? x[c.key] : Math.round(x[c.key] * 100) / 100 })), rows));
+    $('#pc').addEventListener('click', () => S.projects.exported(P.project.id, 'pricing sheet') || A.downloadCsv(`${P.project.project_number || 'takeoff'}-pricing-sample.csv`, L.columns.map(c => ({ label: c.label, get: x => c.num == null ? x[c.key] : Math.round(x[c.key] * 100) / 100 })), rows));
   }
 
   /* ---------- vendors ---------- */
@@ -770,7 +929,7 @@
     const pend = D.prices.filter(p => p.state === 'Pending review'), prodOf = id => D.products.find(p => p.id === id), venOf = id => D.vendors.find(v => v.id === id);
     const VF = [['company_name', 'Company', { required: true, full: true }], ['contact_name', 'Contact'], ['email', 'Email', { type: 'email' }], ['phone', 'Phone'], ['website', 'Website'], ['categories', 'Categories', { placeholder: 'Frames, Glass, Hardware' }], ['territory', 'Region'], ['lead_time', 'Lead time'], ['terms', 'Terms'], ['notes', 'Notes', { type: 'area' }]];
     const cats = [...new Set(D.products.map(p => p.category))];
-    frame(`<div class="toolbar"><div class="filters"><input type="text" id="vq" placeholder="Search vendor, product, region…" aria-label="Search vendors" value="${esc(ui.vq)}" /><label class="check"><input type="checkbox" id="vi" ${ui.vIn ? 'checked' : ''} /> Show inactive</label></div><div class="filters"><button type="button" class="btn-sm" id="vendorResearch">Research prices with AI ↗</button><button type="button" class="btn-sm" id="vendorQuoteHelp">Add a vendor quote</button><button type="button" class="btn-primary" id="vn">+ Add vendor</button></div></div>
+    frame(`<div class="toolbar"><div class="filters"><input type="text" id="vq" placeholder="Search vendor, product, region…" aria-label="Search vendors" value="${esc(ui.vq)}" /><label class="check"><input type="checkbox" id="vi" ${ui.vIn ? 'checked' : ''} /> Show inactive</label></div><div class="filters"><button type="button" class="btn-sm" id="vR">Research a price</button><button type="button" class="btn-sm" id="vendorResearch">Research prices with Claude ↗</button><button type="button" class="btn-sm" id="vendorQuoteHelp">Add a vendor quote</button><button type="button" class="btn-primary" id="vn">+ Add vendor</button></div></div>
       ${pend.length ? `<section class="panel"><h2>Prices waiting for review</h2><ul class="bm-list">${pend.map(p => { const pr = prodOf(p.vendor_product_id); return `<li><div><b>${esc(pr.product_line)}</b>, ${esc(venOf(pr.vendor_id).company_name)}: ${usd(p.unit_price)} per ${esc(p.unit)}<div class="muted small">${esc(p.source_type)}. Confidence: ${esc(p.confidence || 'not given')}. This is not a quote.</div></div>${canApprove() ? `<button type="button" class="btn-sm" data-pok="${p.id}">Approve</button><button type="button" class="btn-sm" data-pno="${p.id}">Reject</button>` : '<span class="muted small">Needs a reviewer</span>'}</li>`; }).join('')}</ul></section>` : ''}
       <section class="panel"><h2>Vendors</h2><div class="table-wrap" id="vt"></div></section>
       <section class="panel"><h2>Compare prices <select id="cc" style="width:auto" aria-label="Product category">${A.options(cats, ui.cat || cats[0])}</select></h2><div class="table-wrap" id="ct"></div></section>`);
@@ -783,6 +942,7 @@
       $('#ct').innerHTML = rows.length ? `<table><thead><tr><th>Vendor</th><th>Product</th><th>Specification</th><th class="num">Price</th><th>Unit</th><th>Source</th><th>Verified</th><th>Good until</th><th>Check</th></tr></thead><tbody>${rows.map(({ p, v, r: x }) => { const w = [x.unit !== base.r.unit ? `Different unit (${x.unit} against ${base.r.unit})` : '', p.specifications !== base.p.specifications ? 'Different specification' : '', expired(x) ? 'Price has expired' : ''].filter(Boolean); return `<tr><td>${esc(v.company_name)}</td><td>${esc(p.product_line)}</td><td>${esc(p.specifications)}</td><td class="num">${usd(x.unit_price)}</td><td>${esc(x.unit)}</td><td>${esc(x.source_type)}</td><td>${esc(A.prettyDate(x.verified_at))}</td><td>${esc(A.prettyDate(x.expiry_date) || 'Not given')}</td><td class="${w.length ? 'due-soon' : 'muted'}">${esc(w.join('. ') || 'Comparable')}</td></tr>`; }).join('')}</tbody></table><p class="muted small">Each row is checked against the first one.</p>` : '<p class="muted">No active prices in this category.</p>';
     };
     cmp(); $('#cc').addEventListener('change', cmp);
+    $('#vR').addEventListener('click', researchPrice);
     $('#vq').addEventListener('input', A.debounce(async e => { ui.vq = e.target.value; await vendors(); const x = $('#vq'); x.focus(); x.setSelectionRange(x.value.length, x.value.length); }, 200));
     $('#vi').addEventListener('change', e => { ui.vIn = e.target.checked; draw(); });
     $('#vn').addEventListener('click', doIt(async () => { const d = await form('Add vendor', VF); return d ? S.vendors.save(d) : false; }, 'Vendor added'));
@@ -810,6 +970,92 @@
       $$('[data-ap]', m.el).forEach(b => b.addEventListener('click', () => run(async () => { const d = await form('Add price', [['unit_price', 'Unit price (USD)', { type: 'number', required: true }], ['unit', 'Unit', { options: ['LF', 'SF', 'EA', 'SET'] }], ['source_type', 'Source', { options: S.vendors.SOURCES }], ['source_url', 'Link to the source'], ['effective_date', 'Price date', { type: 'date', required: true }], ['expiry_date', 'Good until', { type: 'date' }], ['freight', 'Freight', { type: 'number' }], ['discount', 'Discount %', { type: 'number' }], ['tax', 'Tax'], ['minimum_quantity', 'Minimum quantity', { type: 'number' }], ['terms', 'Terms', { full: true }]], { unit: prodOf(b.dataset.ap).unit, effective_date: A.todayIso() }); return d ? S.vendors.addPrice({ ...d, vendor_product_id: b.dataset.ap }) : false; }, 'Price added. Older prices are kept.')));
     }
   }
+
+  /* ---------- reading the drawings (beamer-read.js): search and title blocks ---------- */
+  /** Reads every page's text, file by file, telling how far it is. stop() ends it. */
+  async function readAll(files, tell, stop) {
+    const all = [], total = files.reduce((n, f) => n + f.pages, 0); let done = 0;
+    for (const f of files) {
+      const doc = await opened(f), names = new Map(P.sheets.filter(s => s.file_id === f.id).map(s => [s.page_number, s]));
+      for (let n = 1; n <= f.pages; n++) { if (stop()) return null; const s = names.get(n), { lines } = await BeamerRead.page(doc, n); done++; if (s) all.push({ n, lines, sheet: s, file: f }); if (done % 5 === 0 || done === total) { tell(done, total); await new Promise(r => setTimeout(r)); } }
+    }
+    return all;
+  }
+  const pictures = pages => { const n = pages.filter(p => p.lines.length < 3).length; return n ? `${n} page${n > 1 ? 's are pictures' : ' is a picture'} with no text to read, such as a scan.` : ''; };
+  const searchState = () => ui.search[P.project.id] || (ui.search[P.project.id] = { q: '', hits: null, note: '', run: 0 });
+  function paintSearch() {
+    const box = $('#sr'), t = searchState(); if (!box) return; const shown = t.hits || [];
+    const mark = x => { const i = x.toLowerCase().indexOf(t.q.toLowerCase()); return i < 0 ? esc(x.slice(0, 220)) : `${i > 70 ? '…' : ''}${esc(x.slice(Math.max(0, i - 70), i))}<mark>${esc(x.slice(i, i + t.q.length))}</mark>${esc(x.slice(i + t.q.length, i + t.q.length + 130))}`; };
+    box.innerHTML = `${t.note ? `<p class="muted small" role="status">${esc(t.note)}</p>` : ''}${shown.length ? `<ul class="bm-list">${shown.map((h, i) => `<li><div><a href="#draw-${P.project.id}-${h.sheet}" data-hit="${i}"><b>${esc(sheetNo(h.sheet))}</b> ${esc((sheetOf(h.sheet) || {}).sheet_title || '')}, page ${h.page}</a><div class="small">${mark(h.text)}</div></div></li>`).join('')}</ul>` : ''}`;
+    $$('[data-hit]', box).forEach(a => a.addEventListener('click', e => { e.preventDefault(); showHit(shown[a.dataset.hit]); }));
+  }
+  const showHit = h => { ui.hit = { ...h, q: searchState().q, zoom: true }; ui.sheet = h.sheet; ui.vb = null; ui.sel = ''; ui.tool = 'select'; go('draw', P.project.id, h.sheet); };
+  const runSearch = guard(async q => {
+    q = q.trim(); if (q.length < 2) throw new Error('Type at least two letters.'); if (!P.files.length) throw new Error('Open a PDF first. The sample sheets have no text to search.');
+    const t = searchState(), pid = P.project.id, run = ++t.run, stop = () => t.run !== run || !P || P.project.id !== pid; Object.assign(t, { q, hits: null, note: 'Reading the drawings…' }); paintSearch();
+    try {
+      const pages = await readAll(P.files, (n, all) => { t.note = `Reading page ${n} of ${all}…`; paintSearch(); }, stop); if (!pages) return;
+      const hits = pages.flatMap(p => BeamerRead.find(p.lines, q).map(h => ({ sheet: p.sheet.id, page: p.n, text: h.text, box: h.box, exact: h.exact }))), exact = hits.filter(h => h.exact), use = exact.length ? exact : hits;
+      t.hits = use.slice(0, 200); t.note = [use.length ? `${exact.length ? '' : 'The exact words were not found together. These places have all of them. '}${use.length} place${use.length > 1 ? 's' : ''} on ${new Set(use.map(h => h.sheet)).size} of ${pages.length} pages.${use.length > 200 ? ' The first 200 are listed.' : ''}` : `"${q}" was not found on ${pages.length} pages.`, pictures(pages)].filter(Boolean).join(' ');
+    } catch (e) { t.note = ''; paintSearch(); throw e; }
+    paintSearch();
+  });
+  const nameSheets = guard(async () => {
+    if (!mayEdit()) throw new Error('You can look at this takeoff but not change it.'); if (!P.files.length) throw new Error('Open a PDF first. The sample sheets are named already.');
+    const pid = P.project.id; let on = true; const m = A.modal('Read title blocks', '<p role="status" id="tbS">Reading the drawings…</p>', { wide: true, onClose: () => { on = false; } });
+    let pages; try { pages = await readAll(P.files, (n, all) => { const x = $('#tbS', m.el); if (x) x.textContent = `Reading page ${n} of ${all}…`; }, () => !on || !P || P.project.id !== pid); } catch (e) { m.close(); throw e; } if (!pages) return;
+    const rows = P.files.flatMap(f => { const own = pages.filter(p => p.file === f), t = BeamerRead.titles(own); return own.filter(p => t[p.n]).map(p => ({ s: p.sheet, ...t[p.n] })); }).filter(r => r.number !== r.s.sheet_number || (r.title && r.title !== r.s.sheet_title)), known = pages.length - rows.length, body = $('#tbS', m.el).parentElement;
+    if (!rows.length) { body.innerHTML = `<p>Nothing to change. ${esc(pictures(pages) || 'The names already match, or no title block was found.')}</p><div class="modal-actions"><button type="button" class="btn-primary" data-close>Close</button></div>`; $$('[data-close]', body).forEach(b => b.addEventListener('click', () => m.close())); return; }
+    body.innerHTML = `<p>Check these names against the drawings. Only the ticked ones are saved.${known ? ` ${known} other page${known > 1 ? 's stay' : ' stays'} as ${known > 1 ? 'they are' : 'it is'}.` : ''} ${esc(pictures(pages))}</p><div class="table-wrap"><table><thead><tr><th><input type="checkbox" id="tbA" aria-label="Tick all"></th><th>Page</th><th>Now</th><th>Sheet number</th><th>Title</th></tr></thead><tbody>${rows.map((r, i) => `<tr><td><input type="checkbox" data-r="${i}" ${r.sure && r.s.auto !== false ? 'checked' : ''} aria-label="Use this name"></td><td>${r.s.page_number}</td><td>${esc(r.s.sheet_number)} ${esc(r.s.sheet_title)}</td><td><input type="text" data-n="${i}" value="${esc(r.number)}" aria-label="Sheet number" style="width:7rem"></td><td><input type="text" data-t="${i}" value="${esc(r.title || r.s.sheet_title)}" aria-label="Title"></td></tr>`).join('')}</tbody></table></div><div class="modal-actions"><button type="button" id="tbC">Cancel</button><button type="button" class="btn-primary" id="tbO">Use the ticked names</button></div>`;
+    const ticks = $$('[data-r]', body); $('#tbA', body).checked = ticks.every(t => t.checked); $('#tbA', body).addEventListener('change', e => ticks.forEach(t => { t.checked = e.target.checked; })); $('#tbC', body).addEventListener('click', () => m.close());
+    $('#tbO', body).addEventListener('click', guard(async () => {
+      const list = ticks.filter(t => t.checked).map(t => ({ id: rows[t.dataset.r].s.id, sheet_number: $(`[data-n="${t.dataset.r}"]`, body).value.trim(), sheet_title: $(`[data-t="${t.dataset.r}"]`, body).value.trim() })); if (!list.length) throw new Error('Tick at least one sheet.'); if (list.some(x => !x.sheet_number)) throw new Error('A ticked sheet has no number.');
+      await S.drawings.saveSheetNames(pid, list); m.close(); A.toast(`${list.length} sheet${list.length > 1 ? 's' : ''} named`); await refresh();
+    }));
+  });
+
+  /* ---------- an RFI draft, filled in from the takeoff. The Hub's AI can word it, once it is set up. ---------- */
+  const NOT_SET = 'AI is not set up on the Hub yet.', NOT_PRIVATE = 'Sending drawing text to AI is not allowed yet.';
+  const draftRfi = guard(async () => {
+    const lines = P.items.filter(live), first = lines.filter(i => i.status !== 'Approved' && i.notes)[0], cur = first ? first.id : '';
+    const m = A.modal('Draft an RFI', `<form class="stack"><p class="muted small">A draft only. Nothing is sent or saved until you copy it.</p>
+      <div class="form-group"><label for="rfL">Takeoff line</label><select id="rfL"><option value="">Not about one line</option>${lines.map(i => `<option value="${i.id}" ${i.id === cur ? 'selected' : ''}>${esc(i.mark_tag)}, ${feet(i.width)} x ${feet(i.height)}</option>`).join('')}</select></div>
+      <div class="form-group"><label for="rfS">Sheet</label><select id="rfS">${P.sheets.map(s => `<option value="${s.id}">${esc(s.sheet_number)} ${esc(s.sheet_title)}</option>`).join('')}</select></div>
+      <div class="form-group"><label for="rfQ">What needs an answer</label><textarea id="rfQ" rows="3" maxlength="2000" placeholder="The schedule and the elevation show different widths. Which one is right?"></textarea></div>
+      <div class="x-actions"><button type="button" class="btn-sm" id="rfA" disabled>Word it with AI</button><span class="muted small" id="rfW" role="status">Checking AI…</span></div>
+      <div class="form-group"><label for="rfT">Draft</label><textarea id="rfT" rows="13"></textarea></div>
+      <div class="modal-actions"><button type="button" id="rfX">Close</button><button class="btn-primary">Copy draft</button></div></form>`, { wide: true });
+    const el = k => $('#rf' + k, m.el), item = () => itemOf(el('L').value); let worded = null, typed = false;
+    const size = i => `${feet(i.width)} x ${feet(i.height)}`;
+    const write = () => { const s = sheetOf(el('S').value), i = item(), q = (worded ? worded.question : el('Q').value).trim();
+      el('T').value = [`REQUEST FOR INFORMATION (draft)`, `Project: ${P.project.name}`, `Date: ${new Date().toLocaleDateString('en-US')}`, s ? `Drawing: ${s.sheet_number} ${s.sheet_title}${s.revision ? `, revision ${s.revision}` : ''}` : '', `Subject: ${worded && worded.subject ? worded.subject : i ? `Opening ${i.mark_tag}` : 'Glazing scope'}`, '', 'Question:', q || '(write the question above)', ...(i ? ['', 'Our takeoff shows:', `${i.mark_tag}: ${size(i)}, quantity ${i.quantity}${i.glass_spec ? `, glass ${i.glass_spec}` : ''}`] : []), ...(worded && worded.suggestion ? ['', 'Suggested answer, please confirm:', worded.suggestion] : [])].filter((x, n) => x || n > 3).join('\n'); typed = false; };
+    const pick = () => { const i = item(); if (i && i.source_sheet_id && sheetOf(i.source_sheet_id)) el('S').value = i.source_sheet_id; if (i && i.notes && !el('Q').dataset.typed) el('Q').value = i.notes; worded = null; write(); };
+    el('L').addEventListener('change', pick); el('S').addEventListener('change', () => { worded = null; write(); }); el('Q').addEventListener('input', () => { el('Q').dataset.typed = '1'; worded = null; if (!typed) write(); }); el('T').addEventListener('input', () => { typed = true; }); pick();
+    el('X').addEventListener('click', () => m.close());
+    $('form', m.el).addEventListener('submit', async e => { e.preventDefault(); try { await navigator.clipboard.writeText(el('T').value); A.toast('Draft copied'); } catch (x) { el('T').select(); A.toast('Press Ctrl+C to copy the draft.', true); } });
+    BeamerAI.can().then(c => { if (!el('A')) return; const ok = c.ready && c.privateOk; el('A').disabled = !ok; el('W').textContent = ok ? 'Sends the line, sheet number and question to AI, not the drawing.' : c.ready ? NOT_PRIVATE : NOT_SET + ' You can still write and copy the draft.'; });
+    el('A').addEventListener('click', guard(async () => {
+      const i = item(), s = sheetOf(el('S').value), q = el('Q').value.trim(); if (!q) throw new Error('Write what needs an answer first.'); el('A').disabled = true; el('W').textContent = 'Working on the wording. This can take a minute…';
+      try { const r = await BeamerAI.rfi({ takeoff: P.project.id, sheet: s ? s.sheet_number : '', marks: i ? [{ label: i.mark_tag, size: size(i), note: i.notes }] : [], question: q }); if (!el('T')) return; worded = r; write(); el('W').textContent = `Worded by AI${r.provider ? ` (${r.provider})` : ''}. Check it before you use it.`; }
+      catch (e) { if (el('W')) el('W').textContent = ''; throw e; } finally { if (el('A')) el('A').disabled = false; }
+    }));
+  });
+
+  /* ---------- price research on the web: public information about a product, never a quote ---------- */
+  const PRICE_FIELDS = [['product', 'Product', 'Storefront framing, 2 in. x 4 1/2 in.'], ['size', 'Size', ''], ['glass', 'Glass', '1 in. insulated, low-E'], ['finish', 'Finish', 'Clear anodized'], ['region', 'Region', 'New York']];
+  const researchPrice = guard(async () => {
+    const m = A.modal('Research a price', `<form class="stack"><p class="muted small">Looks up public information on the web. Results are not vendor quotes. Leave out job and customer names.</p>${PRICE_FIELDS.map(([k, l, ph]) => `<div class="form-group"><label for="rp_${k}">${l}</label><input type="text" id="rp_${k}" name="${k}" maxlength="120" placeholder="${esc(ph)}" ${k === 'product' ? 'required' : ''}></div>`).join('')}
+      <p class="muted small" id="rpW" role="status">Checking AI…</p><div id="rpR"></div><div class="modal-actions"><button type="button" id="rpG">Open a web search</button><button class="btn-primary" id="rpO" disabled>Research with AI</button></div></form>`, { wide: true });
+    const f = $('form', m.el), say = t => { const w = $('#rpW', m.el); if (w) w.textContent = t; }, about = () => Object.fromEntries(PRICE_FIELDS.map(([k]) => [k, f.elements[k].value.trim()])); let ok = false;
+    BeamerAI.can().then(c => { ok = c.ready && c.web; $('#rpO', m.el).disabled = !ok; say(ok ? '' : `${c.ready ? 'Web research is not set up on the Hub yet.' : NOT_SET} You can open a normal web search instead.`); });
+    $('#rpG', m.el).addEventListener('click', () => { if (!f.reportValidity()) return; open('https://www.google.com/search?q=' + encodeURIComponent(Object.values(about()).filter(Boolean).join(' ') + ' price'), '_blank', 'noopener'); });
+    f.addEventListener('submit', guard(async e => {
+      e.preventDefault(); if (!ok) return; const b = $('#rpO', m.el); b.disabled = true; say('Searching the web. This can take a minute…');
+      try { const r = await BeamerAI.research(about()), box = $('#rpR', m.el); if (!box) return; say('');
+        box.innerHTML = `<div class="bm-msg a">${esc(r.text)}</div><p class="small"><b>Sources</b></p>${(r.sources || []).length ? `<ul class="bm-list">${r.sources.filter(s => /^https?:\/\//i.test(s.url)).map(s => `<li><div><a href="${esc(s.url)}" target="_blank" rel="noopener noreferrer">${esc(s.title || s.url)}</a><div class="muted small">${s.date ? esc(s.date) : 'No date on the page'}</div></div></li>`).join('')}</ul>` : '<p class="muted small">No sources came back, so do not rely on this.</p>'}<p class="muted small">Web research, not a vendor quote. Get a quote before you price a job.</p>`;
+      } catch (x) { say(''); throw x; } finally { if ($('#rpO', m.el)) b.disabled = false; }
+    }));
+  });
 
   /* ---------- assistant and external AI launchpad ---------- */
   function assistant() {
@@ -848,12 +1094,16 @@
       <div class="bm-chat" aria-live="polite">${chat.map(m => `<div class="bm-msg ${m.q ? 'q' : 'a'}">${esc(m.q || m.text)}${m.cites && m.cites.length ? `<div class="small">Source: ${m.cites.map(c => `<a href="#draw-${P.project.id}-${c.id}">${esc(c.text)}</a>`).join(', ')}</div>` : ''}</div>`).join('')}</div>
       <div class="chips" style="margin-bottom:.6rem">${['What is SF1?', 'How many windows?', 'What still needs review?'].map(x => `<button type="button" class="chip" data-ask="${x}">${x}</button>`).join('')}</div>
       <form id="af" class="filters"><input type="text" id="aq" placeholder="Ask about a mark, a type or a sheet…" aria-label="Your question" style="flex:1" /><button class="btn-primary">Ask</button></form>
+      <div class="x-actions"><button type="button" class="btn-sm" id="aRfi">Draft an RFI</button><button type="button" class="btn-sm" id="aPrice">Research a price</button></div>
       <h3 style="margin-top:1.1rem">External AI assistance</h3><p class="muted small">These buttons open the selected service and copy a project-specific prompt. No project data is transmitted automatically.</p>
-      <div class="x-actions"><button type="button" class="btn-sm" data-ai-task="rfi" data-ai-provider="claude">Draft an RFI with Claude ↗</button><button type="button" class="btn-sm" data-ai-task="specs" data-ai-provider="chatgpt">Search specifications with ChatGPT ↗</button><button type="button" class="btn-sm" data-ai-task="price" data-ai-provider="gemini">Research pricing with Gemini ↗</button></div></section>`);
+      <div class="x-actions"><button type="button" class="btn-sm" data-ai-task="rfi" data-ai-provider="claude">Draft an RFI with Claude ↗</button><button type="button" class="btn-sm" data-ai-task="specs" data-ai-provider="chatgpt">Search specifications with ChatGPT ↗</button><button type="button" class="btn-sm" data-ai-task="price" data-ai-provider="gemini">Research pricing with Gemini ↗</button></div></section>
+      <section class="panel" style="max-width:860px"><h2>Search the drawings and specs</h2><p class="muted small">Finds words in every PDF of this takeoff and shows where they are. It runs in your browser and uses no AI.</p>
+      <form id="sf" class="filters" role="search"><input type="text" id="sq" placeholder="tempered, 08 41 13, clear anodized…" aria-label="Words to find" value="${esc(searchState().q)}" style="flex:1" /><button class="btn-primary">Search</button></form><div id="sr"></div></section>`);
+    paintSearch(); $('#sf').addEventListener('submit', e => { e.preventDefault(); runSearch($('#sq').value); }); $('#aRfi').addEventListener('click', draftRfi); $('#aPrice').addEventListener('click', researchPrice);
     const ask = guard(async q => { q = q.trim(); if (!q) return; chat.push({ q }); chat.push(await S.ai.ask(P.project.id, q)); assistant(); $('#aq').focus(); });
     $('#af').addEventListener('submit', e => { e.preventDefault(); ask($('#aq').value); });
-    $('[data-ask]', root).forEach(b => b.addEventListener('click', () => ask(b.dataset.ask)));
-    $('[data-ai-task]', root).forEach(b => b.addEventListener('click', () => launch(b.dataset.aiTask, b.dataset.aiProvider)));
+    $$('[data-ask]', root).forEach(b => b.addEventListener('click', () => ask(b.dataset.ask)));
+    $$('[data-ai-task]', root).forEach(b => b.addEventListener('click', () => launch(b.dataset.aiTask, b.dataset.aiProvider)));
   }
 
   /* ---------- revision compare ---------- */
@@ -869,22 +1119,24 @@
   function review() {
     const open = issues(), p = P.project, ok = !open.length;
     frame(`<div class="two-col"><section class="panel"><h2>Before approval</h2>${ok ? '<p>Nothing is open. This takeoff can be approved.</p>' : `<p>${open.length} thing${open.length > 1 ? 's' : ''} to settle first.</p>${issueList(open)}`}
-        <div class="modal-actions">${p.status === 'In progress' ? '<button type="button" id="rs">Send for review</button>' : ''}${p.status === 'Approved' ? `<span class="muted">Approved by ${esc(p.reviewed_by)}</span>` : `<button type="button" class="btn-primary" id="ra" ${ok && canApprove() ? '' : 'disabled'} title="${esc(!canApprove() ? 'Needs a reviewer (a Hub admin in this sample)' : ok ? '' : 'Settle the open points first')}">Approve takeoff</button>`}</div></section>
-      <div><section class="panel"><h2>Export</h2><div class="x-actions"><button type="button" class="btn-sm" id="rp">Takeoff PDF (print)</button><button type="button" class="btn-sm" data-goto="qty">Quantities CSV</button><button type="button" class="btn-sm" id="openExportSheet">Open linked Google Sheet ↗</button></div><p class="muted small">The PDF has the summary first, then each marked-up sheet with its legend. Choose "Save as PDF" in the print window. Use the project files panel below to save the PDF or original drawings to the existing project Drive folder.</p><div id="beamerExportExtras"><div class="loading">Loading project Drive files…</div></div></section>
-      <section class="panel"><h2>Activity</h2>${P.audit.length ? `<ul class="bm-list">${P.audit.slice(0, 40).map(a => `<li><div>${esc(a.action)}<div class="muted small">${esc(a.actor_user_id)}, ${esc(new Date(a.timestamp).toLocaleString())}</div></div></li>`).join('')}</ul>` : '<p class="muted">No changes yet.</p>'}</section></div></div>`);
+        <div class="modal-actions">${p.status === 'In progress' ? '<button type="button" id="rs">Send for review</button>' : ''}${p.status === 'Approved' ? `<span class="muted">Approved by ${esc(p.reviewed_by)}</span>` : `<button type="button" class="btn-primary" id="ra" ${ok && canApprove() ? '' : 'disabled'} title="${esc(!canApprove() ? 'Needs a reviewer or a Hub admin' : ok ? '' : 'Settle the open points first')}">Approve takeoff</button>`}</div></section>
+      <div><section class="panel"><h2>Export</h2><div class="x-actions"><button type="button" class="btn-sm" id="rp">Takeoff PDF (print)</button><button type="button" class="btn-sm" data-goto="qty">Quantities CSV</button><button type="button" class="btn-sm" id="openExportSheet">Open linked Google Sheet ↗</button></div><p class="muted small">The PDF has the summary first, then each marked-up sheet with its legend. Choose "Save as PDF" in the print window. Use the project files below to save it in the project's Drive folder.</p><div id="beamerExportExtras"></div></section>
+      <section class="panel"><h2>Activity</h2><div id="acts"><p class="muted">Loading…</p></div></section></div></div>`);
     root.querySelector('#bmView').insertAdjacentHTML('beforeend', checkerPanel());
+    S.projects.history(p.id).then(l => { const el = $('#acts'); if (el && P && P.project.id === p.id) el.innerHTML = l.length ? `<ul class="bm-list">${l.slice(0, 40).map(a => `<li><div>${esc(a.action)}<div class="muted small">${esc(a.actor_user_id)}, ${esc(a.eastern ? a.timestamp + ' Eastern' : new Date(a.timestamp).toLocaleString())}</div></div></li>`).join('')}</ul>` : '<p class="muted">No changes yet.</p>'; }, e => { const el = $('#acts'); if (el) el.innerHTML = `<p class="muted">${esc(e.message)}</p>`; });
     $('#rp').addEventListener('click', printIt);
     $('#openExportSheet').addEventListener('click', () => { const url = p.pricing_sheet_url; if (url && A.safeLink(url, 'Open')) window.open(url, '_blank', 'noopener'); else A.toast('No Google Sheet link is saved for this takeoff. Add it in Project Setup.', true); });
-    A.mountExtras($('#beamerExportExtras'), { board: 'Estimation', project: p.name });
+    projectFiles($('#beamerExportExtras'));
     if ($('#rs')) $('#rs').addEventListener('click', doIt(() => S.projects.setStatus(p.id, 'Needs review'), 'Sent for review'));
     if ($('#ra')) $('#ra').addEventListener('click', doIt(() => S.projects.setStatus(p.id, 'Approved'), 'Takeoff approved'));
   }
 
   /* ---------- the header: Hub menu, sample data, Robo Amir ---------- */
-  $('#bmSample').addEventListener('click', () => {
-    const m = A.modal('Sample data', `<p>The projects, drawings, vendors and prices that come with BEAMER are made up. PDFs you open yourself are real and stay on your computer. Google Drive, Google Sheets and AI are not connected yet.</p><p>${S.isMemoryOnly() ? '<b>This browser is not saving</b>, so changes are lost when you close the page.' : 'Your changes are saved in this browser only. Other people do not see them.'}</p><div class="modal-actions"><button type="button" id="bmReset">Reset sample data</button><button type="button" class="btn-primary" data-close>Close</button></div>`);
-    $('#bmReset', m.el).addEventListener('click', async () => { m.close(); if (await A.confirmBox('Put the sample data back? Your takeoffs and markups in this browser are lost, including those on your own PDFs.', 'Reset')) { closeDocs(); S.reset(); Object.assign(ui, { undo: [], redo: [], chat: {}, item: '', sel: '' }); ui.picked.clear(); location.hash = 'dash'; await onRoute(); A.toast('Sample data is back'); } });
-  });
+  $('#bmSample').addEventListener('click', () => P ? saveInfo() : aboutSaving());
+  function aboutSaving() {
+    const m = A.modal('About saving', `<p>Takeoffs marked Team are saved in the Hub and seen by everyone who can open takeoffs. The samples, the vendor library and saved tools are kept in this browser only${S.isMemoryOnly() ? ', and <b>this browser is not saving</b>, so changes to them are lost when you close the page' : ''}.</p><p>The projects, drawings, vendors and prices that come with BEAMER are made up. Google Sheets and AI are not connected yet.</p><div class="modal-actions"><button type="button" id="bmReset">Reset sample data</button><button type="button" class="btn-primary" data-close>Close</button></div>`);
+    $('#bmReset', m.el).addEventListener('click', async () => { m.close(); if (await A.confirmBox('Put the sample data back? Takeoffs that are only in this browser are lost, including those on your own PDFs. Takeoffs shared with the team stay.', 'Reset')) { closeDocs(); S.reset(); Object.assign(ui, { undo: [], redo: [], chat: {}, search: {}, hit: null, item: '', sel: '' }); ui.picked.clear(); location.hash = 'dash'; await onRoute(); A.toast('Sample data is back'); } });
+  }
   /* the Hub's side menu opens over the page here, so its remembered open or closed state on other pages is left alone */
   const menu = open => { document.body.classList.toggle('bm-menu', open); $('#railToggle').setAttribute('aria-expanded', open); };
   document.addEventListener('click', e => { if (e.target.closest('#railToggle')) { e.stopPropagation(); menu(!document.body.classList.contains('bm-menu')); } else if (e.target.id === 'bmScrim') menu(false); }, true);

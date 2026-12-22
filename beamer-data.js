@@ -1,7 +1,7 @@
-// BEAMER — sample data and the service layer.
+// BEAMER — sample data, takeoffs and the service layer.
 // The screens (beamer.js) only ever talk to BeamerServices. To connect Google Drive, Google Sheets or AI later,
 // replace one of these services with a live one that has the same functions; the screens stay as they are.
-// Phase 1: everything here is made-up sample data kept in this browser (localStorage). Nothing is sent anywhere.
+// Shared takeoffs live in the Hub (beamer-share.js, Beamer.gs). The samples, the vendor library, saved tools and takeoffs nobody shared stay in this browser.
 // This file is public on GitHub, so never put real prices, vendor terms, keys or passwords in it.
 window.BeamerServices = (() => {
   const KEY = 'abco_beamer_demo_v1';
@@ -150,6 +150,7 @@ window.BeamerServices = (() => {
 
   /* ---------- storage ---------- */
   let db = null, memoryOnly = false;
+  const Share = window.BeamerShare, isShared = Share.isShared;
   function load() {
     if (db) return db;
     try { db = JSON.parse(localStorage.getItem(KEY) || 'null'); } catch (e) { db = null; }
@@ -172,22 +173,86 @@ window.BeamerServices = (() => {
     Object.values(x.layers).flat().forEach(l => { l.color = old[l.color] || l.color; });
     x.art = 2;
   }
-  function save() { try { localStorage.setItem(KEY, JSON.stringify(db)); memoryOnly = false; } catch (e) { memoryOnly = true; } }
+  /** pid: the shared takeoff that changed. Shared takeoffs are never written to this browser's own store. */
+  function save(pid) {
+    if (pid && isShared(pid)) return Share.changed(pid);
+    const mine = l => (l || []).filter(v => !isShared(v.project_id || '')), away = new Set(db.sheets.filter(s => isShared(s.project_id)).map(s => s.id)), box = o => Object.fromEntries(Object.entries(o).filter(([k]) => !isShared(k)));
+    const x = { ...db, projects: db.projects.filter(p => !isShared(p.id)), markups: db.markups.filter(m => !away.has(m.sheet_id)), calibrations: db.calibrations.filter(c => !away.has(c.sheet_id)) };
+    ['sheets', 'items', 'files', 'revisions', 'audit', 'jobs'].forEach(k => { x[k] = mine(db[k]); }); ['layers', 'summary', 'compare', 'pricing'].forEach(k => { x[k] = box(db[k]); });
+    try { localStorage.setItem(KEY, JSON.stringify(x)); memoryOnly = false; } catch (e) { memoryOnly = true; }
+  }
+
+  /* ---------- a takeoff as the Hub keeps it, and back. Empty fields are left out; what follows from the rest is not stored. ---------- */
+  const keyed = (list, strip = []) => Object.fromEntries(list.map(v => [v.id, lean(v, strip)]));
+  const lean = (v, strip = []) => Object.fromEntries(Object.entries(v).filter(([k, x]) => !strip.includes(k) && x !== '' && x !== null && x !== undefined));
+  const SHEET_FILL = { sheet_title: '', discipline: '', revision: '', date: '', scale_text: '', review_status: 'Ready', page: null };
+  function pack(pid) {
+    const x = load(), p = x.projects.find(v => v.id === pid), mine = l => (l || []).filter(v => v.project_id === pid), sheets = {};
+    const head = { project: lean(p, ['id', 'status', 'shared', 'created_at', 'updated_at']), items: keyed(mine(x.items), ['project_id']), layers: keyed(x.layers[pid] || [], ['visible']), files: keyed(mine(x.files), ['project_id']),
+      sheets: keyed(mine(x.sheets).map(s => s.review_status === 'Ready' ? { ...s, review_status: '' } : s), ['project_id', 'drawing_set_id', 'file_name']), summary: lean(x.summary[pid] || {}), pricing: lean(x.pricing[pid] || {}), compare: lean(x.compare[pid] || {}), revisions: keyed(mine(x.revisions), ['project_id']) };
+    Object.keys(head).forEach(k => { if (!Object.keys(head[k]).length) delete head[k]; });
+    mine(x.sheets).forEach(s => { const marks = keyed(x.markups.filter(m => m.sheet_id === s.id)), scales = keyed(x.calibrations.filter(c => c.sheet_id === s.id)), r = {}; if (Object.keys(marks).length) r.marks = marks; if (Object.keys(scales).length) r.scales = scales; if (r.marks || r.scales) sheets[s.id] = r; });
+    const e = Share.entry(pid); if (e) Object.keys(e.work.sheets).forEach(id => { sheets[id] = sheets[id] || {}; });      // a sheet that was removed: its marks go too
+    return copy({ head, sheets });
+  }
+  function clearRows(pid) {
+    const x = load(), ids = new Set(x.sheets.filter(s => s.project_id === pid).map(s => s.id));
+    x.projects = x.projects.filter(p => p.id !== pid); x.markups = x.markups.filter(m => !ids.has(m.sheet_id)); x.calibrations = x.calibrations.filter(c => !ids.has(c.sheet_id));
+    ['sheets', 'items', 'files', 'revisions', 'audit', 'jobs'].forEach(k => { x[k] = (x[k] || []).filter(v => v.project_id !== pid); }); ['layers', 'summary', 'compare', 'pricing'].forEach(k => { delete x[k][pid]; });
+  }
+  function unpack(pid, e) {
+    const x = load(), seen = new Map((x.layers[pid] || []).map(l => [l.id, l.visible])), jobs = x.jobs.filter(j => j.project_id === pid), h = copy(e.work.head), all = o => Object.values(o || {}), files = all(h.files), at = new Map(files.map((f, i) => [f.id, i]));
+    clearRows(pid); x.jobs.push(...jobs);
+    x.projects.push({ project_number: '', client_gc: '', architect: '', address: '', bid_due_at: '', estimator_id: '', scope: '', building: '', drawing_set: '', revision: '', issue_date: '', drive_folder_id: '', drive_folder_url: '', notes: '', ...h.project, id: pid, status: e.status, shared: true, updated_at: e.updated });
+    x.items.push(...all(h.items).map(i => ({ building: '', elevation: '', description: '', unit: 'EA', glass_spec: '', frame_system: '', finish: '', source_sheet_id: '', dim_source: 'Manual', notes: '', door: '', width: 0, height: 0, quantity: 0, status: 'Needs review', ...i, project_id: pid })));
+    const rank = s => s.file_id ? at.get(s.file_id) ?? 1e6 : 1e7;
+    x.sheets.push(...all(h.sheets).filter(s => !s.file_id || at.has(s.file_id)).map(s => ({ ...SHEET_FILL, ...s, project_id: pid, drawing_set_id: pid + 'set', file_name: s.file_id ? files[at.get(s.file_id)].name : 'Sample drawing set.pdf' })).sort((a, b) => rank(a) - rank(b) || a.page_number - b.page_number));
+    if (!x.sheets.some(s => s.project_id === pid)) x.sheets.push(...sheetsFor(pid, false, now()));
+    const there = new Set(x.sheets.filter(s => s.project_id === pid).map(s => s.id));
+    Object.entries(e.work.sheets).forEach(([sheet_id, r]) => { if (!there.has(sheet_id)) return; x.markups.push(...copy(all(r.marks)).map(m => ({ takeoff_item_id: '', label: '', color: '', ...m, sheet_id }))); x.calibrations.push(...copy(all(r.scales)).map(c => ({ ...c, sheet_id }))); });
+    x.files = (x.files || []).concat(files.map(f => ({ ...f, project_id: pid })));
+    const own = h.layers || {}; x.layers[pid] = newLayers().map(l => ({ ...l, ...own[l.id], visible: seen.has(l.id) ? seen.get(l.id) : true }));
+    x.summary[pid] = h.summary || {}; if (h.compare) x.compare[pid] = h.compare; if (h.pricing) x.pricing[pid] = { rates: { frame: 0, glass: 0, single: 0, double: 0, multiplier: 1 }, hardware: {}, workbook: null, ...h.pricing };
+    x.revisions.push(...all(h.revisions).map(r => ({ ...r, project_id: pid })).sort((a, b) => String(b.changed_at).localeCompare(String(a.changed_at))));
+  }
+  Share.hooks.read = pack; Share.hooks.write = unpack;
+  /** Every change asks this first */
+  function mayEdit(pid) {
+    const e = isShared(pid) && Share.entry(pid); if (!e || !Share.locked(e)) return;
+    throw new Error(e.me.edit ? 'This takeoff is approved. A reviewer can reopen it.' : 'You can look at this takeoff but not change it.');
+  }
   function log(entity_type, entity_id, action, before, after, project_id = '') {
     load().audit.unshift({ id: uid('a'), project_id, actor_user_id: me(), entity_type, entity_id, action, before_json: before == null ? null : copy(before), after_json: after == null ? null : copy(after), timestamp: now() });
     db.audit.length = Math.min(db.audit.length, 500);   // the newest 500 changes
   }
   const by = (list, id) => { const x = list.find(v => v.id === id); if (!x) throw new Error('That record no longer exists. Refresh the page.'); return x; };
-  function touch(pid) { const p = by(load().projects, pid); p.updated_at = now(); if (p.status === 'Approved') { p.status = 'Needs review'; log('Project', pid, 'Approval cleared by a change', 'Approved', 'Needs review', pid); } }
+  function touch(pid) { mayEdit(pid); const p = by(load().projects, pid); p.updated_at = now(); if (p.status === 'Approved') { p.status = 'Needs review'; log('Project', pid, 'Approval cleared by a change', 'Approved', 'Needs review', pid); } }
 
   /* ---------- PROJECTS ---------- */
   const projects = {
     live: false,
     async list() {
       const x = load();
-      return copy(x.projects.map(p => ({ ...p, items: x.items.filter(i => i.project_id === p.id).length, open: x.items.filter(i => i.project_id === p.id && i.status === 'Needs review').length, sheets: x.sheets.filter(s => s.project_id === p.id).length })));
+      return copy(x.projects.filter(p => !isShared(p.id)).map(p => ({ ...p, items: x.items.filter(i => i.project_id === p.id).length, open: x.items.filter(i => i.project_id === p.id && i.status === 'Needs review').length, sheets: x.sheets.filter(s => s.project_id === p.id).length })).concat(Share.hub.rows));
     },
+    /** Asks the Hub for the team's takeoffs. Returns { state: on | off | offline, edit, approve, role } */
+    connect: () => Share.start(),
+    async share(id) {
+      const x = load(), p = by(x.projects, id), ok = Share.hub.approve, was = copy(x.items.filter(i => i.project_id === id));
+      if (!ok) x.items.forEach(i => { if (i.project_id === id && i.status === 'Approved') i.status = 'Needs review'; });      // the Hub takes an approval only from a reviewer
+      let to; try { to = await Share.share(id, pack(id), p.status === 'In progress' ? 'In progress' : 'Needs review'); } catch (e) { was.forEach(w => Object.assign(by(x.items, w.id), w)); throw e; }
+      clearRows(id); save(); unpack(to, Share.entry(to)); return to;
+    },
+    /** Tells the Hub's activity log that something left BEAMER. Never holds anything up. */
+    exported(pid, what) { if (isShared(pid)) Share.exported(pid, what); },
+    async remove(id) { mayEdit(id); await Share.remove(id); clearRows(id); },
+    history: async id => isShared(id) ? (await Share.history(id)).map(h => ({ action: h.action[0].toUpperCase() + h.action.slice(1) + (h.text ? ': ' + h.text : ''), actor_user_id: h.who, timestamp: h.at, eastern: true })) : copy(load().audit.filter(a => a.project_id === id)),
+    /** How saving stands: { shared, state, error, conflicts, edit, approve } */
+    saving(id) { const e = isShared(id) && Share.entry(id); return e ? { shared: true, state: e.state, error: e.error, conflicts: copy(e.conflicts), edit: !Share.locked(e), approve: e.me.approve && e.me.edit, role: e.me.role, kept: !e.unkept } : { shared: false, state: memoryOnly ? 'memory' : 'browser', conflicts: [], edit: true, approve: ABCO.isAdmin() }; },
+    retry: id => Share.retry(id), discard: id => Share.discard(id), settle: (id, i, mine) => Share.settle(id, i, mine), watch: id => Share.show(isShared(id || '') ? id : ''),
+    onchange(changed, status) { Share.hooks.changed = changed; Share.hooks.status = status; },
     async open(id) {
+      if (isShared(id)) { const e = await Share.load(id); if (!load().projects.some(p => p.id === id)) unpack(id, e); }
       const x = load(), project = x.projects.find(p => p.id === id);
       if (!project) return null;
       const sheets = x.sheets.filter(s => s.project_id === id), ids = new Set(sheets.map(s => s.id));
@@ -197,70 +262,120 @@ window.BeamerServices = (() => {
     },
     async save(data) {
       const x = load();
-      if (data.id) { const p = by(x.projects, data.id), before = copy(p); touch(p.id); Object.assign(p, data, { status: p.status, updated_at: now() }); log('Project', p.id, 'Edited project details', before, p, p.id); save(); return copy(p); }
+      if (data.id) { const p = by(x.projects, data.id), before = copy(p); touch(p.id); Object.assign(p, data, { status: p.status, updated_at: now() }); log('Project', p.id, 'Edited project details', before, p, p.id); save(p.id); return copy(p); }
       const p = { drive_folder_id: '', drive_folder_url: '', notes: '', revision: 'A', ...data, id: uid('p'), status: 'In progress', created_at: now(), updated_at: now() };
       x.projects.unshift(p); x.sheets.push(...sheetsFor(p.id, false, now())); x.layers[p.id] = newLayers(); x.summary[p.id] = {};
       log('Project', p.id, 'Created takeoff', null, p, p.id); save(); return copy(p);
     },
-    async setStatus(id, status) { const p = by(load().projects, id), b = p.status; p.status = status; p.updated_at = now(); if (status === 'Approved') { p.reviewed_by = me(); p.reviewed_at = now(); } log('Project', id, 'Status: ' + status, b, status, id); save(); },
+    async setStatus(id, status) { mayEdit(id); if (isShared(id)) { if (status === 'Approved') return Share.approve(id); by(load().projects, id).status = status; return Share.setStatus(id, status); } const p = by(load().projects, id), b = p.status; p.status = status; p.updated_at = now(); if (status === 'Approved') { p.reviewed_by = me(); p.reviewed_at = now(); } log('Project', id, 'Status: ' + status, b, status, id); save(); },
     /** Columns of the markup register and the precision of measurements: how a takeoff is shown, so approval is not cleared */
-    async setPrefs(id, data) { const p = by(load().projects, id), b = copy(p); Object.assign(p, copy(data)); log('Project', id, 'Changed ' + Object.keys(data).join(', '), Object.fromEntries(Object.keys(data).map(k => [k, b[k]])), data, id); save(); },
-    async saveSummary(id, data) { const x = load(); touch(id); const b = x.summary[id]; x.summary[id] = { ...b, ...data }; log('Summary', id, 'Edited scope notes', b, x.summary[id], id); save(); },
+    async setPrefs(id, data) { mayEdit(id); const p = by(load().projects, id), b = copy(p); Object.assign(p, copy(data)); log('Project', id, 'Changed ' + Object.keys(data).join(', '), Object.fromEntries(Object.keys(data).map(k => [k, b[k]])), data, id); save(id); },
+    async saveSummary(id, data) { const x = load(); touch(id); const b = x.summary[id]; x.summary[id] = { ...b, ...data }; log('Summary', id, 'Edited scope notes', b, x.summary[id], id); save(id); },
   };
 
-  /* ---------- DRAWINGS (Drive later). A PDF itself is never stored here: only its name, size, fingerprint and page sizes. ---------- */
+  /* ---------- DRAWINGS. A PDF itself is never stored here: only its name, size, fingerprint and page sizes, and its Drive id when it is in Drive. ---------- */
   const drawings = {
     live: false, PAGE, pageOf,
     /** Adds one sheet per page. The sample sheets leave a takeoff when its first PDF arrives, unless they were used. */
-    async addFile(pid, { name, size, fingerprint, pages }) {
-      const x = load(), p = by(x.projects, pid); x.files = x.files || [];
-      if (x.files.some(f => f.project_id === pid && f.fingerprint === fingerprint)) throw new Error(name + ' is already in this takeoff.');
-      const f = { id: uid('f'), project_id: pid, name, size, fingerprint, pages, kind: 'This computer', added_by: me(), added_at: now() };
+    async addFile(pid, { name, size, fingerprint, pages, drive_id = '' }) {
+      mayEdit(pid); const x = load(), p = by(x.projects, pid); x.files = x.files || [];
+      const have = x.files.find(f => f.project_id === pid && f.fingerprint === fingerprint);
+      if (have && drive_id && !have.drive_id) { const b = copy(have); Object.assign(have, { drive_id, kind: 'Google Drive' }); log('File', have.id, `Connected ${name} to its copy in Google Drive`, b, have, pid); save(pid); return copy({ file: have, first: x.sheets.find(s => s.file_id === have.id).id }); }
+      if (have) throw new Error(name + ' is already in this takeoff.');
+      const f = { id: uid('f'), project_id: pid, name, size, fingerprint, pages, kind: drive_id ? 'Google Drive' : 'This computer', ...(drive_id ? { drive_id } : {}), added_by: me(), added_at: now() };
       const old = x.sheets.filter(s => s.project_id === pid && !s.file_id), ids = new Set(old.map(s => s.id));
       const used = x.markups.some(m => ids.has(m.sheet_id)) || x.calibrations.some(c => ids.has(c.sheet_id)) || x.items.some(i => ids.has(i.source_sheet_id));
       if (!used) x.sheets = x.sheets.filter(s => !ids.has(s.id));
       const fresh = Array.from({ length: pages }, (_, i) => ({ id: f.id + 'n' + (i + 1), project_id: pid, file_id: f.id, page_number: i + 1, sheet_number: 'Page ' + (i + 1), sheet_title: '', discipline: '', revision: p.revision || '', date: '', file_name: name, scale_text: '', review_status: 'Ready', page: null, auto: true }));
       const at = x.sheets.findIndex(s => s.project_id === pid && !s.file_id); x.sheets.splice(at < 0 ? x.sheets.length : at, 0, ...fresh);   // real drawings come before the samples
-      x.files.push(f); touch(pid); log('File', f.id, `Added ${name}, ${pages} page${pages > 1 ? 's' : ''}`, null, f, pid); save(); return copy({ file: f, first: fresh[0].id });
+      x.files.push(f); touch(pid); log('File', f.id, `Added ${name}, ${pages} page${pages > 1 ? 's' : ''}`, null, f, pid); save(pid); return copy({ file: f, first: fresh[0].id });
     },
     /** Names found inside the PDF. A name someone typed is never replaced. */
-    async nameSheets(file_id, names) { let n = 0; load().sheets.forEach(s => { if (s.file_id === file_id && s.auto && names[s.page_number] && !/^(page|scan|sheet)?\s*\d*$/i.test(names[s.page_number].trim())) { Object.assign(s, sheetName(names[s.page_number]), { auto: false }); n++; } }); if (n) save(); return n; },
+    drive: { list: folder => Share.drivePdfs(folder), link: file => Share.linkDrive(file),
+      /** A source for the PDF viewer. linked: the answer of link(), before the file is part of the takeoff */
+      source: (pid, f) => Share.driveSource(f.name, f.size, () => ({ id: Share.idOf(pid), file: f.id })), linked: l => Share.driveSource(l.name, l.size, () => ({ drive: l.drive_id })) },
+    async nameSheets(file_id, names) { const of = load().sheets.find(s => s.file_id === file_id), pid = of && of.project_id; if (pid && isShared(pid) && Share.locked(Share.entry(pid))) return 0; let n = 0; load().sheets.forEach(s => { if (s.file_id === file_id && s.auto && names[s.page_number] && !/^(page|scan|sheet)?\s*\d*$/i.test(names[s.page_number].trim())) { Object.assign(s, sheetName(names[s.page_number]), { auto: false }); n++; } }); if (n) save(pid); return n; },
     /** What is remembered about a page without counting as an edit: its size in the PDF, how it is turned on screen, where the legend sits */
-    async setView(sheet_id, data) { Object.assign(by(load().sheets, sheet_id), copy(data)); save(); },
+    async setView(sheet_id, data) { const s = by(load().sheets, sheet_id); Object.assign(s, copy(data)); save(s.project_id); },
     async removeFile(pid, id) {
       const x = load(), f = by(x.files || [], id), ids = new Set(x.sheets.filter(s => s.file_id === id).map(s => s.id)), gone = x.markups.filter(m => ids.has(m.sheet_id));
       touch(pid); x.files = x.files.filter(v => v.id !== id); x.sheets = x.sheets.filter(s => !ids.has(s.id)); x.markups = x.markups.filter(m => !ids.has(m.sheet_id)); x.calibrations = x.calibrations.filter(c => !ids.has(c.sheet_id));
       x.items.forEach(i => { if (ids.has(i.source_sheet_id)) i.source_sheet_id = ''; });
       if (!x.sheets.some(s => s.project_id === pid)) x.sheets.push(...sheetsFor(pid, false, now()));
-      log('File', id, `Removed ${f.name} and ${gone.length} markup${gone.length === 1 ? '' : 's'}`, { file: f, markups: gone }, null, pid); save();
+      log('File', id, `Removed ${f.name} and ${gone.length} markup${gone.length === 1 ? '' : 's'}`, { file: f, markups: gone }, null, pid); save(pid);
     },
     /** A printed scale, such as 1/4 inch of paper to a foot. Only right when the PDF is at full size. */
     async setPrintedScale(pid, sheet_id, inches, box = null, name = '') {
+      mayEdit(pid);
       const x = load(), before = box ? null : x.calibrations.find(c => c.sheet_id === sheet_id && !c.box) || null;
       x.calibrations = x.calibrations.filter(c => c !== before);
       const c = { ...(box ? { box, name } : {}), id: uid('c'), sheet_id, units: 'ft', reference_length: 1, measured_page_distance: inches * 100, scale_ratio: 1 / (inches * 100), calibration_method: 'Printed scale, not checked against a dimension', printed: true, endpoints: [], confirmed_by: me(), confirmed_at: now() };
-      x.calibrations.push(c); touch(pid); log('Scale', sheet_id, 'Chose the printed scale', before, c, pid); save();
+      x.calibrations.push(c); touch(pid); log('Scale', sheet_id, 'Chose the printed scale', before, c, pid); save(pid);
     },
-    async removeScale(pid, id) { const x = load(), c = by(x.calibrations, id); touch(pid); x.calibrations = x.calibrations.filter(v => v.id !== id); log('Scale', c.sheet_id, 'Removed scale area ' + (c.name || ''), c, null, pid); save(); },
+    async removeScale(pid, id) { const x = load(), c = by(x.calibrations, id); touch(pid); x.calibrations = x.calibrations.filter(v => v.id !== id); log('Scale', c.sheet_id, 'Removed scale area ' + (c.name || ''), c, null, pid); save(pid); },
     async calibrate(pid, sheet_id, { points, feet, method }) {
+      mayEdit(pid);
       const x = load(), G = pageOf(by(x.sheets, sheet_id)), [a, b] = points, px = Math.hypot((b[0] - a[0]) * G.w, (b[1] - a[1]) * G.h);
       if (!(px > 5) || !(feet > 0)) throw new Error('Pick two points and enter the real distance.');
       const area = BeamerMeasure.scaleAt(x.calibrations, sheet_id, a), inArea = area && area.box && (BeamerMeasure.scaleAt(x.calibrations, sheet_id, b) || {}).id === area.id;
       const before = inArea ? area : x.calibrations.find(c => c.sheet_id === sheet_id && !c.box) || null;     // a line drawn inside a scale area sets that area's scale only
       x.calibrations = x.calibrations.filter(c => c !== before);
       const c = { ...(inArea ? { box: area.box, name: area.name } : {}), id: inArea ? area.id : uid('c'), sheet_id, units: 'ft', reference_length: feet, measured_page_distance: px, scale_ratio: feet / px, calibration_method: method || 'Two points', endpoints: points, confirmed_by: me(), confirmed_at: now() };
-      x.calibrations.push(c); touch(pid); log('Scale', sheet_id, 'Set the scale', before, c, pid); save();
+      x.calibrations.push(c); touch(pid); log('Scale', sheet_id, 'Set the scale', before, c, pid); save(pid);
     },
-    async saveSheet(pid, id, data) { const s = by(load().sheets, id), b = copy(s); touch(pid); Object.assign(s, data, { auto: false }); log('Sheet', id, 'Edited sheet details', b, s, pid); save(); },
-    async setMarkups(pid, list, action) {   // replaces the project's markups (undo and redo use this too)
+    /** Sheet numbers and titles a person has checked, several at once: [{ id, sheet_number, sheet_title }] */
+    async saveSheetNames(pid, list) { mayEdit(pid); const x = load(); touch(pid); list.forEach(({ id, ...d }) => { const s = by(x.sheets, id); if (s && s.project_id === pid) Object.assign(s, d, { auto: false }); }); log('Sheet', pid, `Named ${list.length} sheet${list.length > 1 ? 's' : ''} from the title blocks`, null, null, pid); save(pid); },
+    async saveSheet(pid, id, data) { const s = by(load().sheets, id), b = copy(s); touch(pid); Object.assign(s, data, { auto: false }); log('Sheet', id, 'Edited sheet details', b, s, pid); save(pid); },
+    /** from: the markups the caller was looking at, list: the same with its change. Only the difference is made, so a markup someone else just added stays. */
+    async setMarkups(pid, list, action, from) {
+      mayEdit(pid);
+      if (from) {
+        const was = new Map(from.map(m => [m.id, JSON.stringify(m)])), is = new Map(list.map(m => [m.id, m])), all = load().sheets.filter(s => s.project_id === pid).map(s => s.id), here = load().markups.filter(m => all.includes(m.sheet_id));
+        const changed = new Map(list.filter(m => was.get(m.id) !== JSON.stringify(m)).map(m => [m.id, m]));
+        list = here.filter(m => is.has(m.id) || !was.has(m.id)).map(m => { const n = changed.get(m.id); changed.delete(m.id); return n || m; }).concat([...changed.values()]);
+      }
       const x = load(), ids = new Set(x.sheets.filter(s => s.project_id === pid).map(s => s.id)), before = x.markups.filter(m => ids.has(m.sheet_id));
       x.markups = x.markups.filter(m => !ids.has(m.sheet_id)).concat(copy(list));
       const was = new Map(before.map(m => [m.id, m])), is = new Map(list.map(m => [m.id, m]));
       const gone = before.filter(m => !is.has(m.id)), fresh = list.filter(m => JSON.stringify(was.get(m.id)) !== JSON.stringify(m));
-      touch(pid); log('Markup', (fresh[0] || gone[0] || {}).id || '', action, gone.length ? gone : fresh.map(m => was.get(m.id) || null), fresh, pid); save();
+      touch(pid); log('Markup', (fresh[0] || gone[0] || {}).id || '', action, gone.length ? gone : fresh.map(m => was.get(m.id) || null), fresh, pid); save(pid);
+    },
+    /**
+     * Markups read from a PDF (beamer-bluebeam.js). own: the PDF is this takeoff's own drawing, not an edited copy.
+     * A markup that is here already is changed, never doubled. Openings named in a subject become takeoff lines, to be reviewed.
+     */
+    async importMarks(pid, file_id, found, own, complete) {
+      mayEdit(pid);
+      const x = load(), sheets = new Map(x.sheets.filter(s => s.file_id === file_id).map(s => [s.page_number, s])), ids = new Set([...sheets.values()].map(s => s.id)), here = x.markups.filter(m => ids.has(m.sheet_id)), next = new Map(here.map(m => [m.id, m]));
+      const count = { added: 0, changed: 0, same: 0, lines: 0 }, lines = new Map(x.items.filter(i => i.project_id === pid).map(i => [i.mark_tag.toUpperCase(), i])), fresh = [];
+      const typeOf = n => /^CW/i.test(n) ? 'Curtain wall' : /^D\d/i.test(n) ? 'Entrance / door' : /^W/i.test(n) ? 'Window' : 'Storefront';
+      const lineFor = (f, s) => {
+        const name = f.opening ? f.opening.mark : f.type === 'count' ? f.mark || f.label : ''; if (!name) return null;
+        const have = lines.get(name.toUpperCase()); if (have || !f.opening) return have || null;
+        const type = typeOf(name), it = { id: uid('i'), project_id: pid, building: 'Building A', elevation: '', item_type: type, system_category: type, mark_tag: name, description: '', width: +f.opening.width.toFixed(4), height: +f.opening.height.toFixed(4), unit: 'EA', quantity: 0, glass_spec: '', frame_system: '', finish: '', source_sheet_id: s.id, dim_source: 'Bluebeam', status: 'Needs review', notes: '', horiz: 2, vert: 2, door: '' };
+        lines.set(name.toUpperCase(), it); fresh.push(it); return it;
+      };
+      found.forEach(f => {
+        const s = sheets.get(f.page); if (!s) return;
+        const it = lineFor(f, s), counted = f.type === 'count', old = here.find(m => (f.id && m.id === f.id) || (m.sheet_id === s.id && ((f.nm && m.pdf_nm === f.nm) || (own && f.ref && m.pdf_ref === f.ref))));
+        const data = { label: f.label || (counted && it ? it.mark_tag : ''), ...(it && counted ? { takeoff_item_id: it.id } : {}), ...(own ? { pdf_ref: f.ref } : {}), ...(f.id || !f.nm ? {} : { pdf_nm: f.nm }) };
+        if (old) {
+          const was = old.geometry_json.points, moved = f.points.length !== was.length || f.points.some((p, i) => Math.hypot(p[0] - was[i][0], p[1] - was[i][1]) > 3e-5);
+          if (!moved && data.label === old.label && (!data.takeoff_item_id || data.takeoff_item_id === old.takeoff_item_id)) { count.same++; return; }
+          next.set(old.id, { ...old, ...data, geometry_json: moved ? { points: f.points } : old.geometry_json }); count.changed++; return;
+        }
+        const layer = counted && it ? LAYER_FOR[it.item_type] || 'notes' : LAYERS.some(l => l[0] === f.layer) ? f.layer : 'notes';
+        const m = drawings.newMarkup({ sheet_id: s.id, markup_type: f.type, layer_id: layer, geometry_json: { points: f.points }, color: counted && it ? '' : f.color || '', depth: f.depth || 0, subject: f.subject || '', from_pdf: f.by || 'PDF', ...data });
+        next.set(m.id, m); count.added++;
+      });
+      const all = [...next.values()]; fresh.forEach(it => { it.quantity = all.filter(m => m.takeoff_item_id === it.id).length; }); count.lines = fresh.length;
+      const f = own && complete && found.length ? by(x.files, file_id) : null, hide = f && !f.bare;      // every markup of this PDF is BEAMER's now, so the PDF's own are no longer drawn under them
+      if (!count.added && !count.changed && !hide) return count;
+      touch(pid); if (hide) f.bare = true; x.items.push(...fresh); x.markups = x.markups.filter(m => !ids.has(m.sheet_id)).concat(copy(all));
+      log('Markup', file_id, `Brought in markups from a PDF: ${count.added} new, ${count.changed} changed`, null, null, pid); save(pid); return count;
     },
     newMarkup: o => ({ id: uid('m'), takeoff_item_id: '', label: '', color: '', created_by: me(), created_at: now(), ai_generated: false, verification_status: 'Verified', ...o }),
-    async setLayer(pid, id, data) { Object.assign(by(load().layers[pid], id), data); save(); },
+    async setLayer(pid, id, data) { if (data.color) mayEdit(pid); Object.assign(by(load().layers[pid], id), data); save(pid); },
   };
 
   /* ---------- TOOL LIBRARY: saved tools, for every takeoff in this browser ---------- */
@@ -279,25 +394,25 @@ window.BeamerServices = (() => {
       const x = load(); touch(pid);
       if (!data.id) {
         const it = { building: 'Building A', elevation: '', unit: 'EA', glass_spec: '', frame_system: '', finish: '', source_sheet_id: '', dim_source: 'Manual', notes: '', horiz: 2, vert: 2, door: '', status: 'Needs review', ...data, id: uid('i'), project_id: pid };
-        it.system_category = it.item_type; x.items.push(it); log('Takeoff item', it.id, 'Added ' + it.mark_tag, null, it, pid); save(); return copy(it);
+        it.system_category = it.item_type; x.items.push(it); log('Takeoff item', it.id, 'Added ' + it.mark_tag, null, it, pid); save(pid); return copy(it);
       }
       const it = by(x.items, data.id), b = copy(it);
       Object.assign(it, data); it.system_category = it.item_type;
       const changed = REVIEWED.filter(k => String(b[k] ?? '') !== String(it[k] ?? ''));
       ['quantity', 'width', 'height'].filter(k => changed.includes(k)).forEach(k => x.revisions.unshift({ id: uid('h'), project_id: pid, takeoff_item_id: it.id, mark: it.mark_tag, field: k, old_value: b[k], new_value: it[k], reason, changed_by: me(), changed_at: now() }));
       if (changed.length && ['Approved', 'Confirmed'].includes(it.status)) it.status = 'Needs review';   // an approved line that changes must be approved again
-      log('Takeoff item', it.id, 'Edited ' + it.mark_tag, b, it, pid); save(); return copy(it);
+      log('Takeoff item', it.id, 'Edited ' + it.mark_tag, b, it, pid); save(pid); return copy(it);
     },
-    async setStatus(pid, ids, status) { const x = load(); touch(pid); ids.forEach(id => { const it = by(x.items, id), b = it.status; it.status = status; if (status === 'Approved') { it.approved_by = me(); it.approved_at = now(); } log('Takeoff item', id, `${it.mark_tag}: ${status}`, b, status, pid); }); save(); },
+    async setStatus(pid, ids, status) { const x = load(); touch(pid); ids.forEach(id => { const it = by(x.items, id), b = it.status; it.status = status; if (status === 'Approved') { it.approved_by = me(); it.approved_at = now(); } log('Takeoff item', id, `${it.mark_tag}: ${status}`, b, status, pid); }); save(pid); },
     async bulk(pid, ids, field, value) { for (const id of ids) await takeoff.saveItem(pid, { id, [field]: value }, 'Bulk edit'); },
-    async remove(pid, id) { const x = load(), it = by(x.items, id); touch(pid); x.items = x.items.filter(i => i.id !== id); x.markups = x.markups.filter(m => m.takeoff_item_id !== id); log('Takeoff item', id, 'Removed ' + it.mark_tag, it, null, pid); save(); },
+    async remove(pid, id) { const x = load(), it = by(x.items, id); touch(pid); x.items = x.items.filter(i => i.id !== id); x.markups = x.markups.filter(m => m.takeoff_item_id !== id); log('Takeoff item', id, 'Removed ' + it.mark_tag, it, null, pid); save(pid); },
     async decideChange(pid, changeId, accept) {
       const x = load(), c = by(x.compare[pid].changes, changeId);
       if (c.state !== 'Open') return;
       if (accept && c.item) { await takeoff.saveItem(pid, { ...c.item, dim_source: 'Revision ' + x.compare[pid].to, notes: c.why }); }
       else if (accept && c.field) await takeoff.saveItem(pid, { id: c.item_id, [c.field]: c.to }, 'Revision ' + x.compare[pid].to);
       c.state = accept ? 'Accepted' : 'Rejected'; touch(pid);
-      log('Revision', changeId, `${c.mark}: ${c.state.toLowerCase()}`, c.from, c.to, pid); save();
+      log('Revision', changeId, `${c.mark}: ${c.state.toLowerCase()}`, c.from, c.to, pid); save(pid);
     },
   };
 
@@ -338,7 +453,7 @@ window.BeamerServices = (() => {
       return { type: it.mark_tag, width: W, height: H, lf, sf, glass, frame, door: it.door, qty: q, hardware, totalGlass: glass * q, totalFrame: frame * q, doorCost: doorEach * q, total, customer: total * r.multiplier, sfTotal: sf * q };
     },
     groupOf: it => ({ Storefront: 'Storefronts', 'Interior storefront': 'Storefronts', 'Curtain wall': 'Curtain walls', Window: 'Windows', 'Entrance / door': 'Doors' }[it.item_type] || 'Other'),
-    async save(pid, data) { const x = load(); const b = copy(x.pricing[pid] || null); x.pricing[pid] = { rates: { frame: 0, glass: 0, single: 0, double: 0, multiplier: 1 }, hardware: {}, workbook: null, ...x.pricing[pid], ...data }; log('Pricing', pid, 'Changed pricing inputs', b, x.pricing[pid], pid); save(); },
+    async save(pid, data) { mayEdit(pid); const x = load(); const b = copy(x.pricing[pid] || null); x.pricing[pid] = { rates: { frame: 0, glass: 0, single: 0, double: 0, multiplier: 1 }, hardware: {}, workbook: null, ...x.pricing[pid], ...data }; log('Pricing', pid, 'Changed pricing inputs', b, x.pricing[pid], pid); save(pid); },
     async createWorkbook() { throw new Error('Google Sheets is not connected yet.'); },
   };
 
@@ -347,6 +462,7 @@ window.BeamerServices = (() => {
   const ai = {
     live: false, model: 'Simulated (no AI model)',
     async suggest(pid, sheet_id) {
+      mayEdit(pid);
       const x = load(), s = by(x.sheets, sheet_id), items = x.items.filter(i => i.project_id === pid);
       const inside = (m, [l, t, w, h]) => { const p = m.geometry_json.points, q = p[1] || p[0], X = (p[0][0] + q[0]) / 2 * PAGE.w, Y = (p[0][1] + q[1]) / 2 * PAGE.h; return X >= l - 20 && X <= l + w + 20 && Y >= t - 20 && Y <= t + h + 20; };
       const near = (tag, box) => x.markups.some(m => m.sheet_id === sheet_id && m.markup_type === 'count' && m.label === tag && inside(m, box));
@@ -355,13 +471,13 @@ window.BeamerServices = (() => {
       const add = found.map(([tag, box, confidence]) => drawings.newMarkup({ takeoff_item_id: items.find(i => i.mark_tag === tag).id, sheet_id, geometry_json: { points: corners(box) }, markup_type: 'count', layer_id: 'ai', label: tag, ai_generated: true, confidence, verification_status: 'Suggested', created_by: 'Simulated AI' }));
       x.jobs.unshift({ id: uid('j'), project_id: pid, drawing_sheet_id: sheet_id, task_type: 'Opening detection', model_provider: ai.model, status: 'Done', input_refs: [s.sheet_number], result_json: { suggested: add.length }, confidence: '', created_at: now(), reviewed_by: '', reviewed_at: '' });
       x.markups.push(...add); if (add.length) touch(pid);
-      log('AI job', x.jobs[0].id, `Simulated suggestions on ${s.sheet_number}: ${add.length}`, null, null, pid); save();
+      log('AI job', x.jobs[0].id, `Simulated suggestions on ${s.sheet_number}: ${add.length}`, null, null, pid); save(pid);
       return add.length;
     },
     async review(pid, ids, accept) {
       const x = load(); touch(pid);
       ids.forEach(id => { const m = by(x.markups, id), b = m.verification_status, it = x.items.find(i => i.id === m.takeoff_item_id); m.verification_status = accept ? 'Verified' : 'Rejected'; m.reviewed_by = me(); m.reviewed_at = now(); if (accept) m.layer_id = takeoff.layerFor(it && it.item_type); log('AI suggestion', id, `${m.label}: ${accept ? 'accepted' : 'rejected'}`, b, m.verification_status, pid); });
-      save();
+      save(pid);
     },
     /** Answers only from this project's takeoff lines and sheet list. */
     async ask(pid, q) {

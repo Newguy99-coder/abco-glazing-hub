@@ -1,8 +1,8 @@
-// BEAMER — real PDFs with Smart Loading. Uses the repository-root PDF.js assets (Apache 2.0) and never changes a PDF.
+// BEAMER — real PDFs with Smart Loading. Uses PDF.js (Apache 2.0) and never changes a PDF.
 // Opens the page index first, draws the chosen page first, then sharpens only the part on screen, in tiles.
 // The rest of BEAMER sees page units only: 100 units = 1 inch of paper. Markups and scales never depend on what is drawn here.
 window.BeamerPdf = (() => {
-  const LIB = new URL('./', document.baseURI).href, VERSION = 'pdfjs-6.5.438/2';   // VERSION is part of every cache key: change it when drawing changes
+  let LIB = new URL('.', document.baseURI).href; const VERSION = 'pdfjs-6.5.438/2';   // VERSION is part of every cache key: change it when drawing changes
   const UNIT = 100 / 72;                 // PDF points to page units
   const PAGE_PX = 2200, TILE = 1024;     // longest side of a whole-page picture; size of one sharp tile
   const MAX_DENSITY = 12;                // most pixels per page unit (1,200 dots per inch)
@@ -10,7 +10,12 @@ window.BeamerPdf = (() => {
   const CHUNK = 256 * 1024;
 
   let lib = null;
-  const engine = () => lib || (lib = import(LIB + 'pdf.min.mjs').then(m => { m.GlobalWorkerOptions.workerSrc = LIB + 'pdf.worker.min.mjs'; m.GlobalWorkerOptions.rendererSrc = LIB + 'pdf.renderer.min.mjs'; return m; }).catch(e => { lib = null; throw new Error('The PDF viewer did not load. Check the connection and try again. (' + e.message + ')'); }));
+  /** The PDF.js files sit next to this page. When they are not there, they are in the folder pdfjs. */
+  const load = () => import(LIB + 'pdf.min.mjs').catch(e => { const folder = new URL('pdfjs/', document.baseURI).href; if (LIB === folder) throw e; return import(folder + 'pdf.min.mjs').then(m => { LIB = folder; return m; }); });
+  const part = dir => LIB.endsWith('/pdfjs/') ? LIB + dir : LIB;      // next to this page everything is in one place; in the folder, by kind
+  const engine = () => lib || (lib = load().then(m => { m.GlobalWorkerOptions.workerSrc = LIB + 'pdf.worker.min.mjs'; m.GlobalWorkerOptions.rendererSrc = LIB + 'pdf.renderer.min.mjs'; return m; }).catch(e => { lib = null; throw new Error('The PDF viewer did not load. Check the connection and try again. (' + e.message + ')'); }));
+
+  addEventListener('unhandledrejection', e => { if (e.reason && e.reason.name === 'AbortException') e.preventDefault(); });      // PDF.js reports reads that were under way when a file was closed
 
   /* ---------- PdfCacheService: three separate caches, each with a limit, oldest use out first ---------- */
   class Cache {
@@ -53,7 +58,7 @@ window.BeamerPdf = (() => {
     }
   }
 
-  /* ---------- PdfDeliveryService: a source is { name, size, read(begin, end) }. A file on this computer today; Google Drive in Stage 3 ---------- */
+  /* ---------- PdfDeliveryService: a source is { name, size, read(begin, end) }. A file on this computer, or one in Google Drive read through the Hub (beamer-share.js) ---------- */
   const fromFile = file => ({ name: file.name, size: file.size, read: (a, b) => file.slice(a, b).arrayBuffer() });
 
   /* ---------- PdfDocumentService ---------- */
@@ -68,22 +73,22 @@ window.BeamerPdf = (() => {
           requestDataRange(a, b) {
             if (!doc.task || doc.range !== this) return;
             doc.requests++;
-            src.read(a, b).then(buf => { if (doc.range !== this) return; doc.read += buf.byteLength; doc.total += buf.byteLength; this.onDataRange(a, new Uint8Array(buf)); }).catch(() => { if (doc.range === this) { const e = new Error(`${src.name} can't be read any more. It may have been moved, renamed or changed.`); doc.fail(e); no(e); } });
+            src.read(a, b).then(buf => { if (doc.range !== this) return; doc.read += buf.byteLength; doc.total += buf.byteLength; this.onDataRange(a, new Uint8Array(buf)); }).catch(why => { if (doc.range === this) { const e = why && why.said ? why : new Error(`${src.name} can't be read any more. It may have been moved, renamed or changed.`); doc.fail(e); no(e); } });
           }
         }
         range = new Range(src.size, null);
       });
       failed.catch(() => {});
       this.range = range; this.read = 0; this.warm.clear();
-      this.task = m.getDocument({ range, rangeChunkSize: CHUNK, disableAutoFetch: true, disableStream: true, password: this.password, wasmUrl: LIB, standardFontDataUrl: LIB, iccUrl: LIB, verbosity: 0 });
+      this.task = m.getDocument({ range, rangeChunkSize: CHUNK, disableAutoFetch: true, disableStream: true, password: this.password, wasmUrl: part('wasm/'), standardFontDataUrl: part('standard_fonts/'), iccUrl: part('iccs/'), verbosity: 0 });
       this.task.onPassword = async (give, why) => { const p = this.ask ? await this.ask(why === m.PasswordResponses.INCORRECT_PASSWORD) : null; if (p == null) { this.task.destroy(); return; } this.password = p; give(p); };
       try { this.pdf = await Promise.race([this.task.promise, failed]); }
-      catch (e) { const t = this.task; this.task = this.range = null; if (t) t.destroy(); throw e.name === 'InvalidPDFException' ? new Error(`${src.name} is not a readable PDF.`) : e.name === 'PasswordException' || /destroyed/i.test(e.message) ? new Error(`${src.name} needs its password to open.`) : e; }
+      catch (e) { const t = this.task; this.task = this.range = null; if (t) t.destroy().catch(() => {}); throw e.name === 'InvalidPDFException' ? new Error(`${src.name} is not a readable PDF.`) : e.name === 'PasswordException' || /destroyed/i.test(e.message) ? new Error(`${src.name} needs its password to open.`) : e; }
       this.pages = this.pdf.numPages; this.id = this.pdf.fingerprints.filter(Boolean).join('-') + '-' + src.size;   // the PDF's own ids and its size: a new version of a drawing gets new ones
       return this;
     }
     fail(e) { this.error = e; this.sleep(); drop(j => j.key.startsWith(this.id + '|')); if (this.onFail) this.onFail(e); }
-    key(n, ...more) { return [this.id, n, VERSION, ...more].join('|'); }
+    key(n, ...more) { return [this.id, n, VERSION + (this.bare ? 'b' : ''), ...more].join('|'); }      // bare: without the PDF's own markups, which BEAMER draws itself
     async page(n) {
       if (this.error) throw this.error;
       if (this.read > LIMIT.read && !running2(this)) this.restart();
@@ -99,7 +104,7 @@ window.BeamerPdf = (() => {
     }
     /** PDF.js keeps every piece it has read. After a lot of browsing the engine is reopened, which empties it. Pictures already drawn stay. */
     restart() { this.restarts = (this.restarts || 0) + 1; this.sleep(); }
-    sleep() { const t = this.task; this.task = this.range = this.pdf = null; this.warm.clear(); awake.delete(this); if (t) t.destroy(); }
+    sleep() { const t = this.task; this.task = this.range = this.pdf = null; this.warm.clear(); awake.delete(this); if (t) t.destroy().catch(() => {}); }
     /** Lets go of a page's decoded pictures (a scan can be 140 MB) unless it is the one on screen */
     release(n) { const p = this.warm.get(n); if (p && !(view.doc === this && view.n === n) && p.cleanup()) this.warm.delete(n); }
     /** Size and geometry of a page, from the PDF itself: crop box, rotation and unit. This is what markups and scales are tied to. */
@@ -128,7 +133,7 @@ window.BeamerPdf = (() => {
     canvas.width = Math.max(1, Math.round(area.w * density)); canvas.height = Math.max(1, Math.round(area.h * density));
     const g = doc.sizes.get(n) || await doc.geometry(n), whole = area.w >= g.w && area.h >= g.h, seen = p.recordedBBoxes;
     const box = [area.x / g.w, area.y / g.h, (area.x + area.w) / g.w, (area.y + area.h) / g.h];
-    const task = p.render({ canvas, viewport: p.getViewport({ scale: density * UNIT, offsetX: -area.x * density, offsetY: -area.y * density }), background: '#fff', recordOperations: whole,
+    const task = p.render({ canvas, viewport: p.getViewport({ scale: density * UNIT, offsetX: -area.x * density, offsetY: -area.y * density }), background: '#fff', annotationMode: doc.bare ? 0 : 1, recordOperations: whole,
       operationsFilter: whole || !seen ? null : i => !seen.isEmpty(i) && seen.minX(i) <= box[2] && seen.maxX(i) >= box[0] && seen.minY(i) <= box[3] && seen.maxY(i) >= box[1] });   // a tile skips everything drawn elsewhere on the page
     if (job) job.task = task;
     try { await task.promise; } catch (e) { free(canvas); throw e; }
@@ -237,6 +242,16 @@ window.BeamerPdf = (() => {
     if (window.showOpenFilePicker) return window.showOpenFilePicker({ id: 'beamer', types: [{ description: 'PDF drawings', accept: { 'application/pdf': ['.pdf'] } }] }).then(async ([h]) => ({ file: await h.getFile(), handle: h }), e => { if (e.name === 'AbortError') return null; throw e; });
     return new Promise(ok => { const i = document.createElement('input'); i.type = 'file'; i.accept = '.pdf,application/pdf'; i.addEventListener('change', () => ok(i.files[0] ? { file: i.files[0] } : null)); i.addEventListener('cancel', () => ok(null)); i.click(); });
   }
+
+  /** The sheet on screen, for Robo Amir. It is made and sent only when someone asks him to read it. */
+  Object.defineProperty(window, 'ABCO_SHEET', { configurable: true, get: () => (!view.doc || !view.n ? null : { name: view.doc.source.name + ', page ' + view.n, read: async () => {
+    const doc = view.doc, n = view.n, url = await picture(doc, n, 2576);
+    try {
+      const blob = await (await fetch(url)).blob(), data = await new Promise((ok, no) => { const r = new FileReader(); r.onload = () => ok(String(r.result).split(',')[1]); r.onerror = no; r.readAsDataURL(blob); });
+      const text = await (await doc.page(n)).getTextContent().then(t => t.items.map(i => i.str + (i.hasEOL ? '\n' : ' ')).join('').slice(0, 30000), () => '');
+      return { mime: 'image/jpeg', data, text };
+    } finally { URL.revokeObjectURL(url); }
+  } }) });
 
   return { open, fromFile, thumb, cachedThumb, dropThumbs, picture, geometry, view, pick, remember, recall,
     stats: () => ({ pages: pages.size, tiles: tiles.size, thumbs: thumbs.size, hits: pages.hits + tiles.hits, jobs: jobs.size, running, tileCount: tiles.map.size, pageCount: pages.map.size }), LIMIT };

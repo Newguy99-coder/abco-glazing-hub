@@ -203,7 +203,7 @@ window.ABCO = (() => {
           <div class="modal-actions"><button type="button" data-close>Cancel</button><button class="btn-primary">${esc(okText)}</button></div>
         </form>`, { onClose: () => { if (!done) resolve(null); } });
       const f = $('form', m.el);
-      setTimeout(() => f.v.focus(), 30);
+      setTimeout(() => { if (!m.el.contains(document.activeElement) || !/INPUT|SELECT|TEXTAREA/.test(document.activeElement.tagName)) f.v.focus(); }, 30);
       f.addEventListener('submit', e => {
         e.preventDefault();
         const v = f.v.value.trim();
@@ -363,11 +363,24 @@ window.ABCO = (() => {
       <div class="modal-actions"><button type="button" class="btn-primary" data-close>Got it</button></div></div>`);
   }
 
-  /** BEAMER in the side menu of every page, after Estimation (Dec 22). To hide BEAMER, remove this and its call in initPage. */
+  /** BEAMER, Pricing, Vendors and Purchasing in the side menu of every page, after Estimation (Dec 22). To hide one, remove its line. */
   function addBeamerLink() {
-    const est = $('.rail-link[href="estimation.html"]');
-    if (!est || $('.rail-link[href="beamer.html"]')) return;
-    est.insertAdjacentHTML('afterend', '<a class="rail-link" href="beamer.html"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="12" height="16" rx="1"/><path d="M9 4v16M3 12h12"/><path d="M19 4v16M17.5 4h3M17.5 20h3"/></svg><span>BEAMER</span></a>');
+    const more = [
+      ['beamer.html', 'BEAMER', '<rect x="3" y="4" width="12" height="16" rx="1"/><path d="M9 4v16M3 12h12"/><path d="M19 4v16M17.5 4h3M17.5 20h3"/>'],
+      ['pricing.html', 'Pricing', '<rect x="5" y="3" width="14" height="18" rx="2"/><path d="M8.5 7h7M8.5 12h.01M12 12h.01M15.5 12h.01M8.5 16.5h.01M12 16.5h3.5"/>'],
+      ['vendors.html', 'Vendors', '<path d="M4 10v10h16V10"/><path d="M3 10l2-6h14l2 6z"/><path d="M10 20v-5h4v5"/>'],
+      ['purchasing.html', 'Purchasing', '<path d="M2 6h12v11H2zM14 10h4.5L22 13.5V17h-8z"/><circle cx="7" cy="18.5" r="1.8"/><circle cx="17.5" cy="18.5" r="1.8"/>'],
+    ];
+    const here = location.pathname.split('/').pop();
+    let after = $('.rail-link[href="estimation.html"]'); if (!after) return;
+    more.forEach(([href, label, icon]) => {
+      const there = $(`.rail-link[href="${href}"]`); if (there) { after = there; return; }
+      after.insertAdjacentHTML('afterend', `<a class="rail-link${href === here ? ' active' : ''}" href="${href}"${href === here ? ' aria-current="page"' : ''}><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">${icon}</svg><span>${label}</span></a>`);
+      after = after.nextElementSibling;
+    });
+    // Help sits last, under Files
+    const files = $('.rail-link[href="files.html"]'), help = 'ai-help.html';
+    if (files && !$(`.rail-link[href="${help}"]`)) files.insertAdjacentHTML('afterend', `<a class="rail-link${help === here ? ' active' : ''}" href="${help}"${help === here ? ' aria-current="page"' : ''}><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M9.3 9.3a2.8 2.8 0 0 1 5.4 1c0 1.9-2.7 2.3-2.7 4"/><path d="M12 17.2h.01"/></svg><span>AI Help</span></a>`);
   }
   function initPage() {
     const saved = store.get(THEME) || 'light';

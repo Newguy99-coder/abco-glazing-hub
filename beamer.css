@@ -45,6 +45,7 @@ body.bm-page, body.bm-page.rail-collapsed { padding-left: 0; }
 .bm-page .bm-nav button.on { color: #fff; font-weight: 600; border-bottom-color: #36c5d6; }
 .bm-page .topbar-actions { flex-wrap: nowrap; gap: 6px; flex: none; }
 .bm-page .bm-sample { font: 500 12px "Red Hat Text", sans-serif; padding: 4px 6px; }
+.bm-page .bm-sample.ok { color: #9fd8df; } .bm-page .bm-sample.wait { color: #f2cf7a; } .bm-page .bm-sample.bad { color: #fff; background: #b3412f; padding: 4px 9px; }
 .bm-page .me-chip { font-size: 0; width: 28px; height: 28px; padding: 0; border-radius: 50%; background: #28434f; justify-content: center; }
 .bm-page .me-chip::after { content: attr(data-initials); font-size: 11px; font-weight: 700; color: #fff; } .bm-page .me-ico { display: none; }
 .bm-page .bell-btn { padding: 5px; }

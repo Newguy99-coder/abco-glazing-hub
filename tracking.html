@@ -14,7 +14,7 @@
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-title" content="ABCO" />
-  <link rel="stylesheet" href="styles.css?v=21" />
+  <link rel="stylesheet" href="styles.css?v=22" />
 </head>
 <body>
   <aside class="rail" aria-label="Main">
@@ -67,8 +67,8 @@
   </main>
 
   <script src="config.js?v=21"></script>
-  <script src="app.js?v=26"></script>
-  <script src="assistant.js?v=27" defer></script>
+  <script src="app.js?v=27"></script>
+  <script src="assistant.js?v=28" defer></script>
   <script>
   (() => {
     const A = ABCO, $ = A.$, $$ = A.$$, esc = A.esc, clean = A.clean, norm = A.norm;
@@ -245,9 +245,11 @@
     /* ---------- Team: what everyone is working on (Dec 16) ---------- */
     const CAT = { chat: 'updates', note: 'notes', pm_update: 'notes', new: 'moves', pm_new: 'moves', stage: 'moves', pm_stage: 'moves', sent: 'proposals', won: 'moves',
       notdoing: 'moves', completed: 'moves', restored: 'moves', pm_done: 'moves', pm_lost: 'moves', file: 'files', reply: 'emails', email: 'emails', task_done: 'tasks', task_new: 'given' };
+    ['new', 'drawing', 'lines', 'work', 'review', 'approved', 'export'].forEach(k => { CAT['bm_' + k] = 'takeoffs'; });
+    ['new', 'work', 'review', 'approved', 'document', 'vendor', 'quote', 'order'].forEach(k => { CAT['biz_' + k] = 'pricing'; });
     function stats(rows, R, a, b) {
       const inR = t => { const d = day(t); return d >= a && d <= b; };
-      const list = rows.filter(r => inR(r.t)), o = { actions: list.length, updates: 0, notes: 0, moves: 0, proposals: 0, files: 0, emails: 0, people: new Set(list.map(r => r.p)).size, jobs: new Set() };
+      const list = rows.filter(r => inR(r.t)), o = { actions: list.length, updates: 0, notes: 0, moves: 0, proposals: 0, files: 0, emails: 0, takeoffs: 0, pricing: 0, people: new Set(list.map(r => r.p)).size, jobs: new Set() };
       list.forEach(r => { const c = CAT[r.k]; if (o[c] != null) o[c]++; if (r.k === 'pm_update' && r.proj) o.jobs.add(norm(r.proj)); });
       const done = R.filter(x => x.status !== 'Open' && x.completedAt && inR(x.completedAt));
       o.tasksDone = done.length;
@@ -271,6 +273,8 @@
         { label: 'Tasks done', value: W.tasksDone, sub: W.tasksDone ? pct(W.onTime, W.tasksDone) + ' on time' : delta(W.tasksDone, L.tasksDone) },
         { label: 'Jobs updated', value: W.jobs, sub: delta(W.jobs, L.jobs) },
         { label: 'Files shared', value: W.files, sub: delta(W.files, L.files) },
+        { label: 'Takeoff work', value: W.takeoffs, sub: delta(W.takeoffs, L.takeoffs), tip: 'Work saved for the team in BEAMER. Ordinary edits count once a day for each person and takeoff.' },
+        { label: 'Pricing & buying', value: W.pricing, sub: delta(W.pricing, L.pricing), tip: 'Estimates, vendors, quotes, documents and orders' },
       ]);
       // one card per person
       const inPer = feed.filter(r => inP(r.t));
@@ -292,7 +296,7 @@
         const said = mine.filter(r => r.k === 'chat' || r.k === 'note' || r.k === 'pm_update').slice(0, 3);
         const strip = days7.map(d => { const k = feed.filter(r => r.p === n && day(r.t) === d).length; return `<i class="pc-day lv${k === 0 ? 0 : k < 3 ? 1 : k < 8 ? 2 : 3}" title="${esc(dt(d).toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' }))}: ${k} action${k === 1 ? '' : 's'}"></i>`; }).join('');
         const last = feed.find(r => r.p === n);
-        const nums = [['Updates', c.updates], ['Notes', c.notes], ['Moves', c.moves], ['Proposals', c.proposals], ['Tasks done', done], ['Files', c.files], ['Emails', c.emails]].filter(x => x[1]);
+        const nums = [['Updates', c.updates], ['Notes', c.notes], ['Moves', c.moves], ['Proposals', c.proposals], ['Tasks done', done], ['Takeoffs', c.takeoffs], ['Pricing & buying', c.pricing], ['Files', c.files], ['Emails', c.emails]].filter(x => x[1]);
         return `<article class="pcard ${mine.length ? '' : 'idle'}">
           <header><button type="button" class="link-btn pc-name" data-who="${esc(n)}">${esc(n)}</button><span class="muted small">${esc(deptOf(n))}</span>
             <span class="pc-strip" aria-label="Activity, last 7 days">${strip}</span></header>
@@ -314,7 +318,7 @@
       html += tasksSection();
       html += `<div class="two-col">` + weekBars(who ? `${who}: actions per week` : 'Team actions per week (last 12 weeks)', (x, y) => feed.filter(r => day(r.t) >= x && day(r.t) <= y).length)
         + monthBars(who ? `${who}: actions per month` : 'Team actions per month (last 6 months)', (x, y) => feed.filter(r => day(r.t) >= x && day(r.t) <= y).length) + `</div>`;
-      html += `<div class="muted small pad">Counts what is logged on the site — updates in chat, notes, stage moves, tasks, files and emails — not hours. Direct messages are counted, never shown. Work done only in Pipedrive or by phone doesn't show.</div>`;
+      html += `<div class="muted small pad">Counts what is logged on the site — updates in chat, notes, stage moves, tasks, takeoffs, pricing, files and emails — not hours. Direct messages are counted, never shown. Work done only in Pipedrive or by phone doesn't show.</div>`;
       setTimeout(() => {
         $$('[data-who]').forEach(btn => btn.addEventListener('click', () => { $('#fPerson').value = btn.dataset.who; view = 'people'; paint(); }));
         $$('[data-more]').forEach(btn => btn.addEventListener('click', () => showProjects(btn.dataset.more)));
@@ -375,8 +379,10 @@
       restored: ['Bids & stages', '↩ Back on board'], pm_done: ['Bids & stages', '✓ Job finished'], pm_lost: ['Bids & stages', '✕ Job lost'],
       edit: ['Edits', '✏️ Edited'], pm_edit: ['Edits', '✏️ Edited'], file: ['Files', '📎 File'], handoff: ['Hand-offs', '🤝 Hand-off'],
       reply: ['Emails', '✉️ Replied to email'], email: ['Emails', '🔗 Linked an email'], removed: ['Other', '🗑 Removed from history'],
+      bm_new: ['Takeoffs', '📐 Started a takeoff'], bm_drawing: ['Takeoffs', '📐 Added a drawing'], bm_lines: ['Takeoffs', '📐 Added takeoff lines'], bm_work: ['Takeoffs', '📐 Worked on a takeoff'], bm_review: ['Takeoffs', '📐 Sent for review'], bm_approved: ['Takeoffs', '📐 Approved a takeoff'], bm_export: ['Takeoffs', '📐 Exported a takeoff'],
+      biz_new: ['Pricing & buying', '💲 Started an estimate'], biz_work: ['Pricing & buying', '💲 Worked on an estimate'], biz_review: ['Pricing & buying', '💲 Sent pricing for review'], biz_approved: ['Pricing & buying', '💲 Approved pricing'], biz_document: ['Pricing & buying', '📄 Document'], biz_vendor: ['Pricing & buying', '🏷️ Vendor'], biz_quote: ['Pricing & buying', '🏷️ Vendor quote'], biz_order: ['Pricing & buying', '🚚 Purchasing'],
     };
-    const COLS = ['Notes & updates', 'Chat', 'Tasks given', 'Tasks done', 'Bids & stages', 'Edits', 'Files', 'Emails', 'Hand-offs'];
+    const COLS = ['Notes & updates', 'Chat', 'Tasks given', 'Tasks done', 'Bids & stages', 'Takeoffs', 'Pricing & buying', 'Edits', 'Files', 'Emails', 'Hand-offs'];
     const kindOf = k => KIND[k] || ['Other', k];
     function viewPeople() {
       const who = person(), feed = (S.feed || []).map(r => ({ t: r[0], p: r[1], k: r[2], proj: r[3], x: r[4] }));

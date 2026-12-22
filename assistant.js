@@ -80,6 +80,14 @@
   .bot-typing i{width:6px;height:6px;border-radius:50%;background:var(--accent);animation:botb 1s infinite ease-in-out}
   .bot-typing i:nth-child(2){animation-delay:.15s}.bot-typing i:nth-child(3){animation-delay:.3s}
   @keyframes botb{0%,80%,100%{opacity:.25}40%{opacity:1}}
+  .bot-form .bot-clip{background:var(--surface);border:1px solid var(--border);color:var(--muted);padding:0;justify-content:center}
+  .bot-form .bot-clip:hover{color:var(--accent);border-color:var(--accent)}.bot-clip svg{width:19px;height:19px}
+  .bot-files{display:flex;flex-wrap:wrap;gap:6px;padding:8px 12px 0;background:var(--surface);font-size:.8rem}
+  .bot-files span{display:inline-flex;align-items:center;gap:4px;max-width:100%;padding:4px 4px 4px 10px;border-radius:9px;background:var(--accent-soft);color:var(--text);overflow-wrap:anywhere}
+  .bot-files button{border:none;background:none;min-height:26px;padding:2px 7px;color:var(--muted)}.bot-files button:hover{color:var(--danger)}
+  .bot-files .see{border:1px dashed var(--accent);border-radius:9px;color:var(--accent);padding:4px 10px}
+  .bot-src{align-self:stretch;font-size:.8rem;color:var(--muted)}.bot-src ol{margin:4px 0 0;padding-left:20px}.bot-src a{color:var(--accent);overflow-wrap:anywhere}
+  .bot-panel.drop{outline:3px dashed var(--accent);outline-offset:-6px}
   .bot-sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}
   @media (prefers-reduced-motion:reduce){.bot-fab,.bot-panel,.bot-hint{transition:none}.bot-typing i,.bot-fab.pop,.bot-fab.wave svg,.bot-eyes,.bot-led{animation:none}}
   @media print{.bot-fab,.bot-panel{display:none!important}}`;
@@ -110,8 +118,9 @@
       <button type="button" data-clear title="Clear this conversation" aria-label="Clear conversation">⟲</button>
       <button type="button" data-close title="Close" aria-label="Close">✕</button></div>
     <div class="bot-log" aria-live="polite" aria-relevant="additions"></div>
-    <div class="bot-chips"></div>
-    <form class="bot-form"><label class="bot-sr" for="botInput">Message ${esc(BOT)}</label>
+    <div class="bot-chips"></div><div class="bot-files" hidden></div>
+    <form class="bot-form"><button type="button" class="bot-clip" title="Add a PDF or picture" aria-label="Add a PDF or picture"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M20 11.5l-8.2 8.2a5 5 0 0 1-7.1-7.1l8.6-8.6a3.4 3.4 0 0 1 4.8 4.8l-8.6 8.6a1.7 1.7 0 0 1-2.4-2.4l7.8-7.8"/></svg></button>
+      <input type="file" hidden multiple accept="application/pdf,image/png,image/jpeg,image/webp" /><label class="bot-sr" for="botInput">Message ${esc(BOT)}</label>
       <textarea id="botInput" rows="1" maxlength="20000" placeholder="Ask me anything…"></textarea>
       <button class="btn-primary" type="submit" aria-label="Send">➤</button></form>`;
   fab.style.visibility = 'hidden';
@@ -224,9 +233,17 @@
     if (!on && t) t.remove();
   }
   function remember(who, text) { history.push({ who, text }); save(); }
-  function show(res) {
+  /** Where a web answer came from. These go to other sites, so they open in a new tab. */
+  function sources(list) {
+    const good = (list || []).filter(s => /^https:\/\/[^\s"'<>]+$/.test(String(s.url || ''))).slice(0, 8); if (!good.length) return;
+    const box = document.createElement('div'); box.className = 'bot-src'; box.innerHTML = '<b>Sources</b><ol>' + good.map(s => `<li><a href="${esc(s.url)}" target="_blank" rel="noopener noreferrer">${esc(s.title || s.url)}</a>${s.date ? ' · ' + esc(s.date) : ''}</li>`).join('') + '</ol>';
+    log.appendChild(box); scroll();
+  }
+  /** keep: what goes into the history on this computer. An answer about a file is shown, not stored. */
+  function show(res, keep) {
     if (!res) return;
-    if (res.reply) { bubble('bot', res.reply); remember('bot', res.reply); }
+    if (res.reply) { bubble('bot', res.reply); remember('bot', keep || res.reply); }
+    sources(res.sources);
     items(res.items, res.pick ? { op: res.pick, newDue: res.newDue } : null);
     if (res.confirm) confirmCard(res.confirm);
     if (res.actions && res.actions.length) choices(res.actions);
@@ -237,21 +254,57 @@
   }
 
   async function call(payload) {
-    busy = true; typing(true); form.querySelector('button').disabled = true;
+    busy = true; typing(true); form.querySelector('[type=submit]').disabled = true;
     try { return await A.apiPost('assistant', payload); }
     catch (err) {
       const msg = /reach the ABCO server/.test(err.message) ? "I couldn't reach the ABCO server. Check your connection and try again." : 'Hmm, that didn\'t work: ' + err.message;
       bubble('bot', msg, 'err');
       return null;
-    } finally { busy = false; typing(false); form.querySelector('button').disabled = false; }
+    } finally { busy = false; typing(false); form.querySelector('[type=submit]').disabled = false; }
   }
+  /* ---------- files: they stay attached until removed, so follow-up questions work ---------- */
+  const tray = panel.querySelector('.bot-files'), clip = panel.querySelector('.bot-clip'), picker = panel.querySelector('input[type=file]'), MAX = 15e6;
+  let files = [];
+  const b64 = file => new Promise((ok, no) => { const r = new FileReader(); r.onload = () => ok(String(r.result).split(',')[1] || ''); r.onerror = () => no(new Error('That file can\'t be opened')); r.readAsDataURL(file); });
+  function drawTray() {
+    const sheet = window.ABCO_SHEET, on = sheet && files.some(f => f.name === sheet.name);
+    tray.innerHTML = files.map((f, i) => `<span>${esc(f.name)}<button type="button" data-x="${i}" aria-label="Remove ${esc(f.name)}">✕</button></span>`).join('') + (sheet && !on ? '<button type="button" class="see">Read the open sheet</button>' : '');
+    tray.hidden = !tray.children.length;
+    tray.querySelectorAll('[data-x]').forEach(b => b.addEventListener('click', () => { files.splice(+b.dataset.x, 1); drawTray(); }));
+    const see = tray.querySelector('.see'); if (see) see.addEventListener('click', async () => {
+      see.disabled = true; see.textContent = 'Getting the sheet…';
+      try { const s = window.ABCO_SHEET, r = await s.read(); files = files.filter(f => !f.sheet).concat({ name: s.name, mime: r.mime, data: r.data, text: r.text, sheet: true }); } catch (e) { A.toast('The sheet can\'t be read just now: ' + e.message, true); }
+      drawTray(); input.focus();
+    });
+  }
+  async function attach(list) {
+    for (const f of Array.from(list || [])) {
+      if (!/^(application\/pdf|image\/(png|jpeg|webp))$/.test(f.type)) { A.toast(f.name + ': I can read PDF, PNG, JPG and WEBP files', true); continue; }
+      if (files.length >= 4) { A.toast('Four files at a time', true); break; }
+      if (files.reduce((n, x) => n + x.data.length, 0) + f.size * 4 / 3 > MAX) { A.toast(f.name + ' is too large. Files can be about 11 MB together.', true, 7000); continue; }
+      try { files.push({ name: f.name, mime: f.type, data: await b64(f) }); } catch (e) { A.toast(e.message, true); }
+    }
+    drawTray(); input.focus();
+  }
+  clip.addEventListener('click', () => picker.click());
+  picker.addEventListener('change', () => { attach(picker.files); picker.value = ''; });
+  panel.addEventListener('dragover', e => { if ([...e.dataTransfer.types].includes('Files')) { e.preventDefault(); panel.classList.add('drop'); } });
+  panel.addEventListener('dragleave', e => { if (!panel.contains(e.relatedTarget)) panel.classList.remove('drop'); });
+  panel.addEventListener('drop', e => { panel.classList.remove('drop'); if (e.dataTransfer.files.length) { e.preventDefault(); attach(e.dataTransfer.files); } });
+
+  const where = () => ({ page: location.pathname.split('/').pop(), context: window.ABCO_CONTEXT || undefined });
   async function ask(text) {
     text = String(text || '').trim();
-    if (!text || busy) return;
+    if (busy || (!text && !files.length)) return;
+    if (files.length) {
+      const names = files.map(f => f.name).join(', '); bubble('me', (text || 'Summarize this') + '\n📎 ' + names); remember('me', (text || 'Summarize this') + ' (' + names + ')'); setChips([]); expect = '';
+      show(await call({ op: 'read', text, files: files.map(f => ({ name: f.name, mime: f.mime, data: f.data })), sheetText: files.map(f => f.text || '').join('\n').trim() || undefined, ...where() }), 'I answered about ' + names + '. Answers about files are not kept here.');
+      return;
+    }
     bubble('me', text); remember('me', text);
     setChips([]);
     const want = expect; expect = '';
-    show(await call({ op: 'ask', text, expect: want, page: location.pathname.split('/').pop() }));
+    show(await call({ op: 'ask', text, expect: want, ...where() }));
   }
   async function act(a, echo) {
     if (busy) return;
@@ -260,7 +313,7 @@
   }
 
   async function open() {
-    panel.hidden = false;
+    panel.hidden = false; drawTray();
     requestAnimationFrame(() => panel.classList.add('open'));
     fab.setAttribute('aria-expanded', 'true');
     const dot = fab.querySelector('.bot-dot'); if (dot) dot.remove();
@@ -282,7 +335,7 @@
   }
   fab.addEventListener('click', () => (panel.classList.contains('open') ? close() : open()));
   panel.querySelector('[data-close]').addEventListener('click', close);
-  panel.querySelector('[data-clear]').addEventListener('click', () => { history = []; save(); log.innerHTML = ''; greeted = false; open(); });
+  panel.querySelector('[data-clear]').addEventListener('click', () => { history = []; files = []; save(); log.innerHTML = ''; greeted = false; open(); });
   panel.addEventListener('keydown', e => { if (e.key === 'Escape') { e.stopPropagation(); close(); } });
   form.addEventListener('submit', e => { e.preventDefault(); const v = input.value; input.value = ''; input.style.height = ''; ask(v); });
   input.addEventListener('keydown', e => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); form.requestSubmit(); } });

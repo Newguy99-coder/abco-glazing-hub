@@ -1042,3 +1042,14 @@ body.lite { padding: 0 0 calc(64px + env(safe-area-inset-bottom)) 0 !important; 
 .chat-head-row { width: 100%; display: flex; justify-content: space-between; align-items: flex-start; gap: 0.75rem; flex-wrap: wrap; }
 .chat-head-acts { display: flex; gap: 0.4rem; }
 .btn.danger { color: var(--danger, #c0392b); border-color: color-mix(in srgb, var(--danger, #c0392b) 40%, transparent); }
+
+/* ---------- side menu with more pages: closer together, and it scrolls when the window is short (Dec 22) ---------- */
+@media (min-width: 701px) {
+  .rail { gap: 2px; overflow-y: auto; scrollbar-width: none; } .rail::-webkit-scrollbar { display: none; }
+  .rail > * { flex-shrink: 0; } .rail-spacer { flex: 1 0 0; }
+  .rail-link { padding: 6px 0 5px; gap: 3px; } .rail-logo { margin-bottom: 6px; }
+}
+@media (min-width: 701px) and (max-height: 860px) {
+  .rail { padding: 6px 0; gap: 1px; } .rail-logo, .rail-logo img { width: 42px; height: 42px; } .rail-logo { margin-bottom: 2px; }
+  .rail-link { padding: 4px 0 3px; gap: 1px; } .rail-link svg { width: 19px; height: 19px; } .rail-btn { height: 30px; }
+}

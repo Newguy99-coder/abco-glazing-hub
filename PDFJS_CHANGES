@@ -1,0 +1,7 @@
+These files are PDF.js 6.5.438 (Apache License 2.0, see LICENSE), unchanged except for one line in pdf.worker.min.mjs.
+
+Changed 2026-12-22, function Catalog.getPageDict. When a page list says it holds as many pages as it has entries,
+the wanted page is taken directly instead of reading every entry first. Added text:
+  if(c===h.length&&c>1){t.push(h[e-l]);l=e;continue}
+Without it, opening a drawing set whose pages are all in one list reads a piece of the file for every page.
+If PDF.js is updated, make the change again or leave it out: BEAMER works without it, only slower from Google Drive.
