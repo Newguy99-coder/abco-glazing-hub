@@ -75,7 +75,7 @@ window.BeamerPdf = (() => {
       });
       failed.catch(() => {});
       this.range = range; this.read = 0; this.warm.clear();
-      this.task = m.getDocument({ range, rangeChunkSize: CHUNK, disableAutoFetch: true, disableStream: true, password: this.password, wasmUrl: LIB + 'wasm/', standardFontDataUrl: LIB + 'standard_fonts/', iccUrl: LIB + 'iccs/', verbosity: 0 });
+      this.task = m.getDocument({ range, rangeChunkSize: CHUNK, disableAutoFetch: true, disableStream: true, password: this.password, wasmUrl: LIB, standardFontDataUrl: LIB, iccUrl: LIB, verbosity: 0 });
       this.task.onPassword = async (give, why) => { const p = this.ask ? await this.ask(why === m.PasswordResponses.INCORRECT_PASSWORD) : null; if (p == null) { this.task.destroy(); return; } this.password = p; give(p); };
       try { this.pdf = await Promise.race([this.task.promise, failed]); }
       catch (e) { const t = this.task; this.task = this.range = null; if (t) t.destroy(); throw e.name === 'InvalidPDFException' ? new Error(`${src.name} is not a readable PDF.`) : e.name === 'PasswordException' || /destroyed/i.test(e.message) ? new Error(`${src.name} needs its password to open.`) : e; }
