@@ -120,7 +120,7 @@
         <select id="dw" aria-label="Whose">${[['', 'Team takeoffs'], ['me', 'My takeoffs']].map(([k, l]) => `<option value="${k}" ${f.who === k ? 'selected' : ''}>${l}</option>`).join('')}</select>
         <select id="ds" aria-label="Status">${A.options(['In progress', 'Needs review', 'Approved'], f.st, 'Any status')}</select>
         <select id="dd" aria-label="Due">${[['', 'Any due date'], ['7', 'Due in 7 days'], ['late', 'Past due']].map(([k, l]) => `<option value="${k}" ${f.due === k ? 'selected' : ''}>${l}</option>`).join('')}</select></div>
-        <div class="filters">${later('Pricing sheets', 'Opens once Google Sheets is connected')}<button type="button" class="btn-primary" id="dn">+ New takeoff</button></div></div>
+        <div class="filters"><button type="button" class="btn-sm" id="dpricing">Pricing sheets</button><button type="button" class="btn-primary" id="dn">+ New takeoff</button></div></div>
       <div class="kpi-grid"><div class="kpi-tile"><div class="kpi-label">Takeoffs</div><div class="kpi-value">${all.length}</div></div>
         <div class="kpi-tile ${all.some(p => p.status === 'Needs review') ? 'warn' : ''}"><div class="kpi-label">Needs review</div><div class="kpi-value">${all.filter(p => p.status === 'Needs review').length}</div></div>
         <div class="kpi-tile"><div class="kpi-label">Due in 7 days</div><div class="kpi-value">${all.filter(p => p.bid_due_at && A.daysUntil(p.bid_due_at) >= 0 && A.daysUntil(p.bid_due_at) <= 7).length}</div></div>
@@ -135,7 +135,7 @@
     };
     paint();
     [['#dq', 'q', 'input'], ['#dw', 'who', 'change'], ['#ds', 'st', 'change'], ['#dd', 'due', 'change']].forEach(([s, k, ev]) => $(s).addEventListener(ev, e => { f[k] = e.target.value; paint(); }));
-    $('#dn').addEventListener('click', guard(async () => { const d = await form('New takeoff', PROJECT_FIELDS, { estimator_id: A.me(), revision: 'A', building: 'Building A' }, 'Create takeoff'); if (!d) return; const p = await S.projects.save(d); A.toast('Takeoff created. Open your PDF, or try it on the sample drawings.'); go('sheets', p.id); }));
+    $('#dpricing').addEventListener('click', () => A.toast('Open a takeoff first, then use its Pricing tab.'));\n    $('#dn').addEventListener('click', guard(async () => { const d = await form('New takeoff', PROJECT_FIELDS, { estimator_id: A.me(), revision: 'A', building: 'Building A' }, 'Create takeoff'); if (!d) return; const p = await S.projects.save(d); A.toast('Takeoff created. Open your PDF, or try it on the sample drawings.'); go('sheets', p.id); }));
   }
 
   /* ---------- setup ---------- */
@@ -154,6 +154,7 @@
       ${P.files.length ? `<ul class="bm-list">${P.files.map(f => `<li><div><b>${esc(f.name)}</b><div class="muted small">${f.pages} page${f.pages > 1 ? 's' : ''}, ${mb(f.size)}, added by ${esc(f.added_by)}. ${docs.get(f.id) && docs.get(f.id).doc ? 'Open now.' : 'Opens from this computer when you view a page.'}</div></div><button type="button" class="btn-sm" data-rf="${f.id}">Remove</button></li>`).join('')}</ul><p class="muted small">The PDFs stay on your computer. BEAMER saves the markups and scales in this browser, never a copy of the drawing.</p>`
         : '<p class="muted small">The sheets below are samples. Open your own PDF, or drop one on this page. It stays on your computer and is never uploaded or changed.</p>'}<div class="table-wrap" id="st"></div></section>`);
     $('#so').addEventListener('click', openPdf);
+    const drivePanel = document.createElement('section'); drivePanel.className = 'panel'; drivePanel.innerHTML = '<h2>Project files in Google Drive</h2><p class="muted small">Use the existing ABCO project Drive connection. Download a drawing PDF to your computer before opening it in BEAMER.</p><div id="beamerDrawingExtras"></div>'; root.querySelector('.panel').after(drivePanel); A.mountExtras($('#beamerDrawingExtras'), { board: 'Estimation', project: P.project.name });
     $$('[data-rf]', root).forEach(b => b.addEventListener('click', async () => { const f = P.files.find(x => x.id === b.dataset.rf), n = P.markups.filter(m => (sheetOf(m.sheet_id) || {}).file_id === f.id).length;
       if (await A.confirmBox(`Remove ${f.name} from this takeoff?${n ? ` Its ${n} markup${n > 1 ? 's' : ''} and scales are deleted too.` : ''} The PDF on your computer is not touched.`, 'Remove')) doIt(async () => { closeDoc(f.id); await S.drawings.removeFile(P.project.id, f.id); ui.undo = []; ui.redo = []; ui.sheet = ''; ui.sel = ''; }, 'Removed')(); }));
     A.dataTable($('#st'), { key: 'beamersheets', rows: P.sheets, onRow: s => go('draw', undefined, s.id), cols: [
