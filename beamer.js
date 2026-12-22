@@ -748,16 +748,49 @@
     }
   }
 
-  /* ---------- assistant ---------- */
+  /* ---------- assistant and external AI launchpad ---------- */
   function assistant() {
     const chat = ui.chat[P.project.id] || (ui.chat[P.project.id] = []);
-    frame(`<section class="panel" style="max-width:860px"><h2>Ask about this project <span class="chip chip-warn">Simulated</span></h2><p class="muted small">No AI model is connected. Answers are looked up in this takeoff's lines and sheets, with the sheet they came from.</p>
+    const projectContext = () => [
+      'ABCO BEAMER PROJECT CONTEXT (review before sharing externally)',
+      'Project: ' + (P.project.name || ''),
+      'Project number: ' + (P.project.project_number || ''),
+      'Client / GC: ' + (P.project.client_gc || ''),
+      'Address: ' + (P.project.address || ''),
+      'Revision: ' + (P.project.revision || ''),
+      'Sheets: ' + P.sheets.map(s => [s.sheet_number, s.sheet_title, 'revision ' + (s.revision || 'unspecified')].join(' — ')).join('; '),
+      'Takeoff lines: ' + P.items.map(i => [i.mark_tag, i.item_type, i.width + ' x ' + i.height, i.unit, 'quantity ' + i.quantity, i.glass_spec, i.frame_system, 'status ' + i.status, 'sheet ' + sheetNo(i.source_sheet_id)].join(' | ')).join('\n'),
+      'Open review issues: ' + issues().map(x => x.text).join('; '),
+      'IMPORTANT: Do not invent dimensions, prices, code requirements or manufacturer approvals. Identify assumptions and cite sources.'
+    ].join('\n');
+    const tasks = {
+      rfi: 'Draft a concise, professional Request for Information (RFI) for the following glazing project. Identify the exact drawing/specification discrepancy, state what is known, list the missing information, and ask a clear question. Do not invent facts.\n\n',
+      specs: 'Research and explain the relevant glazing specifications and manufacturer requirements for this project. Prioritise official manufacturer documentation and applicable authoritative sources. Separate verified facts from assumptions and include source links.\n\n',
+      price: 'Research indicative pricing for the listed glazing scope. Identify suitable manufacturers/vendors, required specifications, units, likely cost components and questions to send for a formal quote. Clearly label all researched prices as indicative, never as confirmed vendor quotations.\n\n'
+    };
+    const launch = async (task, provider) => {
+      const prompt = (tasks[task] || '') + projectContext() + '\n\nPlease help with this request. Do not send communications or approve pricing.';
+      const urls = { claude: 'https://claude.ai/new', chatgpt: 'https://chatgpt.com/', gemini: 'https://gemini.google.com/app' };
+      const win = window.open(urls[provider] || urls.chatgpt, '_blank', 'noopener');
+      try {
+        await navigator.clipboard.writeText(prompt);
+        A.toast('Project prompt copied. Review it before pasting into the AI service.');
+      } catch (e) {
+        A.modal('Copy project prompt', '<p class="muted small">Copy this prompt and paste it into your selected AI service. Nothing has been sent automatically.</p><textarea readonly style="width:100%;min-height:240px">' + esc(prompt) + '</textarea><div class="modal-actions"><button type="button" data-close>Close</button></div>');
+        A.toast('Review the prompt before sharing project information.');
+      }
+      if (!win) A.toast('Your browser blocked the new tab. Allow pop-ups for this site.', true);
+    };
+    frame(`<section class="panel" style="max-width:860px"><h2>Ask about this project <span class="chip chip-warn">Local lookup</span></h2><p class="muted small">Answers below use this takeoff's saved lines and sheets. For broader research, use the external AI launchpad. Project information is copied only when you choose a task; review it before pasting.</p>
       <div class="bm-chat" aria-live="polite">${chat.map(m => `<div class="bm-msg ${m.q ? 'q' : 'a'}">${esc(m.q || m.text)}${m.cites && m.cites.length ? `<div class="small">Source: ${m.cites.map(c => `<a href="#draw-${P.project.id}-${c.id}">${esc(c.text)}</a>`).join(', ')}</div>` : ''}</div>`).join('')}</div>
       <div class="chips" style="margin-bottom:.6rem">${['What is SF1?', 'How many windows?', 'What still needs review?'].map(x => `<button type="button" class="chip" data-ask="${x}">${x}</button>`).join('')}</div>
       <form id="af" class="filters"><input type="text" id="aq" placeholder="Ask about a mark, a type or a sheet…" aria-label="Your question" style="flex:1" /><button class="btn-primary">Ask</button></form>
-      <div class="x-actions">${later('Draft an RFI')}${later('Search specs')}${later('Research a price')}</div></section>`);
+      <h3 style="margin-top:1.1rem">External AI assistance</h3><p class="muted small">These buttons open the selected service and copy a project-specific prompt. No project data is transmitted automatically.</p>
+      <div class="x-actions"><button type="button" class="btn-sm" data-ai-task="rfi" data-ai-provider="claude">Draft an RFI with Claude ↗</button><button type="button" class="btn-sm" data-ai-task="specs" data-ai-provider="chatgpt">Search specifications with ChatGPT ↗</button><button type="button" class="btn-sm" data-ai-task="price" data-ai-provider="gemini">Research pricing with Gemini ↗</button></div></section>`);
     const ask = guard(async q => { q = q.trim(); if (!q) return; chat.push({ q }); chat.push(await S.ai.ask(P.project.id, q)); assistant(); $('#aq').focus(); });
-    $('#af').addEventListener('submit', e => { e.preventDefault(); ask($('#aq').value); }); $$('[data-ask]', root).forEach(b => b.addEventListener('click', () => ask(b.dataset.ask)));
+    $('#af').addEventListener('submit', e => { e.preventDefault(); ask($('#aq').value); });
+    $('[data-ask]', root).forEach(b => b.addEventListener('click', () => ask(b.dataset.ask)));
+    $('[data-ai-task]', root).forEach(b => b.addEventListener('click', () => launch(b.dataset.aiTask, b.dataset.aiProvider)));
   }
 
   /* ---------- revision compare ---------- */
