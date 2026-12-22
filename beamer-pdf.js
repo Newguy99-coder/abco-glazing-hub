@@ -1,8 +1,8 @@
-// BEAMER — real PDFs with Smart Loading. Uses PDF.js (folder pdfjs, Apache 2.0) and never changes a PDF.
+// BEAMER — real PDFs with Smart Loading. Uses the repository-root PDF.js assets (Apache 2.0) and never changes a PDF.
 // Opens the page index first, draws the chosen page first, then sharpens only the part on screen, in tiles.
 // The rest of BEAMER sees page units only: 100 units = 1 inch of paper. Markups and scales never depend on what is drawn here.
 window.BeamerPdf = (() => {
-  const LIB = new URL('pdfjs/', document.baseURI).href, VERSION = 'pdfjs-6.5.438/1';   // VERSION is part of every cache key: change it when drawing changes
+  const LIB = new URL('./', document.baseURI).href, VERSION = 'pdfjs-6.5.438/2';   // VERSION is part of every cache key: change it when drawing changes
   const UNIT = 100 / 72;                 // PDF points to page units
   const PAGE_PX = 2200, TILE = 1024;     // longest side of a whole-page picture; size of one sharp tile
   const MAX_DENSITY = 12;                // most pixels per page unit (1,200 dots per inch)
