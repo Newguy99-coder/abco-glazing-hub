@@ -111,7 +111,7 @@
 
   /* ---------- dashboard ---------- */
   const PROJECT_FIELDS = [['name', 'Project name', { required: true, full: true }], ['project_number', 'Project number'], ['bid_due_at', 'Bid due date', { type: 'date' }], ['client_gc', 'Client / GC'], ['architect', 'Architect'], ['address', 'Address', { full: true }],
-    ['estimator_id', 'Estimator'], ['building', 'Building / phase'], ['drawing_set', 'Drawing set'], ['revision', 'Revision'], ['issue_date', 'Issue date', { type: 'date' }], ['drive_folder_url', 'Drive folder link', { full: true, placeholder: 'https://drive.google.com/…' }], ['scope', 'Scope', { type: 'area' }], ['notes', 'Notes', { type: 'area' }]];
+    ['estimator_id', 'Estimator'], ['building', 'Building / phase'], ['drawing_set', 'Drawing set'], ['revision', 'Revision'], ['issue_date', 'Issue date', { type: 'date' }], ['drive_folder_url', 'Drive folder link', { full: true, placeholder: 'https://drive.google.com/…' }], ['pricing_sheet_url', 'Google pricing / takeoff sheet link', { full: true, placeholder: 'https://docs.google.com/spreadsheets/…' }], ['scope', 'Scope', { type: 'area' }], ['notes', 'Notes', { type: 'area' }]];
   async function dash() {
     const all = await S.projects.list(), v = await S.vendors.all(), f = ui.dash;
     const mine = p => A.norm(p.estimator_id) === A.norm(A.me());
@@ -141,9 +141,11 @@
   /* ---------- setup ---------- */
   function setup() {
     const p = P.project, link = A.safeLink(p.drive_folder_url, 'Open folder ↗');
-    frame(`<section class="panel"><h2>Project details <button type="button" class="btn-sm" id="pe">Edit</button></h2><dl class="bm-dl">${PROJECT_FIELDS.map(([k, l]) => `<div><dt>${esc(l)}</dt><dd>${k === 'drive_folder_url' ? link || 'Not set' : esc(/_at$|date/.test(k) ? A.prettyDate(p[k]) || 'Not set' : p[k] || 'Not set')}</dd></div>`).join('')}</dl></section>
-      <section class="panel"><h2>Connections</h2><div class="x-actions">${later('Fill in from the Estimation board')}${later('Pick the Drive project folder')}</div></section>`);
+    const sheetLink = A.safeLink(p.pricing_sheet_url, 'Open Google Sheet ↗');
+    frame(`<section class="panel"><h2>Project details <button type="button" class="btn-sm" id="pe">Edit</button></h2><dl class="bm-dl">${PROJECT_FIELDS.map(([k, l]) => `<div><dt>${esc(l)}</dt><dd>${k === 'drive_folder_url' ? link || 'Not set' : k === 'pricing_sheet_url' ? sheetLink || 'Not set' : esc(/_at$|date/.test(k) ? A.prettyDate(p[k]) || 'Not set' : p[k] || 'Not set')}</dd></div>`).join('')}</dl></section>
+      <section class="panel"><h2>Project Google Drive files</h2><p class="muted small">Uses the existing ABCO project-file connection. Add drawings to the project folder here. To measure a Drive PDF in BEAMER, download it to your computer and then open it from the Drawings screen.</p><div id="beamerExtras"><div class="loading">Loading project files…</div></div></section>`);
     $('#pe').addEventListener('click', doIt(async () => { const d = await form('Edit project', PROJECT_FIELDS, p); return d ? S.projects.save({ id: p.id, ...d }) : false; }, 'Saved'));
+    A.mountExtras($('#beamerExtras'), { board: 'Estimation', project: p.name });
   }
 
   /* ---------- drawing set ---------- */
@@ -691,15 +693,19 @@
     const sumKeys = ['hardware', 'totalGlass', 'totalFrame', 'doorCost', 'total', 'customer', 'sfTotal'];
     const cell = (x, c) => c.key === 'hardware' ? `<input type="number" min="0" step="any" data-hw="${x.it.id}" value="${esc(x.hardware)}" aria-label="${esc(x.type)} hardware" />` : c.num == null ? esc(x[c.key]) : num(x[c.key], c.num);
     const RATES = [['frame', 'Frame, per LF'], ['glass', 'Glass, per SF'], ['single', 'Single door, each'], ['double', 'Double door, each'], ['multiplier', 'Customer price = cost x']];
-    frame(`<section class="panel"><h2>Google Sheet workbook</h2><ul class="bm-list"><li><span>1.</span><div><b>Template</b><div class="muted small">Columns follow ABCO's job sheets. The approved template file still has to be chosen.</div></div></li>
-        <li><span>2.</span><div><b>Create a copy in the project's Drive folder</b><div class="muted small">If you can't write to that folder, you will see an error. It will never go to your personal Drive instead.</div></div>${later('Create Google Sheet')}</li>
-        <li><span>3.</span><div><b>Open, edit, bring approved prices back</b><div class="muted small">Only when you press the button, and only from approved cells.</div></div>${later('Open')}${later('Refresh from Sheet')}</li></ul></section>
+    frame(`<section class="panel"><h2>Google pricing / takeoff sheet</h2><p class="muted small">Use the Google Sheet already linked to this project in Estimation. You can also add or change its link in Project Setup. The link opens in your signed-in company Google account.</p><div class="x-actions"><button type="button" class="btn-sm" id="openPricingSheet">Open linked Google Sheet ↗</button><button type="button" class="btn-sm" id="editPricingSheet">Add / change sheet link</button><a class="btn-sm" href="estimation.html" target="_blank" rel="noopener">Open Estimation ↗</a></div><p class="muted small">${P.project.pricing_sheet_url ? 'A project sheet link is saved.' : 'No sheet link is saved in this BEAMER takeoff yet.'}</p></section>
       <section class="panel"><h2>Rates <span class="chip chip-warn">Made-up numbers</span></h2><div class="form-grid three">${RATES.map(([k, l]) => `<div class="form-group"><label for="rt_${k}">${esc(l)}</label><input id="rt_${k}" type="number" min="0" step="any" data-rate="${k}" value="${esc(r[k])}" /></div>`).join('')}</div>
         <p class="muted small">Labor, freight, tax and lifts are not on this sheet. Add them in the workbook.</p></section>
       ${held.length ? `<div class="bm-demo"><span><b>${held.length} line${held.length > 1 ? 's' : ''} left out</b> until approved: ${esc(held.map(i => i.mark_tag).join(', '))}</span><button type="button" class="btn-sm" data-goto="qty">Open quantities</button></div>` : ''}
       <section class="panel"><h2>Sheet preview <button type="button" class="btn-sm" id="pc" ${rows.length ? '' : 'disabled'}>Download CSV</button></h2><div class="table-wrap"><table class="bm-grid"><thead><tr>${L.columns.map(c => `<th class="${c.num == null ? '' : 'num'}">${esc(c.label)}</th>`).join('')}</tr></thead><tbody>
         ${groups.map(g => `<tr class="bm-group"><td colspan="${L.columns.length}">${esc(g)}</td></tr>${rows.filter(x => x.g === g).map(x => `<tr>${L.columns.map(c => `<td class="${c.num == null ? '' : 'num'}">${cell(x, c)}</td>`).join('')}</tr>`).join('')}`).join('')}
         ${rows.length ? `<tr class="bm-total">${L.columns.map((c, i) => `<td class="${c.num == null ? '' : 'num'}">${i === 0 ? 'Total' : sumKeys.includes(c.key) ? num(sum(c.key), 0) : ''}</td>`).join('')}</tr>` : `<tr><td colspan="${L.columns.length}" class="muted">Approve takeoff lines to see them priced here.</td></tr>`}</tbody></table></div></section>`);
+    $('#openPricingSheet').addEventListener('click', () => {
+      const url = P.project.pricing_sheet_url;
+      if (url && A.safeLink(url, 'Open')) window.open(url, '_blank', 'noopener');
+      else A.toast('No Google Sheet link is saved. Add its link or open the matching estimate in Estimation.', true);
+    });
+    $('#editPricingSheet').addEventListener('click', guard(async () => { const d = await form('Google pricing / takeoff sheet', [['pricing_sheet_url', 'Google Sheets URL', { required: true, full: true, placeholder: 'https://docs.google.com/spreadsheets/…' }]], { pricing_sheet_url: P.project.pricing_sheet_url || '' }, 'Save link'); if (!d) return false; return S.projects.save({ id: P.project.id, pricing_sheet_url: d.pricing_sheet_url }); }, 'Google Sheet link saved'));
     const pid = P.project.id, val = b => { const v = parseFloat(b.value); if (v >= 0) return v; A.toast('Enter a number, 0 or more.', true); draw(); return null; };
     $$('[data-rate]', root).forEach(b => b.addEventListener('change', () => { const v = val(b); if (v != null) doIt(() => S.pricing.save(pid, { rates: { ...r, [b.dataset.rate]: v } }))(); }));
     $$('[data-hw]', root).forEach(b => b.addEventListener('change', () => { const v = val(b); if (v != null) doIt(() => S.pricing.save(pid, { hardware: { ...pr.hardware, [b.dataset.hw]: v } }))(); }));
