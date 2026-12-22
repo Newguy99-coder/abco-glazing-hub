@@ -80,6 +80,44 @@
   }
   const issueList = list => `<ul class="bm-list">${list.map(i => `<li><span aria-hidden="true">⚠️</span><div>${esc(i.text)}</div><button type="button" class="btn-sm" data-goto="${i.view}" data-extra="${esc(i.extra || '')}">Open</button></li>`).join('')}</ul>`;
 
+  /* ---------- ABCO master takeoff and pricing checker ---------- */
+  function masterChecks() {
+    const out = [], add = (status, area, text) => out.push({ status, area, text });
+    const active = P.items.filter(live);
+    active.forEach(it => {
+      if (!(+it.width > 0) || !(+it.height > 0)) add('FAIL','Takeoff',it.mark_tag+': width or height is missing.');
+      if (!(+it.quantity > 0)) add('FAIL','Takeoff',it.mark_tag+': quantity must be greater than zero.');
+      if (!it.source_sheet_id || !sheetOf(it.source_sheet_id)) add('REVIEW','Traceability',it.mark_tag+': source sheet is missing.');
+      if (countsOf(it) !== +it.quantity) add('REVIEW','Drawing count',it.mark_tag+': quantity differs from verified count markups; confirm the measurement method.');
+      if (!['Approved','Confirmed'].includes(it.status)) add('REVIEW','Approval',it.mark_tag+': line is not approved ('+it.status+').');
+      if (!it.glass_spec && it.item_type !== 'Louver') add('REVIEW','Specification',it.mark_tag+': glass specification is blank.');
+      if (!it.frame_system) add('REVIEW','Specification',it.mark_tag+': frame system is blank.');
+    });
+    const dup = new Map();
+    active.forEach(it => { const k=A.norm((it.building||'')+'|'+(it.mark_tag||'')); dup.set(k,(dup.get(k)||0)+1); });
+    dup.forEach((n,k)=>{if(n>1)add('FAIL','Duplicates',k.replace('|',' / ')+': appears '+n+' times.');});
+    P.sheets.forEach(s=>{
+      if(s.file_id&&!fileOf(s))add('FAIL','Drawing',s.sheet_number+': PDF record missing.');
+      if(s.art!=='schedule'&&!P.calibrations.some(x=>x.sheet_id===s.id))add('REVIEW','Calibration',s.sheet_number+': scale not calibrated.');
+    });
+    const rates=P.pricing.rates||{};
+    if(active.some(i=>i.status==='Approved')&&!(+rates.glass>0))add('REVIEW','Pricing','Glass rate is zero or missing; confirm whether priced elsewhere.');
+    if(active.some(i=>i.status==='Approved'&&i.item_type!=='Entrance / door')&&!(+rates.frame>0))add('REVIEW','Pricing','Frame rate is zero or missing; confirm whether priced elsewhere.');
+    if(!(+rates.multiplier>0))add('FAIL','Pricing','Customer price multiplier must be greater than zero.');
+    if(!P.project.name)add('FAIL','Proposal readiness','Project name is missing.');
+    if(!P.project.client_gc)add('REVIEW','Proposal readiness','Customer / GC is missing.');
+    if(!active.length)add('FAIL','Takeoff','No takeoff lines are recorded.');
+    if(suggested().length)add('REVIEW','AI suggestions',suggested().length+' suggested markups remain unverified.');
+    const changes=P.compare?P.compare.changes.filter(x=>x.state==='Open').length:0;
+    if(changes)add('REVIEW','Revisions',changes+' revision changes remain undecided.');
+    if(!out.length)add('PASS','Overall','No issues found by these automated checks. Estimator review is still required.');
+    return out;
+  }
+  function checkerPanel() {
+    const checks=masterChecks(), fail=checks.filter(x=>x.status==='FAIL').length, review=checks.filter(x=>x.status==='REVIEW').length;
+    return `<section class="panel"><h2>ABCO Master Takeoff &amp; Pricing Checker</h2><p class="muted small">Automated consistency checks only. This does not verify field conditions, manufacturer compliance, current vendor prices or contract requirements.</p><div class="kpi-grid"><div class="kpi-tile"><div class="kpi-label">Failed</div><div class="kpi-value">${fail}</div></div><div class="kpi-tile"><div class="kpi-label">Needs review</div><div class="kpi-value">${review}</div></div><div class="kpi-tile"><div class="kpi-label">Passed</div><div class="kpi-value">${checks.filter(x=>x.status==='PASS').length}</div></div></div><div class="table-wrap"><table><thead><tr><th>Status</th><th>Area</th><th>Finding</th></tr></thead><tbody>${checks.map(x=>`<tr><td><span class="pill ${x.status==='FAIL'?'pill-urgent':x.status==='REVIEW'?'pill-high':'pill-normal'}">${x.status}</span></td><td>${esc(x.area)}</td><td>${esc(x.text)}</td></tr>`).join('')}</tbody></table></div><p class="muted small">PASS applies only to the specific automated checks. Human approval remains mandatory.</p></section>`;
+  }
+
   /* ---------- page frame ---------- */
   function frame(html, full) {
     const p = P && P.project;
@@ -834,6 +872,7 @@
         <div class="modal-actions">${p.status === 'In progress' ? '<button type="button" id="rs">Send for review</button>' : ''}${p.status === 'Approved' ? `<span class="muted">Approved by ${esc(p.reviewed_by)}</span>` : `<button type="button" class="btn-primary" id="ra" ${ok && canApprove() ? '' : 'disabled'} title="${esc(!canApprove() ? 'Needs a reviewer (a Hub admin in this sample)' : ok ? '' : 'Settle the open points first')}">Approve takeoff</button>`}</div></section>
       <div><section class="panel"><h2>Export</h2><div class="x-actions"><button type="button" class="btn-sm" id="rp">Takeoff PDF (print)</button><button type="button" class="btn-sm" data-goto="qty">Quantities CSV</button><button type="button" class="btn-sm" id="openExportSheet">Open linked Google Sheet ↗</button></div><p class="muted small">The PDF has the summary first, then each marked-up sheet with its legend. Choose "Save as PDF" in the print window. Use the project files panel below to save the PDF or original drawings to the existing project Drive folder.</p><div id="beamerExportExtras"><div class="loading">Loading project Drive files…</div></div></section>
       <section class="panel"><h2>Activity</h2>${P.audit.length ? `<ul class="bm-list">${P.audit.slice(0, 40).map(a => `<li><div>${esc(a.action)}<div class="muted small">${esc(a.actor_user_id)}, ${esc(new Date(a.timestamp).toLocaleString())}</div></div></li>`).join('')}</ul>` : '<p class="muted">No changes yet.</p>'}</section></div></div>`);
+    root.querySelector('#bmView').insertAdjacentHTML('beforeend', checkerPanel());
     $('#rp').addEventListener('click', printIt);
     $('#openExportSheet').addEventListener('click', () => { const url = p.pricing_sheet_url; if (url && A.safeLink(url, 'Open')) window.open(url, '_blank', 'noopener'); else A.toast('No Google Sheet link is saved for this takeoff. Add it in Project Setup.', true); });
     A.mountExtras($('#beamerExportExtras'), { board: 'Estimation', project: p.name });
