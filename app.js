@@ -363,6 +363,12 @@ window.ABCO = (() => {
       <div class="modal-actions"><button type="button" class="btn-primary" data-close>Got it</button></div></div>`);
   }
 
+  /** BEAMER in the side menu of every page, after Estimation (Dec 22). To hide BEAMER, remove this and its call in initPage. */
+  function addBeamerLink() {
+    const est = $('.rail-link[href="estimation.html"]');
+    if (!est || $('.rail-link[href="beamer.html"]')) return;
+    est.insertAdjacentHTML('afterend', '<a class="rail-link" href="beamer.html"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="12" height="16" rx="1"/><path d="M9 4v16M3 12h12"/><path d="M19 4v16M17.5 4h3M17.5 20h3"/></svg><span>BEAMER</span></a>');
+  }
   function initPage() {
     const saved = store.get(THEME) || 'light';
     setTheme(saved);
@@ -382,6 +388,7 @@ window.ABCO = (() => {
       if (await confirmBox('Sign out on this computer?', 'Sign out')) signOut();
     });
     if (!isLoginPage() && !session()) { goLogin(); return false; }
+    addBeamerLink();
     renderMeChip();
     mountBell();
     setTimeout(foldFilters, 0);
@@ -521,10 +528,26 @@ window.ABCO = (() => {
   }
 
   /** The bell's "Today" block: bids due today/tomorrow for everyone, my tasks due today or late, tasks I gave that are late. */
-  function todayBlock(t) {
-    if (!t) return '';
-    const bids = t.bids || [], tasks = t.tasks || [], gave = t.gaveLate || [];
-    if (!bids.length && !tasks.length && !gave.length) return '<div class="bell-today"><div class="bell-today-h">Today</div><div class="muted small">Nothing due today. 👍</div></div>';
+  /* "Mark all read" also clears the Today list for the rest of the day (anything new still shows up) */
+  const TODAY_CLEAR = 'abco_today_clear';
+  const todayKeys = t => {
+    if (!t) return [];
+    return (t.bids || []).map(b => 'b|' + b.project + '|' + b.when).concat((t.tasks || []).map(r => 't|' + (r.id || r.text + '|' + r.due)), (t.gaveLate || []).map(r => 'g|' + (r.id || r.text + '|' + r.due + '|' + r.to)));
+  };
+  const todayCleared = () => { try { const c = JSON.parse(store.get(TODAY_CLEAR) || '{}'); return c.day === todayIso() ? new Set(c.keys || []) : new Set(); } catch (e) { return new Set(); } };
+  const clearToday = t => { const keys = [...todayCleared(), ...todayKeys(t)]; store.set(TODAY_CLEAR, JSON.stringify({ day: todayIso(), keys: keys.slice(-400) })); };
+  const todayVisible = t => { if (!t) return 0; const c = todayCleared(); return todayKeys(t).filter(k => !c.has(k)).length; };
+  function todayBlock(t0) {
+    if (!t0) return '';
+    const c = todayCleared();
+    const t = {
+      bids: (t0.bids || []).filter(b => !c.has('b|' + b.project + '|' + b.when)),
+      tasks: (t0.tasks || []).filter(r => !c.has('t|' + (r.id || r.text + '|' + r.due))),
+      gaveLate: (t0.gaveLate || []).filter(r => !c.has('g|' + (r.id || r.text + '|' + r.due + '|' + r.to))),
+    };
+    const bids = t.bids, tasks = t.tasks, gave = t.gaveLate;
+    const hidden = todayKeys(t0).length - bids.length - tasks.length - gave.length;
+    if (!bids.length && !tasks.length && !gave.length) return '<div class="bell-today"><div class="bell-today-h">Today</div><div class="muted small">' + (hidden ? 'All caught up ✓ <button type="button" class="link-btn" data-today-show>Show the ' + hidden + ' cleared</button>' : 'Nothing due today. 👍') + '</div></div>';
     const row = (ico, main, sub, cls) => `<div class="bell-today-row ${cls || ''}"><span>${ico}</span><div><div>${main}</div><div class="muted small">${sub}</div></div></div>`;
     return `<div class="bell-today"><div class="bell-today-h">Today</div>
       ${bids.map(b => row('📅', `<b>Bid due ${b.when}${b.time ? ' ' + esc(b.time) : ''}</b> · ${projectLink(b.project, 'Estimation')}`,
@@ -588,7 +611,7 @@ window.ABCO = (() => {
         const list = team ? (everyone || []) : data.items;
         p.innerHTML = `<div class="bell-head"><b>Notifications</b>
             <div class="seg" style="margin:0"><button type="button" data-v="mine" class="${!team ? 'on' : ''}">Mine</button><button type="button" data-v="all" class="${team ? 'on' : ''}">Team</button></div>
-            ${!team ? `<button type="button" class="link-btn" data-all ${data.unread || data.chatUnread ? '' : 'disabled'}>✓ Mark all read</button>` : ''}</div>
+            ${!team ? `<button type="button" class="link-btn" data-all ${data.unread || data.chatUnread || todayVisible(data.today) ? '' : 'disabled'}>✓ Mark all read</button>` : ''}</div>
           ${!notifOn() ? '<button type="button" class="bell-enable" data-enable>🔔 Turn on pop-up notifications for this device</button>' : ''}
           <div class="bell-list">${!team ? todayBlock(data.today) : ''}${team && !everyone ? '<div class="muted pad">Loading…</div>' : list.length ? list.map(n => `<div class="bell-item ${n.read || team ? '' : 'unread'}" data-id="${esc(n.id)}">
             <div class="bell-ico">${n.type === 'robo' || n.type === 'assistant_q' ? '🤖' : n.type === 'handoff' ? '🤝' : n.type === 'task_done' ? '✅' : n.type === 'mention' || n.type === 'dm' ? '💬' : '📌'}</div><div class="bell-main">
@@ -608,9 +631,13 @@ window.ABCO = (() => {
         const all = $('[data-all]', p);
         if (all) all.addEventListener('click', async ev => {
           ev.stopPropagation();
+          const had = data.unread || data.chatUnread;
+          clearToday(data.today);
           data.items.forEach(n => { n.read = true; }); data.unread = 0; data.chatUnread = 0; paint(); draw();
-          try { await apiPost('markRead', { all: true, chats: true }); } catch (x) { toast(x.message, true); }
+          if (had) { try { await apiPost('markRead', { all: true, chats: true }); } catch (x) { toast(x.message, true); } }
         });
+        const show = $('[data-today-show]', p);
+        if (show) show.addEventListener('click', ev => { ev.stopPropagation(); store.set(TODAY_CLEAR, '{}'); draw(); });
         $$('[data-read]', p).forEach(b => b.addEventListener('click', async ev => {
           ev.stopPropagation();
           const it = b.closest('.bell-item'), n = data.items.find(x => x.id === it.dataset.id);
@@ -722,9 +749,40 @@ window.ABCO = (() => {
         try {
           busy(btn, true, 'Removing…');
           await ensureMe();
-          await apiPost('updateReminder', { id, changes: { status: 'Removed' } });
+          try { await apiPost('assistant', { op: 'do', act: { type: 'taskRemove', id } }); }
+          catch (x) { if (/unknown|not sure|can't do/i.test(x.message)) await apiPost('updateReminder', { id, changes: { status: 'Removed' } }); else throw x; }
           toast('Task removed');
           done = true; m.close(); resolve(true);
+        } catch (err) { busy(btn, false); toast(err.message, true); }
+      });
+    });
+  }
+  /** Edit a task: words, person, due date and time, priority, project, repeat. Resolves the changed task, or false. */
+  function editTask(t) {
+    return new Promise(resolve => {
+      let done = false;
+      const due = String(t.due || ''), d0 = due.slice(0, 10), t0 = due.length > 10 ? due.slice(11, 16) : '';
+      const who = t.assignedTo || t.who || me();
+      const names = [...new Set((teamCache.length ? teamCache.map(x => x.name) : []).concat([who, me()]).filter(Boolean))];
+      const m = modal('Edit task', `<form class="form-grid">
+          <div class="form-group form-full"><label>Task *</label><input name="text" required value="${esc(t.text || '')}" /></div>
+          <div class="form-group"><label>For</label><select name="assignedTo">${options(names, who)}</select></div>
+          <div class="form-group"><label>Priority</label><select name="priority">${options(cfg.REMINDER_PRIORITIES, t.priority || 'Normal')}</select></div>
+          <div class="form-group"><label>Due date</label><input type="date" name="due" value="${esc(d0)}" /></div>
+          <div class="form-group"><label>Due by (time, Eastern)</label><input type="time" name="time" value="${esc(t0)}" /></div>
+          <div class="form-group form-full"><label>Project</label><input name="project" value="${esc(t.project || '')}" placeholder="Optional" /></div>
+          <div class="form-group"><label>Repeat</label><select name="repeat">${options(cfg.REPEAT_OPTIONS, t.repeat || 'None')}</select></div>
+          <div class="modal-actions form-full"><button type="button" data-close>Cancel</button><button class="btn-primary">Save changes</button></div></form>`, { onClose: () => { if (!done) resolve(false); } });
+      $('form', m.el).addEventListener('submit', async e => {
+        e.preventDefault();
+        const btn = $('.btn-primary', m.el), f = e.target;
+        const changes = { text: f.text.value.trim(), assignedTo: f.assignedTo.value, priority: f.priority.value, due: f.due.value, time: f.due.value ? f.time.value : '', project: f.project.value.trim(), repeat: f.repeat.value };
+        try {
+          busy(btn, true, 'Saving…');
+          await ensureMe();
+          const res = await apiPost('assistant', { op: 'do', act: { type: 'taskEdit', id: t.id, changes } });
+          toast(norm(changes.assignedTo) !== norm(who) ? 'Saved ✓ — ' + changes.assignedTo + ' has been told' : 'Saved ✓');
+          done = true; m.close(); resolve((res && res.task) || Object.assign({}, t, changes));
         } catch (err) { busy(btn, false); toast(err.message, true); }
       });
     });
@@ -856,7 +914,7 @@ window.ABCO = (() => {
       </div>
       ${r.status === 'Open' && (norm(r.assignedTo) === norm(me()) || !me()) ? '<button type="button" class="btn-sm rem-complete" title="Finished: mark it done">✓ Done</button>' : ''}
       ${r.status === 'Open' ? '<button type="button" class="icon-btn rem-snooze" title="Move to tomorrow">⏭</button>' : ''}
-      ${r.status === 'Open' && canRemoveTask(r) ? '<button type="button" class="link-btn rem-remove" title="Not needed any more: take it off the list">Remove</button>' : ''}
+      ${r.status === 'Open' && canRemoveTask(r) ? '<button type="button" class="link-btn rem-edit" title="Change the task, person, date or priority">Edit</button><button type="button" class="link-btn rem-remove" title="Not needed any more: take it off the list">Remove</button>' : ''}
     </div>`;
   }
 
@@ -892,6 +950,8 @@ window.ABCO = (() => {
         });
         const cb = $('.rem-complete', row);
         if (cb) cb.addEventListener('click', () => finish(null));
+        const ed = $('.rem-edit', row);
+        if (ed) ed.addEventListener('click', async () => { const up = await editTask(cur()); if (up) { Object.assign(cur(), up); if (onChange) onChange(); else draw(); } });
         const rm = $('.rem-remove', row);
         if (rm) rm.addEventListener('click', async () => { if (await removeTask(id, { text: cur().text, repeat: cur().repeat })) { cur().status = 'Removed'; if (onChange) onChange(); else draw(); } });
         const sn = $('.rem-snooze', row);
@@ -1409,10 +1469,11 @@ window.ABCO = (() => {
         <div class="nx-main"><div class="nx-title">${esc(it.text)}</div>
           <div class="nx-meta">${d ? `<span class="${it.late ? 'due-over' : it.today ? 'due-soon' : ''}">${esc(it.late ? 'Overdue · ' + d.label : d.label)}</span>` : '<span>No due date</span>'}
             ${it.project ? ` · <b>${projectLink(it.project, it.board)}</b>` : ''}${it.from && norm(it.from) !== norm(it.who) ? ' · from ' + esc(it.from) : ''}
-            ${it.priority && it.priority !== 'Normal' ? `<span class="chip chip-warn">${esc(it.priority)}</span>` : ''}${it.repeat ? `<span class="chip">↻ ${esc(it.repeat)}</span>` : ''}</div></div>
+            ${it.priority && it.priority !== 'Normal' ? `<span class="chip chip-warn">${esc(it.priority)}</span>` : ''}${it.repeat ? `<span class="chip">↻ ${esc(it.repeat)}</span>` : ''}</div>
+          ${canRemoveTask(it) ? '<div class="nx-links" style="display:flex;gap:.8rem;margin-top:.25rem;font-size:.8rem"><button type="button" class="link-btn nx-edit" title="Change the task, person, date or priority">✏️ Edit</button><button type="button" class="link-btn nx-remove" title="Not needed any more: take it off the list">🗑️ Remove</button></div>' : ''}</div>
         ${mine ? `<div class="nx-acts"><button type="button" class="btn-icon nx-up" title="Move up" ${i === 0 ? 'disabled' : ''}>↑</button><button type="button" class="btn-icon nx-down" title="Move down" ${i === items.length - 1 ? 'disabled' : ''}>↓</button>` : '<div class="nx-acts">'}
         ${mine || norm(it.who) === norm(me()) ? '<button type="button" class="btn-sm nx-done" title="Finished: mark it done">✓ Done</button>' : ''}
-        ${canRemoveTask(it) ? '<button type="button" class="link-btn nx-remove" title="Not needed any more: take it off the list">Remove</button>' : ''}</div></div>`;
+</div></div>`;
     };
     const paint = () => {
       const mine = st.scope === 'me', list = $('.nx-list', container);
@@ -1431,6 +1492,10 @@ window.ABCO = (() => {
       $$('.nx-done', list).forEach(b => b.addEventListener('click', async () => {
         const it = shown[+b.closest('[data-i]').dataset.i];
         if (await completeTask(it.id, { text: it.text, assignedBy: it.from, repeat: it.repeat })) { items = items.filter(x => x !== it); paint(); container.dispatchEvent(new CustomEvent('tasks-changed', { detail: { id: it.id } })); }
+      }));
+      $$('.nx-edit', list).forEach(b => b.addEventListener('click', async () => {
+        const it = shown[+b.closest('[data-i]').dataset.i];
+        if (await editTask(it)) { draw(); container.dispatchEvent(new CustomEvent('tasks-changed', { detail: { id: it.id } })); }
       }));
       $$('.nx-remove', list).forEach(b => b.addEventListener('click', async () => {
         const it = shown[+b.closest('[data-i]').dataset.i];
@@ -1452,7 +1517,7 @@ window.ABCO = (() => {
       container.innerHTML = `<div class="nx-head"><h2>${esc(title)}</h2>
           <div class="nx-tools"><div class="seg" style="margin:0"><button type="button" data-s="me" class="${st.scope === 'me' ? 'on' : ''}">Mine</button><button type="button" data-s="team" class="${st.scope === 'team' ? 'on' : ''}">Whole team</button></div>
           <button type="button" class="btn-sm nx-add">+ Add</button></div></div>
-        <div class="muted small nx-hint">${st.scope === 'me' ? 'Your tasks, in your order. Drag or use ↑ ↓ to reorder. ✓ Done when it\'s finished, Remove if it\'s not needed.' : 'Everyone\'s open tasks.'}</div>
+        <div class="muted small nx-hint">${st.scope === 'me' ? 'Your tasks, in your order. Drag or use ↑ ↓ to reorder. ✓ Done when it\'s finished, Edit to change it, Remove if it\'s not needed.' : 'Everyone\'s open tasks.'}</div>
         <div class="nx-list"><div class="muted small">Loading…</div></div>`;
       $$('[data-s]', container).forEach(b => b.addEventListener('click', () => { st.scope = b.dataset.s; st.all = false; draw(); }));
       $('.nx-add', container).addEventListener('click', () => reminderForm({

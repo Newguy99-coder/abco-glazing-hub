@@ -26,6 +26,7 @@
     .chat-fold .badge-count { font-size: .7rem; }
     @media (prefers-reduced-motion: reduce) { .chat-caret { transition: none; } }
   </style>
+  <style>.msg-edit{position:absolute;top:4px;right:30px;opacity:0;font-size:.75rem}.msg:hover .msg-edit{opacity:.7}@media (hover:none){.msg.mine .msg-edit,.msg.mine .msg-del{opacity:.55}}</style>
 </head>
 <body>
   <aside class="rail" aria-label="Main">
@@ -68,8 +69,8 @@
   </main>
 
   <script src="config.js?v=21"></script>
-  <script src="app.js?v=25"></script>
-  <script src="assistant.js?v=26" defer></script>
+  <script src="app.js?v=26"></script>
+  <script src="assistant.js?v=27" defer></script>
   <script>
   (() => {
     const A = ABCO, $ = A.$, $$ = A.$$, esc = A.esc;
@@ -174,13 +175,31 @@
         out.push(`<div class="msg ${grouped ? 'grouped' : ''} ${m.from === A.me() ? 'mine' : ''}" ${m._pending ? 'style="opacity:.55"' : ''} data-id="${esc(m.id)}">
           ${grouped ? '<span class="msg-gap"></span>' : A.avatar(m.from)}
           <div class="msg-main">${grouped ? '' : `<div class="msg-meta"><b>${esc(m.from)}</b> <span class="muted small">${esc(time(m.time))}</span>${elsewhere}</div>`}
-            <div class="msg-text">${A.chatHtml(m.text, { team: S.team, tasks: S.tasks })}</div>${A.attHtml(m.att)}${A.linksHtml(m.links)}</div>
+            <div class="msg-text">${A.chatHtml(m.text, { team: S.team, tasks: S.tasks })}${m.edited ? ' <span class="muted small" title="Edited ' + esc(m.edited) + '">(edited)</span>' : ''}</div>${A.attHtml(m.att)}${A.linksHtml(m.links)}</div>
+          ${!m._pending && m.from === A.me() && m.text ? `<button type="button" class="icon-btn msg-edit" title="Edit message">✏️</button>` : ''}
           ${!m._pending && (m.from === A.me() || A.isAdmin()) ? `<button type="button" class="icon-btn msg-del" title="Remove message">✕</button>` : ''}</div>`);
         return out.join('');
       }).join('') : `<div class="chat-empty">${c.indexOf('p:') === 0 ? 'No messages about this project yet.' : 'No messages yet — say hello 👋'}</div>`;
       A.wireChatTasks($('#cmsgs'), () => load(true));
       if ($('#cHide')) $('#cHide').addEventListener('click', () => hideChat(c));
       if ($('#cDel')) $('#cDel').addEventListener('click', () => deleteChat(c));
+      $$('.msg-edit', $('#cmsgs')).forEach(b => b.addEventListener('click', () => {
+        const id = b.closest('.msg').dataset.id, m0 = S.messages.find(x => x.id === id);
+        if (!m0) return;
+        const md = A.modal('Edit message', `<form class="stack"><textarea name="t" rows="5" maxlength="4000">${esc(m0.text)}</textarea>
+          <p class="muted small" style="margin:0">Everyone sees the new text, marked "(edited)".</p>
+          <div class="modal-actions"><button type="button" data-close>Cancel</button><button class="btn-primary">Save</button></div></form>`);
+        const ta = md.el.querySelector('textarea'); setTimeout(() => { ta.focus(); ta.setSelectionRange(ta.value.length, ta.value.length); }, 30);
+        md.el.querySelector('form').addEventListener('submit', async e => {
+          e.preventDefault();
+          const t = ta.value.trim();
+          if (!t) { A.toast('The message can\'t be empty. Use ✕ to remove it.', true); return; }
+          if (t === m0.text) { md.close(); return; }
+          const btn = md.el.querySelector('.btn-primary');
+          try { A.busy(btn, true, 'Saving…'); await A.apiPost('chatEdit', { id: id, text: t }); m0.text = t; m0.edited = 'now'; md.close(); drawRoom(); load(true); }
+          catch (err) { A.busy(btn, false); A.toast(err.message, true); }
+        });
+      }));
       $$('.msg-del', $('#cmsgs')).forEach(b => b.addEventListener('click', async () => {
         if (!(await A.confirmBox('Remove this message for everyone?', 'Remove'))) return;
         try { await A.apiPost('chatDelete', { id: b.closest('.msg').dataset.id }); load(true); } catch (err) { A.toast(err.message, true); }

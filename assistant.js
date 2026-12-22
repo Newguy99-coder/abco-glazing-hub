@@ -112,7 +112,7 @@
     <div class="bot-log" aria-live="polite" aria-relevant="additions"></div>
     <div class="bot-chips"></div>
     <form class="bot-form"><label class="bot-sr" for="botInput">Message ${esc(BOT)}</label>
-      <textarea id="botInput" rows="1" maxlength="500" placeholder="Ask about your tasks or a project…"></textarea>
+      <textarea id="botInput" rows="1" maxlength="20000" placeholder="Ask me anything…"></textarea>
       <button class="btn-primary" type="submit" aria-label="Send">➤</button></form>`;
   fab.style.visibility = 'hidden';
   document.body.append(fab, panel);
@@ -251,7 +251,7 @@
     bubble('me', text); remember('me', text);
     setChips([]);
     const want = expect; expect = '';
-    show(await call({ op: 'ask', text, expect: want }));
+    show(await call({ op: 'ask', text, expect: want, page: location.pathname.split('/').pop() }));
   }
   async function act(a, echo) {
     if (busy) return;
