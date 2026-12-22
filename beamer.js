@@ -272,7 +272,17 @@
     const here = P.markups.filter(m => m.sheet_id === sid && m.markup_type === 'count' && m.verification_status === 'Verified'), items = [...new Set(here.map(m => m.takeoff_item_id))].map(itemOf).filter(Boolean);
     if (!items.length) return '';
     const s = sheetOf(sid), g = pageOf(s), z = zOf(s), turn = turnOf(s), spot = at || s.legend, [lx, ly] = spot ? [spot[0] * g.w, spot[1] * g.h] : PDF.geometry.toPage(g, turn, [110 * z, 100 * z]);
-    return `<g data-legend style="cursor:move" transform="translate(${lx} ${ly}) rotate(${-turn}) scale(${z}) translate(-110 -100)" font-family="'Red Hat Text',Arial,sans-serif" fill="#1d2529"><rect x="110" y="100" width="560" height="${62 + items.length * 40}" fill="#fff3a0" stroke="#1d2529" stroke-width="2.5"/><text x="132" y="142" font-size="27" font-weight="700">Legend</text>${items.map((it, i) => `<rect x="132" y="${163 + i * 40}" width="22" height="22" fill="${itemColor(it)}"/><text x="168" y="${183 + i * 40}" font-size="25">${esc(`${it.mark_tag}, ${feet(it.width)} x ${feet(it.height)}, marked ${here.filter(m => m.takeoff_item_id === it.id).length}`)}</text>`).join('')}</g>`;
+    const rows = items.map(it => ({ it, qty: here.filter(m => m.takeoff_item_id === it.id).length }));
+    const rowH = 46, width = 720, height = 112 + rows.length * rowH;
+    return `<g data-legend style="cursor:move" transform="translate(${lx} ${ly}) rotate(${-turn}) scale(${z}) translate(-110 -100)" font-family="'Red Hat Text',Arial,sans-serif" fill="#17232c">
+      <rect x="110" y="100" width="${width}" height="${height}" rx="8" fill="#fff" stroke="#243746" stroke-width="3"/>
+      <path d="M110 108Q110 100 118 100H822Q830 100 830 108V158H110Z" fill="#eaf0f4"/>
+      <text x="136" y="140" font-size="30" font-weight="700">TAKEOFF LEGEND</text>
+      <text x="794" y="138" font-size="18" text-anchor="end" fill="#536574">${rows.length} ITEM${rows.length === 1 ? '' : 'S'}</text>
+      <path d="M128 172H812" stroke="#b9c5ce" stroke-width="1.5"/>
+      <text x="136" y="195" font-size="17" font-weight="700" fill="#536574">MARK / TYPE</text><text x="490" y="195" font-size="17" font-weight="700" fill="#536574">SIZE</text><text x="794" y="195" font-size="17" font-weight="700" text-anchor="end" fill="#536574">QTY</text>
+      ${rows.map(({it,qty},i)=>`<rect x="128" y="${207+i*rowH}" width="24" height="24" rx="4" fill="${itemColor(it)}" stroke="#334" stroke-width="1"/><text x="168" y="${226+i*rowH}" font-size="22" font-weight="600">${esc(it.mark_tag)} · ${esc(it.item_type || 'Item')}</text><text x="490" y="${226+i*rowH}" font-size="21">${esc(feet(it.width))} × ${esc(feet(it.height))}</text><text x="794" y="${226+i*rowH}" font-size="22" font-weight="700" text-anchor="end">${qty}</text>`).join('')}
+    </g>`;
   }
 
   /* ---------- drawing workspace ---------- */
@@ -813,9 +823,11 @@
     const open = issues(), p = P.project, ok = !open.length;
     frame(`<div class="two-col"><section class="panel"><h2>Before approval</h2>${ok ? '<p>Nothing is open. This takeoff can be approved.</p>' : `<p>${open.length} thing${open.length > 1 ? 's' : ''} to settle first.</p>${issueList(open)}`}
         <div class="modal-actions">${p.status === 'In progress' ? '<button type="button" id="rs">Send for review</button>' : ''}${p.status === 'Approved' ? `<span class="muted">Approved by ${esc(p.reviewed_by)}</span>` : `<button type="button" class="btn-primary" id="ra" ${ok && canApprove() ? '' : 'disabled'} title="${esc(!canApprove() ? 'Needs a reviewer (a Hub admin in this sample)' : ok ? '' : 'Settle the open points first')}">Approve takeoff</button>`}</div></section>
-      <div><section class="panel"><h2>Export</h2><div class="x-actions"><button type="button" class="btn-sm" id="rp">Takeoff PDF (print)</button><button type="button" class="btn-sm" data-goto="qty">Quantities CSV</button>${later('Google Sheet link')}${later('Save to Drive')}</div><p class="muted small">The PDF has the summary first, then each marked-up sheet with its legend. Choose "Save as PDF" in the print window.</p></section>
+      <div><section class="panel"><h2>Export</h2><div class="x-actions"><button type="button" class="btn-sm" id="rp">Takeoff PDF (print)</button><button type="button" class="btn-sm" data-goto="qty">Quantities CSV</button><button type="button" class="btn-sm" id="openExportSheet">Open linked Google Sheet ↗</button></div><p class="muted small">The PDF has the summary first, then each marked-up sheet with its legend. Choose "Save as PDF" in the print window. Use the project files panel below to save the PDF or original drawings to the existing project Drive folder.</p><div id="beamerExportExtras"><div class="loading">Loading project Drive files…</div></div></section>
       <section class="panel"><h2>Activity</h2>${P.audit.length ? `<ul class="bm-list">${P.audit.slice(0, 40).map(a => `<li><div>${esc(a.action)}<div class="muted small">${esc(a.actor_user_id)}, ${esc(new Date(a.timestamp).toLocaleString())}</div></div></li>`).join('')}</ul>` : '<p class="muted">No changes yet.</p>'}</section></div></div>`);
     $('#rp').addEventListener('click', printIt);
+    $('#openExportSheet').addEventListener('click', () => { const url = p.pricing_sheet_url; if (url && A.safeLink(url, 'Open')) window.open(url, '_blank', 'noopener'); else A.toast('No Google Sheet link is saved for this takeoff. Add it in Project Setup.', true); });
+    A.mountExtras($('#beamerExportExtras'), { board: 'Estimation', project: p.name });
     if ($('#rs')) $('#rs').addEventListener('click', doIt(() => S.projects.setStatus(p.id, 'Needs review'), 'Sent for review'));
     if ($('#ra')) $('#ra').addEventListener('click', doIt(() => S.projects.setStatus(p.id, 'Approved'), 'Takeoff approved'));
   }
