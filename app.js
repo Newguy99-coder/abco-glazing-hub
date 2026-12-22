@@ -366,7 +366,6 @@ window.ABCO = (() => {
   /** BEAMER, Pricing, Vendors and Purchasing in the side menu of every page, after Estimation (Dec 22). To hide one, remove its line. */
   function addBeamerLink() {
     const more = [
-      ['beamer.html', 'BEAMER', '<rect x="3" y="4" width="12" height="16" rx="1"/><path d="M9 4v16M3 12h12"/><path d="M19 4v16M17.5 4h3M17.5 20h3"/>'],
       ['pricing.html', 'Pricing', '<rect x="5" y="3" width="14" height="18" rx="2"/><path d="M8.5 7h7M8.5 12h.01M12 12h.01M15.5 12h.01M8.5 16.5h.01M12 16.5h3.5"/>'],
       ['vendors.html', 'Vendors', '<path d="M4 10v10h16V10"/><path d="M3 10l2-6h14l2 6z"/><path d="M10 20v-5h4v5"/>'],
       ['purchasing.html', 'Purchasing', '<path d="M2 6h12v11H2zM14 10h4.5L22 13.5V17h-8z"/><circle cx="7" cy="18.5" r="1.8"/><circle cx="17.5" cy="18.5" r="1.8"/>'],
