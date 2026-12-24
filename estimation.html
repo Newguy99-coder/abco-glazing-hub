@@ -15,6 +15,11 @@
   <meta name="mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-title" content="ABCO" />
   <link rel="stylesheet" href="styles.css?v=22" />
+<style>
+    .pc-row { padding: .5rem 0; border-bottom: 1px solid var(--border); }
+    .pc-row a { overflow-wrap: anywhere; }
+    .pc-find { white-space: pre-line; margin: .35rem 0; }
+  </style>
 </head>
 <body>
   <aside class="rail" aria-label="Main">
@@ -310,6 +315,38 @@
         </div>`).join('') + '<div class="drop-win" data-win="1">Won the job?<br>Drag the card here<br>→ Project Management</div>';
     }
 
+    /* Proposal Check: results come from the "Proposal Check" tab, newest first */
+    const PC_CHIP = { queued: ['', 'Proposal check waiting'], checking: ['', 'Proposal being checked'], pass: ['chip-teal', 'Proposal check passed'], fix: ['chip-danger', 'Proposal needs fixing'], failed: ['chip-warn', 'Proposal not checked'], other: ['', 'Not an ABCO proposal'] };
+    const pcName = v => A.norm(v).replace(/\s+/g, '');
+    const checksOf = d => (S.proposalChecks || []).filter(c => pcName(c.project) === pcName(d.name));
+    const pcChip = kind => `<span class="chip ${PC_CHIP[kind][0]}">${PC_CHIP[kind][1]}</span>`;
+    function checkBadge(d) {
+      const c = checksOf(d).find(x => x.kind !== 'other');
+      if (c) return isSent(d) && c.kind !== 'fix' ? '' : pcChip(c.kind);
+      return clean(d.stage) === 'Proposal Created' && S.proposalChecks ? '<span class="chip chip-warn">No proposal PDF yet</span>' : '';
+    }
+    function mountChecks(el, d) {
+      const list = checksOf(d);
+      el.innerHTML = (list.map(c => `<div class="pc-row">
+          <div>${pcChip(c.kind)} ${c.url ? `<a href="${esc(c.url)}" target="_blank" rel="noopener">${esc(c.file)}</a>` : esc(c.file)}</div>
+          <div class="muted small">${c.uploader ? 'Uploaded by ' + esc(c.uploader) + ' · ' : ''}${c.checked ? 'Checked ' + esc(A.stamp(c.checked)) : 'Added ' + esc(A.stamp(c.queued))}</div>
+          ${c.findings ? `<div class="pc-find">${esc(c.findings)}</div>` : ''}
+          ${c.kind === 'queued' || c.kind === 'checking' ? '' : `<button type="button" class="btn-sm" data-again="${esc(c.fileId)}">Check again</button>`}
+        </div>`).join('') || '<div class="muted small">No proposal PDF has been checked on this bid. Upload one under Files with "Proposal" in the file name.</div>')
+        + (list.length ? '' : '<button type="button" class="btn-sm" data-again="" style="margin-top:.4rem">Check now</button>');
+      el.onclick = async e => {
+        const b = e.target.closest('[data-again]');
+        if (!b) return;
+        try {
+          A.busy(b, true, 'Adding…');
+          const r = await A.apiPost('proposalCheckNow', { project: d.name, fileId: b.dataset.again });
+          A.toast(r.queued ? 'Added to the proposal check' : 'Already waiting to be checked');
+          await load(true);
+          mountChecks(el, d);
+        } catch (err) { A.busy(b, false); A.toast(err.message, true); }
+      };
+    }
+
     function card(d) {
       const why = isSent(d) ? [] : A.highPriorityReasons(d);
       const diff = A.daysUntil(d.dueIso);
@@ -318,6 +355,7 @@
         ...why.map(w => `<span class="chip chip-warn">${esc(w)}</span>`),
         d.vendor ? `<span class="chip chip-purple">${esc(d.vendor)}</span>` : '',
         d.proposalSent && !isSent(d) ? '<span class="chip chip-teal">Proposal sent</span>' : '',
+        checkBadge(d),
       ].join('');
       return `<div class="card ${why.length ? 'hp' : ''}" draggable="true" data-row="${d.row}">
         <div class="card-title">${esc(d.name)}</div>
@@ -394,7 +432,7 @@
     /* Proposal Sent is a fact, like Pipedrive: the bid needs its amount first. Moving the card, ticking the box,
        or picking the stage all go through here; the amount is asked for if it is missing, and the
        stage + "Proposal sent" tick + amount are saved together. */
-    const PRE_SENT = ['New Lead', 'Takeoff in Progress', 'Takeoff Complete', 'Pricing', 'Proposal in Progress', 'Addendum Received', 'Revision Requested', ''];
+    const PRE_SENT = ['New Lead', 'Takeoff in Progress', 'Takeoff Complete', 'Pricing', 'Proposal in Progress', 'Proposal Created', 'Addendum Received', 'Revision Requested', ''];
     const amountOk = v => +String(v || '').replace(/[^0-9.]/g, '') > 0;
     async function askAmount(d) {
       const v = await A.ask('Proposal sent — ' + d.name, {
@@ -474,11 +512,15 @@
         <div id="dReminders"></div>
         <div id="dExtrasFeed"></div>
 
+        <div class="section-title">Proposal check</div>
+        <div id="dChecks"></div>
+
         <div class="section-title">Files &amp; emails</div>
         <div id="dExtras"></div>
 `, { wide: true });
 
       A.mountProjectTasks($('#dReminders', m.el), { project: d.name, reminders: S.reminders, onChange: () => load(true) });
+      mountChecks($('#dChecks', m.el), d);
       A.mountExtras($('#dExtras', m.el), { board: 'Estimation', project: d.name });
       const feed = A.mountProjectFeed($('#dExtrasFeed', m.el), { board: 'Estimation', project: d.name, getProjects: () => [...active().map(d => ({ name: d.name, board: 'Estimation' })), ...(S.pmNames || []).map(n => ({ name: n, board: 'PM' }))] });
 
