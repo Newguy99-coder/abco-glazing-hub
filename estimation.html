@@ -319,6 +319,7 @@
     const PC_CHIP = { queued: ['', 'Proposal check waiting'], checking: ['', 'Proposal being checked'], pass: ['chip-teal', 'Proposal check passed'], fix: ['chip-danger', 'Proposal needs fixing'], failed: ['chip-warn', 'Proposal not checked'], other: ['', 'Not an ABCO proposal'] };
     const pcName = v => A.norm(v).replace(/\s+/g, '');
     const checksOf = d => (S.proposalChecks || []).filter(c => pcName(c.project) === pcName(d.name));
+    const startedText = r => ({ started: 'The review has started. The findings come here and by email.', soon: 'A review was started a few minutes ago. This one starts within about 15 minutes.', running: 'It is being checked now.' })[r.review] || 'Added. It is checked at the next scheduled review.';
     const pcChip = kind => `<span class="chip ${PC_CHIP[kind][0]}">${PC_CHIP[kind][1]}</span>`;
     function checkBadge(d) {
       const c = checksOf(d).find(x => x.kind !== 'other');
@@ -331,18 +332,45 @@
           <div>${pcChip(c.kind)} ${c.url ? `<a href="${esc(c.url)}" target="_blank" rel="noopener">${esc(c.file)}</a>` : esc(c.file)}</div>
           <div class="muted small">${c.uploader ? 'Uploaded by ' + esc(c.uploader) + ' · ' : ''}${c.checked ? 'Checked ' + esc(A.stamp(c.checked)) : 'Added ' + esc(A.stamp(c.queued))}</div>
           ${c.findings ? `<div class="pc-find">${esc(c.findings)}</div>` : ''}
-          ${c.kind === 'queued' || c.kind === 'checking' ? '' : `<button type="button" class="btn-sm" data-again="${esc(c.fileId)}">Check again</button>`}
+          ${c.kind === 'checking' ? '' : `<button type="button" class="btn-sm" data-again="${esc(c.fileId)}">${c.kind === 'queued' ? 'Check now' : 'Check again'}</button>`}
         </div>`).join('') || '<div class="muted small">No proposal PDF has been checked on this bid. Upload one under Files with "Proposal" in the file name.</div>')
         + (list.length ? '' : '<button type="button" class="btn-sm" data-again="" style="margin-top:.4rem">Check now</button>');
       el.onclick = async e => {
         const b = e.target.closest('[data-again]');
         if (!b) return;
         try {
-          A.busy(b, true, 'Adding…');
+          A.busy(b, true, 'Starting…');
           const r = await A.apiPost('proposalCheckNow', { project: d.name, fileId: b.dataset.again });
-          A.toast(r.queued ? 'Added to the proposal check' : 'Already waiting to be checked');
+          A.toast(startedText(r));
           await load(true);
           mountChecks(el, d);
+        } catch (err) { A.busy(b, false); A.toast(err.message, true); }
+      };
+    }
+
+    /* Takeoff and RFI Check: results come from the "Takeoff and RFI Check" tab, newest first */
+    const wcOf = d => (S.workChecks || []).filter(c => pcName(c.project) === pcName(d.name));
+    const WC_TEXT = { queued: ['', 'check waiting'], checking: ['', 'being checked'], pass: ['chip-teal', 'check passed'], fix: ['chip-danger', 'needs fixing'], action: ['chip-danger', 'needs action'], none: ['', 'checked, no action'], failed: ['chip-warn', 'not checked'], other: ['', 'file not checked: different document'] };
+    const wcChip = c => `<span class="chip ${WC_TEXT[c.kind][0]}">${/^rfi/i.test(c.type) ? 'RFI' : 'Takeoff'} ${WC_TEXT[c.kind][1]}</span>`;
+    /* On the card: only what someone has to do, once each */
+    const workBadge = d => isSent(d) ? '' : [...new Set(wcOf(d).filter(c => c.kind === 'fix' || c.kind === 'action').map(wcChip))].join('');
+    function mountWork(el, d) {
+      const list = wcOf(d), busyNow = list.some(c => c.type === 'Takeoff' && c.kind === 'checking'), who = c => !c.uploader ? '' : (/received/i.test(c.type) ? 'Received · for ' : /sent/i.test(c.type) ? 'Sent by ' : 'Uploaded by ') + esc(c.uploader) + ' · ';
+      el.innerHTML = (busyNow ? '' : '<button type="button" class="btn-primary" data-again="">Check takeoff with Claude</button>') + (list.map(c => `<div class="pc-row">
+          <div>${wcChip(c)} ${c.url ? `<a href="${esc(c.url)}" target="_blank" rel="noopener">${esc(c.file)}</a>` : esc(c.file)}</div>
+          <div class="muted small">${who(c)}${c.checked ? 'Checked ' + esc(A.stamp(c.checked)) : 'Added ' + esc(A.stamp(c.queued))}</div>
+          ${c.findings ? `<div class="pc-find">${esc(c.findings)}</div>` : ''}
+          ${c.kind === 'checking' ? '' : `<button type="button" class="btn-sm" data-again="${esc(c.fileId)}">${c.kind === 'queued' ? 'Check now' : 'Check again'}</button>`}
+        </div>`).join('') || '<div class="muted small" style="margin-top:.4rem">Claude compares the takeoff with its drawings: missed openings, counts, sizes, glass and system. Upload the PDF under Files with "Takeoff" in the file name first.</div>');
+      el.onclick = async e => {
+        const b = e.target.closest('[data-again]');
+        if (!b) return;
+        try {
+          A.busy(b, true, 'Starting…');
+          const r = await A.apiPost('workCheckNow', { project: d.name, fileId: b.dataset.again });
+          A.toast(startedText(r));
+          await load(true);
+          mountWork(el, d);
         } catch (err) { A.busy(b, false); A.toast(err.message, true); }
       };
     }
@@ -356,6 +384,7 @@
         d.vendor ? `<span class="chip chip-purple">${esc(d.vendor)}</span>` : '',
         d.proposalSent && !isSent(d) ? '<span class="chip chip-teal">Proposal sent</span>' : '',
         checkBadge(d),
+        workBadge(d),
       ].join('');
       return `<div class="card ${why.length ? 'hp' : ''}" draggable="true" data-row="${d.row}">
         <div class="card-title">${esc(d.name)}</div>
@@ -515,12 +544,16 @@
         <div class="section-title">Proposal check</div>
         <div id="dChecks"></div>
 
+        <div class="section-title">Takeoff check</div>
+        <div id="dWork"></div>
+
         <div class="section-title">Files &amp; emails</div>
         <div id="dExtras"></div>
 `, { wide: true });
 
       A.mountProjectTasks($('#dReminders', m.el), { project: d.name, reminders: S.reminders, onChange: () => load(true) });
       mountChecks($('#dChecks', m.el), d);
+      mountWork($('#dWork', m.el), d);
       A.mountExtras($('#dExtras', m.el), { board: 'Estimation', project: d.name });
       const feed = A.mountProjectFeed($('#dExtrasFeed', m.el), { board: 'Estimation', project: d.name, getProjects: () => [...active().map(d => ({ name: d.name, board: 'Estimation' })), ...(S.pmNames || []).map(n => ({ name: n, board: 'PM' }))] });
 
