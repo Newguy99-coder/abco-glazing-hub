@@ -105,7 +105,7 @@
   </main>
 
   <script src="config.js?v=21"></script>
-  <script src="app.js?v=27"></script>
+  <script src="app.js?v=28"></script>
   <script src="assistant.js?v=28" defer></script>
   <script>
   (() => {
@@ -463,19 +463,31 @@
        stage + "Proposal sent" tick + amount are saved together. */
     const PRE_SENT = ['New Lead', 'Takeoff in Progress', 'Takeoff Complete', 'Pricing', 'Proposal in Progress', 'Proposal Created', 'Addendum Received', 'Revision Requested', ''];
     const amountOk = v => +String(v || '').replace(/[^0-9.]/g, '') > 0;
-    async function askAmount(d) {
-      const v = await A.ask('Proposal sent — ' + d.name, {
-        label: 'Proposal amount ($)', placeholder: 'e.g. 48,500', value: d.amount ? String(d.amount) : '', okText: 'Mark as sent',
-        note: 'A bid can only be marked Proposal Sent once its amount is in.',
-        check: v => amountOk(v) ? '' : 'Enter the amount of the proposal (more than $0).',
+    /** Always asks which day the proposal really went out; the amount is filled in when the bid has it. */
+    function askSent(d, amount) {
+      return new Promise(resolve => {
+        let done = false;
+        const m = A.modal('Proposal sent — ' + d.name, `<form class="stack">
+            <label class="lbl" for="sentAmt">Proposal amount ($)</label><input id="sentAmt" name="amount" value="${esc(amount || '')}" placeholder="e.g. 48,500" autocomplete="off" />
+            <label class="lbl" for="sentOnDay">Day it was sent to the customer</label><input id="sentOnDay" name="sentOn" type="date" max="${A.todayIso()}" value="${A.todayIso()}" required />
+            <div class="muted small">If it went out earlier, pick that day. "Sent on time" uses this date.</div><div class="ask-err danger-text small" hidden></div>
+            <div class="modal-actions"><button type="button" data-close>Cancel</button><button class="btn-primary">Mark as sent</button></div>
+          </form>`, { onClose: () => { if (!done) resolve(null); } });
+        const f = $('form', m.el);
+        f.addEventListener('submit', e => {
+          e.preventDefault();
+          const bad = !amountOk(f.amount.value) ? 'Enter the amount of the proposal (more than $0).' : !f.sentOn.value || f.sentOn.value > A.todayIso() ? 'Pick the day it was sent (today or earlier).' : '';
+          if (bad) { const er = $('.ask-err', m.el); er.textContent = bad; er.hidden = false; return; }
+          done = true; const out = { amount: f.amount.value.replace(/[^0-9.]/g, ''), sentOn: f.sentOn.value }; m.close(); resolve(out);
+        });
       });
-      return v == null ? null : String(v).replace(/[^0-9.]/g, '');
     }
     async function markSent(d, extra = {}) {
       const changes = Object.assign({ stage: 'Proposal Sent', proposalSent: true }, extra);
-      if (!amountOk(changes.amount ?? d.amount)) { const a = await askAmount(d); if (a == null) return false; changes.amount = a; }
+      const ans = await askSent(d, changes.amount ?? d.amount); if (!ans) return false;
+      changes.sentOn = ans.sentOn; if (+ans.amount !== +d.amount) changes.amount = ans.amount;
       const prev = { stage: d.stage, proposalSent: d.proposalSent, amount: d.amount };
-      Object.assign(d, { stage: 'Proposal Sent', proposalSent: true, amount: +String(changes.amount ?? d.amount).replace(/[^0-9.]/g, '') || d.amount });
+      Object.assign(d, { stage: 'Proposal Sent', proposalSent: true, amount: +ans.amount });
       renderKpis(); renderBoard();
       try { await saveDeal(d, changes, 'Marked Proposal Sent'); load(true); return true; }
       catch (err) { Object.assign(d, prev); renderKpis(); renderBoard(); A.toast(err.message, true); return false; }
@@ -512,6 +524,7 @@
           <div class="form-group"><label>Vendor (glass &amp; frame)</label>${vendorSelect(d.vendor)}</div>
           ${field('Revision / working', 'revision', d.revision)}
           ${field('Proposal amount ($)', 'amount', d.amountText)}
+          ${isSent(d) ? `<div class="form-group"><label>Sent on</label><input type="date" name="sentOn" max="${A.todayIso()}" value="${esc(String(d.stageSince || '').slice(0, 10))}" /></div>` : ''}
           <div class="form-group form-full"><label>Google Sheet link (takeoff / pricing)</label>
             <div style="display:flex;gap:.5rem"><input name="link" value="${esc(d.link)}" placeholder="https://docs.google.com/spreadsheets/…" />
             ${d.link ? `<a class="btn" href="${esc(A.gLink(d.link))}" target="_blank" rel="noopener">Open ↗</a>` : ''}</div></div>
@@ -570,9 +583,11 @@
         ['proposalSent', 'highPriority'].forEach(k => { const v = f[k].checked; if (v !== !!d[k]) changes[k] = v; });
         if (!clean(changes.name ?? d.name)) return A.toast('Project name is required', true);
         if (changes.proposalSent === true && PRE_SENT.includes(clean(changes.stage ?? d.stage))) changes.stage = 'Proposal Sent';
+        if (f.sentOn && f.sentOn.value && f.sentOn.value !== String(d.stageSince || '').slice(0, 10) && clean(changes.stage ?? d.stage) === 'Proposal Sent') changes.sentOn = f.sentOn.value;
         if (clean(changes.stage) === 'Proposal Sent') {
           changes.proposalSent = true;
-          if (!amountOk(changes.amount ?? d.amount)) { A.toast('Add the proposal amount before marking it Proposal Sent.', true); f.amount.focus(); return; }
+          const ans = await askSent(d, changes.amount ?? d.amount); if (!ans) return;
+          changes.sentOn = ans.sentOn; if (+ans.amount !== +d.amount) changes.amount = ans.amount;
         }
         if (!Object.keys(changes).length) return A.toast('Nothing changed');
         const btn = $('#saveDealBtn', m.el);

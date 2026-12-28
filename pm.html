@@ -91,7 +91,7 @@
   </main>
 
   <script src="config.js?v=21"></script>
-  <script src="app.js?v=27"></script>
+  <script src="app.js?v=28"></script>
   <script src="assistant.js?v=28" defer></script>
   <script>
   (() => {
@@ -146,9 +146,9 @@
 
     function renderKpis() {
       const p = S.projects;
-      const total = p.reduce((s, x) => s + (x.amount || 0), 0);
+      const live = p.filter(A.isActiveJob), total = live.reduce((s, x) => s + (x.amount || 0), 0);
       const tiles = [
-        ['Active Projects', p.length, '', ''],
+        ['Active Projects', live.length, '', ''],
         ['Pipeline Value', A.money(total), '', ''],
         ['Urgent / High', p.filter(x => ['Urgent', 'High'].includes(x.priority)).length, 'warn', 'urgent'],
         ['Blocked / Hold', p.filter(x => x.stage === 'Blocked / Hold').length, 'danger', 'blocked'],

@@ -45,6 +45,18 @@
     @media (max-width: 1250px) { .hub-hero { grid-template-columns: minmax(0, 1fr); } .hub-kpis { grid-template-columns: 1fr 1fr; } .g-est { grid-column: 1 / -1; } }
     @media (max-width: 720px) { .today-cards { grid-template-columns: repeat(2, minmax(0, 1fr)); } .today-card { padding: .6rem; gap: .5rem; } .tc-n { font-size: 1.4rem; } .tc-t small { white-space: normal; } .hub-kpis { grid-template-columns: 1fr; }
       .g-est .kpi-row { flex-wrap: wrap; } .g-est .kpi-tile { flex: 1 1 45%; border-right: 0; } }
+    /* bids due last week / this week (Dec 28) */
+    .due-weeks { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1rem; align-items: start; margin-bottom: 1rem; }
+    .due-weeks .panel { margin: 0; min-width: 0; }
+    .dw-table { table-layout: fixed; }
+    .dw-table th { background: none; position: static; padding: .3rem .5rem; }
+    .dw-table td { padding: .5rem; overflow-wrap: anywhere; }
+    .dw-table tr:last-child td { border-bottom: 0; }
+    .dw-table th:nth-child(1) { width: 36%; } .dw-table th:nth-child(2) { width: 25%; }
+    .dw-late { color: var(--danger); font-weight: 600; } .dw-ok { color: var(--ok); font-weight: 600; }
+    @media (max-width: 1100px) { .due-weeks { grid-template-columns: minmax(0, 1fr); } }
+    @media (max-width: 600px) { .dw-table thead { display: none; } .dw-table, .dw-table tbody, .dw-table tr, .dw-table td { display: block; width: auto; }
+      .dw-table td { border: 0; padding: .1rem 0; } .dw-table tr { border-bottom: 1px solid var(--border); padding: .55rem 0; } .dw-table tr:last-child { border-bottom: 0; } }
   </style>
 </head>
 <body>
@@ -80,6 +92,8 @@
 
     <section class="kpi-grid hub-kpis" id="kpis"></section>
 
+    <section class="due-weeks" id="dueWeeks"></section>
+
     <div class="hub-grid">
       <div class="hub-col">
         <section class="panel" id="nextUp"></section>
@@ -87,7 +101,6 @@
       </div>
       <div class="hub-col">
         <section class="panel" id="attention"></section>
-        <section class="panel" id="coming"></section>
         <section class="panel hidden" id="stale"></section>
       </div>
       <div class="hub-col">
@@ -113,7 +126,7 @@
   </main>
 
   <script src="config.js?v=21"></script>
-  <script src="app.js?v=27"></script>
+  <script src="app.js?v=28"></script>
   <script src="assistant.js?v=28" defer></script>
   <script>
   (() => {
@@ -151,7 +164,7 @@
 
     function paint() {
       if (!S) return;
-      renderHero(); renderKpis(); renderReplies(); renderStale(); renderAttention(); renderComing(); renderHappened(); renderNotes(); renderWeekly();
+      renderHero(); renderKpis(); renderReplies(); renderStale(); renderAttention(); renderDueWeeks(); renderHappened(); renderNotes(); renderWeekly();
       renderTeamToday();
       if (!$('#nextUp')._nx) { A.mountNextUp($('#nextUp'), { title: 'Your tasks', limit: 8 }); $('#nextUp').addEventListener('tasks-changed', () => load(true)); } else $('#nextUp')._redraw();
     }
@@ -228,29 +241,27 @@
       const pct = (a, b) => b ? Math.round(a / b * 100) : null;
       const tone = p => p == null ? '' : p < 70 ? 'danger' : p < 90 ? 'warn' : 'good';
 
-      // Proposals sent: one per bid. Date = when it was logged as sent, else the sheet's Stage Since.
-      // Bids marked sent before logging started (Dec 16) with no Stage Since are counted by due date but have no send date.
-      const sent = {};
-      ev(['sent']).forEach(a => { const k = norm(a.project); if (!sent[k] || day(a.time) < sent[k].on) sent[k] = { name: a.project, on: day(a.time) }; });
-      S.deals.filter(d => isSent(d) && !sent[norm(d.name)]).forEach(d => {
-        if (inM(d.stageSince)) sent[norm(d.name)] = { name: d.name, on: day(d.stageSince) };
-        else if (!d.stageSince && inM(d.dueIso)) sent[norm(d.name)] = { name: d.name, on: '' };
+      // Proposals sent: one per bid, on the day it really went out (A.sentOn). Bids with no date at all are counted by due date.
+      const sent = {}, addSent = (name, on) => { if (!sent[norm(name)] && inM(on)) sent[norm(name)] = { name, on }; };
+      S.deals.filter(isSent).forEach(d => {
+        if (d.stageSince) addSent(d.name, A.sentOn(d));
+        else if (!(S.activity || []).some(a => a.event === 'sent' && norm(a.project) === norm(d.name)) && inM(d.dueIso)) sent[norm(d.name)] = { name: d.name, on: '' };
       });
+      (S.activity || []).filter(a => a.event === 'sent').forEach(a => addSent(a.project, A.sentOn(dealOf(a.project), a)));
       const sentL = Object.values(sent);
       const timed = sentL.map(s => ({ s, d: dealOf(s.name) })).filter(x => x.s.on && x.d && x.d.dueIso);
       const onTime = timed.filter(x => x.s.on <= x.d.dueIso).length, onPct = pct(onTime, timed.length);
       const undated = sentL.length - timed.length;
 
-      // Won: "Won → Project Management" moves, plus projects added straight to Project Management this month
+      // Won: bids moved with "Won → Project Management". Jobs typed straight into Project Management are shown under it, not counted.
       const wonEv = ev(['won']).filter((a, i, l) => l.findIndex(b => norm(b.project) === norm(a.project)) === i);
       const wonPm = new Set(wonEv.map(a => norm(a.to || a.project)));
       const newPm = S.projects.filter(p => inM(p.started) && !wonPm.has(norm(p.name)));
-      const wonN = wonEv.length + newPm.length;
-      const wonAmt = wonEv.reduce((s, a) => s + (Number(a.amount) || 0), 0) + newPm.reduce((s, p) => s + (p.amount || 0), 0);
+      const wonN = wonEv.length, wonAmt = wonEv.reduce((s, a) => s + (Number(a.amount) || 0), 0);
 
       const open = S.deals.filter(d => !isSent(d)), pastDue = open.filter(d => d.dueIso && d.dueIso < t).length;
       const week = A.addDays(t, 7), dueWeek = open.filter(d => d.dueIso && d.dueIso >= t && d.dueIso <= week).length;
-      const P = S.projects, hold = P.filter(p => /hold|block/i.test(p.stage || '')).length;
+      const P = S.projects.filter(A.isActiveJob), closing = S.projects.length - P.length, hold = P.filter(p => /hold|block/i.test(p.stage || '')).length;
       const total = P.reduce((s, p) => s + (p.amount || 0), 0), noAmt = P.filter(p => !p.amount).length;
 
       // Replies: answered in the last 30 days, and unanswered emails already past 1 day count as misses
@@ -265,20 +276,20 @@
       $('#kpis').innerHTML = [
         group('Estimating · ' + month, [
           tile('tracking.html?v=est', 'Proposals sent', sentL.length, undated ? `${undated} with no send date` : 'this month', '',
-            'One per bid: logged when marked sent, else dated by Stage Since' + (undated ? '. Bids marked sent before Dec 16 with no Stage Since are counted by their due date.' : '')),
+            'One per bid, on the day it was sent' + (undated ? '. Bids with no send date are counted by their due date: open the bid and fill in "Sent on".' : '')),
           tile('tracking.html?v=est', 'Sent on time', onPct == null ? 'n/a' : onPct + '%', timed.length ? `${onTime} of ${timed.length} by the due date` : 'no sends with a date yet', tone(onPct),
-            'Send date on or before the bid due date. Only bids with both dates count.'),
-          tile('tracking.html?v=est', 'Won', wonN, wonAmt ? money(wonAmt) : 'this month', wonN ? 'good' : '', 'Won → Project Management this month, plus projects added straight to Project Management'),
+            'Send date on or before the bid due date. Only bids with both dates count. Wrong date? Open the bid and correct "Sent on".'),
+          tile('tracking.html?v=est', 'Won', wonN, [wonAmt ? money(wonAmt) : 'bids this month', newPm.length ? `${newPm.length} job${newPm.length > 1 ? 's' : ''} added directly` : ''].filter(Boolean).join(' · '), wonN ? 'good' : '', 'Bids moved with Won → Project Management this month. Jobs added straight to Project Management are not counted as won bids.'),
           tile('estimation.html', 'Open bids', open.length, [pastDue ? pastDue + ' past due' : '', dueWeek ? dueWeek + ' due in 7 days' : ''].filter(Boolean).join(' · '), pastDue ? 'warn' : '',
             'Bids on the board not yet marked Proposal Sent'),
         ], 'g-est'),
         group('Projects', [
-          tile('pm.html', 'Active projects', P.length, hold ? hold + ' on hold' : '', ''),
-          tile('pm.html', '$ in progress', money(total), noAmt ? noAmt + ' with no amount' : '', '', 'Sum of the Amount column in Project Management'),
+          tile('pm.html', 'Active projects', P.length, [hold ? hold + ' on hold' : '', closing ? closing + ' in closeout not counted' : ''].filter(Boolean).join(' · '), '', '', 'Jobs in Project Management that are not in Closeout'),
+          tile('pm.html', '$ in progress', money(total), noAmt ? noAmt + ' with no amount' : '', '', 'Sum of the Amount column in Project Management, without Closeout jobs'),
         ], 'g-pm'),
         group('Email replies · 30 days', [
           tile('tracking.html?v=replies', 'Answered within 1 day', rPct == null ? 'n/a' : rPct + '%', ans + missed ? `${within} of ${ans + missed}${missed ? ' · ' + missed + ' still waiting' : ''}` : '', tone(rPct),
-            'Project emails from customers and vendors. Emails still waiting after 1 day count as missed.'),
+            'Project emails from customers and vendors, without automatic replies. Emails still waiting after 1 day count as missed.'),
         ], 'g-mail'),
       ].join('');
     }
@@ -377,18 +388,47 @@
       $('#attention').innerHTML = `<h2>Needs attention</h2>${items.join('') || '<div class="muted pad">Nothing needs attention right now. 👍</div>'}`;
     }
 
-    /* ---------- coming up: next 7 days ---------- */
-    function renderComing() {
-      const t = today(), end = A.addDays(t, 7), by = {};
-      const put = (d, html) => { (by[d] = by[d] || []).push(html); };
-      S.deals.filter(d => !isSent(d) && d.dueIso && d.dueIso >= t && d.dueIso <= end).forEach(d => put(d.dueIso,
-        `<div class="cm-item"><span class="cm-ico">📅</span><div><b>${A.projectLink(d.name, 'Estimation')}</b><div class="muted small">Bid due${/\d{1,2}:\d{2}/.test(d.due || '') ? ' ' + esc((d.due.match(/\d{1,2}:\d{2}\s*[AP]M/i) || [''])[0]) : ''} · ${esc(d.estimator || 'Unassigned')}${d.gc ? ' · ' + esc(d.gc) : ''}</div></div></div>`));
-      S.reminders.filter(r => r.status === 'Open' && r.due && day(r.due) >= t && day(r.due) <= end).forEach(r => put(day(r.due),
-        `<div class="cm-item"><span class="cm-ico">📌</span><div>${esc(r.text)}<div class="muted small">${esc(r.assignedTo || 'Unassigned')}${r.due.length > 10 ? ' · ' + esc(A.dueInfo(r.due).label.split(' · ').slice(1).join(' · ')) : ''}${r.project ? ' · ' + A.projectLink(r.project) : ''}</div></div></div>`));
-      const days = Object.keys(by).sort();
-      $('#coming').innerHTML = `<div class="nx-head"><h2>Coming up · next 7 days</h2><a class="link-btn" href="calendar.html">Calendar →</a></div>
-        ${days.length ? days.map(d => `<div class="cm-day"><div class="cm-dh">${d === t ? 'Today' : d === A.addDays(t, 1) ? 'Tomorrow' : dt(d).toLocaleDateString('en-US', { weekday: 'long', month: 'short', day: 'numeric' })}</div>${by[d].join('')}</div>`).join('')
-          : '<div class="muted pad">Nothing due in the next 7 days.</div>'}`;
+    /* ---------- bids due last week and this week (Monday to Sunday), each with its newest update from anywhere in the Hub ---------- */
+    const dueAll = {};
+    function lastUpdates() {
+      const m = {};
+      const put = (name, time, who, text) => {
+        const k = norm(name), t = String(time || ''), at = t.replace(/ (\d):/, ' 0$1:');
+        if (k && t && (!m[k] || at > m[k].at)) m[k] = { at, time: t, who: who || '', text: String(text || '').replace(/#\[([^\]]+)\]/g, '$1').replace(/\[task:[^\]]+\]/g, '').replace(/\s+/g, ' ').trim() };
+      };
+      (S.activity || []).filter(a => a.event !== 'removed').forEach(a => {
+        const what = EV[a.event] ? EV[a.event][1] : { handoff: 'Handed off', edit: 'Changed' }[a.event] || '';
+        const move = ['stage', 'pm_stage', 'handoff'].includes(a.event) && a.to ? (clean(a.from) ? clean(a.from) + ' → ' : '') + clean(a.to) : '';
+        put(a.project, a.time, a.person, ['chat', 'note'].includes(a.event) ? a.note || 'Posted a file' : [what, move, a.event === 'stage' ? '' : a.note].filter(Boolean).join(': '));
+      });
+      (S.notes || []).forEach(n => put(n.project, n.time, n.member, n.note));
+      (S.updates || []).forEach(u => (u.links || []).forEach(l => put(l.name, u.time, u.from, u.text || 'Posted a file')));
+      ((S.replies && S.replies.waiting) || []).forEach(r => put(r.project, r.inAt, (r.from || '').replace(/<.*>/, '').replace(/"/g, '').trim(), 'Email waiting on our reply: ' + r.subject));
+      return m;
+    }
+    function renderDueWeeks() {
+      const t = today(), mon = A.addDays(t, -((dt(t).getDay() + 6) % 7)), last = lastUpdates();
+      const short = d => dt(d).toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
+      const week = (key, title, from, empty) => {
+        const to = A.addDays(from, 6), open = d => !isSent(d);
+        const list = S.deals.filter(d => d.dueIso && d.dueIso >= from && d.dueIso <= to)
+          .sort((a, b) => open(b) - open(a) || a.dueIso.localeCompare(b.dueIso) || a.name.localeCompare(b.name));
+        const left = list.filter(open).length, show = dueAll[key] ? list : list.slice(0, 8);
+        const row = d => {
+          const u = last[norm(d.name)], time = ((d.due || '').match(/\d{1,2}:\d{2}\s*[AP]M/i) || [''])[0], late = open(d) && d.dueIso < t;
+          const upd = u ? `<div class="clamp" title="${esc(u.text)}">${esc(u.text)}</div><div class="muted small">${esc([u.who, A.stamp(u.time)].filter(Boolean).join(' · '))}</div>`
+            : `<span class="muted">No recent update${d.stageSince ? `. In this stage since ${esc(short(day(d.stageSince)))}` : ''}</span>`;
+          return `<tr><td><b>${A.projectLink(d.name, 'Estimation')}</b><div class="muted small">${esc([d.estimator || 'Unassigned', d.gc].filter(Boolean).join(' · '))}</div></td>
+            <td><div class="${late ? 'dw-late' : ''}">${d.dueIso === t ? 'Today' : esc(dt(d.dueIso).toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' }))}${time ? ' ' + esc(time) : ''}</div>
+              <div class="small ${open(d) ? 'muted' : 'dw-ok'}">${esc(clean(d.stage))}</div></td><td>${upd}</td></tr>`;
+        };
+        return `<section class="panel" data-week="${key}"><div class="nx-head"><h2>${title} <span class="muted small" style="font-weight:400">${esc(short(from))} to ${esc(short(to))}</span></h2>
+            <span class="muted small">${list.length ? `${list.length} bid${list.length === 1 ? '' : 's'} · ${left ? `<b class="${key === 'last' ? 'dw-late' : ''}">${left} not sent</b>` : 'all sent'}` : ''}</span></div>
+          ${list.length ? `<table class="dw-table"><thead><tr><th>Project</th><th>Due and stage</th><th>Last update</th></tr></thead><tbody>${show.map(row).join('')}</tbody></table>` : `<div class="muted pad">${empty}</div>`}
+          ${list.length > 8 ? `<button type="button" class="link-btn" data-all="${key}">${dueAll[key] ? 'Show fewer' : `Show all ${list.length}`}</button>` : ''}</section>`;
+      };
+      $('#dueWeeks').innerHTML = week('last', 'Due last week', A.addDays(mon, -7), 'No bids on the board were due last week.') + week('this', 'Due this week', mon, 'No bids are due this week.');
+      $$('#dueWeeks [data-all]').forEach(b => b.addEventListener('click', () => { dueAll[b.dataset.all] = !dueAll[b.dataset.all]; renderDueWeeks(); }));
     }
 
     /* ---------- what happened: today and the last workday ---------- */

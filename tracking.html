@@ -67,7 +67,7 @@
   </main>
 
   <script src="config.js?v=21"></script>
-  <script src="app.js?v=27"></script>
+  <script src="app.js?v=28"></script>
   <script src="assistant.js?v=28" defer></script>
   <script>
   (() => {
@@ -111,18 +111,14 @@
     const ev = (types, extra = () => true) => (S.activity || []).filter(a => types.includes(a.event) && extra(a));
     // Dec 18: the same "sent" and "won" rules as the Hub and the emailed reports
     const sentEv = (extra = () => true) => {
-      const logged = ev(['sent'], a => !/^(From Pipedrive|Imported)/.test(a.note || '')).slice().sort((x, y) => (x.time < y.time ? -1 : 1));
+      const dealBy = {}; (S.deals || []).forEach(d => { dealBy[norm(d.name)] = d; });
+      const logged = uniq(ev(['sent'], a => !/^(From Pipedrive|Imported)/.test(a.note || '')).slice().sort((x, y) => (x.time < y.time ? -1 : 1)))
+        .map(a => Object.assign({}, a, { time: A.sentOn(dealBy[norm(a.project)], a) }));   // the day it was sent, not the day it was marked
       const seen = new Set(logged.map(a => norm(a.project)));
       const sheet = (S.deals || []).filter(d => isSent(d) && d.stageSince && !seen.has(norm(d.name))).map(d => ({ project: d.name, time: d.stageSince, person: d.estimator, event: 'sent' }));
       return logged.concat(sheet).filter(extra);
     };
-    const wonEv = (extra = () => true) => {
-      const logged = ev(['won']);
-      const seen = new Set(logged.map(a => norm(a.to || a.project)).concat(logged.map(a => norm(a.project))));
-      const pm = (S.projects || []).filter(p => p.started && !seen.has(norm(p.name)) && !/^pipedrive/i.test(p.source || ''))
-        .map(p => ({ project: p.name, to: p.name, time: p.started, person: p.pm || '', event: 'won', amount: p.amount }));
-      return logged.concat(pm).filter(extra);
-    };
+    const wonEv = (extra = () => true) => ev(['won']).filter(extra);   // a job typed straight into Project Management is not a won bid
     const uniq = list => { const seen = new Set(); return list.filter(a => { const k = norm(a.project); if (seen.has(k)) return false; seen.add(k); return true; }); };
 
     /* ---------- building blocks ---------- */
@@ -197,9 +193,9 @@
       const hold = ps.filter(p => /block|hold/i.test(p.stage));
       const started = uniq(ev(['pm_new', 'won'], a => inP(a.time))).filter(a => ps.some(p => norm(p.name) === norm(a.project)) || !who);
       const updates = ev(['pm_update', 'pm_stage'], a => inP(a.time) && (!who || ps.some(p => norm(p.name) === norm(a.project))));
-      const total = ps.reduce((s, p) => s + (p.amount || 0), 0);
+      const live = ps.filter(A.isActiveJob), closing = ps.length - live.length, total = live.reduce((s, p) => s + (p.amount || 0), 0);
       let html = tiles([
-        { label: 'Active projects', value: ps.length },
+        { label: 'Active projects', value: live.length, sub: closing ? closing + ' in closeout not counted' : '' },
         { label: '$ in progress', value: money(total) },
         { label: 'Started (period)', value: started.length },
         { label: 'Updates logged (period)', value: updates.length },

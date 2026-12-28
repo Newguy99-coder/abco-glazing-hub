@@ -363,12 +363,10 @@ window.ABCO = (() => {
       <div class="modal-actions"><button type="button" class="btn-primary" data-close>Got it</button></div></div>`);
   }
 
-  /** BEAMER, Pricing, Vendors and Purchasing in the side menu of every page, after Estimation (Dec 22). To hide one, remove its line. */
+  /** Vendors in the side menu of every page, after Estimation. Pricing and Purchasing left the menu on Dec 28; their pages and data are still there. */
   function addBeamerLink() {
     const more = [
-      ['pricing.html', 'Pricing', '<rect x="5" y="3" width="14" height="18" rx="2"/><path d="M8.5 7h7M8.5 12h.01M12 12h.01M15.5 12h.01M8.5 16.5h.01M12 16.5h3.5"/>'],
       ['vendors.html', 'Vendors', '<path d="M4 10v10h16V10"/><path d="M3 10l2-6h14l2 6z"/><path d="M10 20v-5h4v5"/>'],
-      ['purchasing.html', 'Purchasing', '<path d="M2 6h12v11H2zM14 10h4.5L22 13.5V17h-8z"/><circle cx="7" cy="18.5" r="1.8"/><circle cx="17.5" cy="18.5" r="1.8"/>'],
     ];
     const here = location.pathname.split('/').pop();
     let after = $('.rail-link[href="estimation.html"]'); if (!after) return;
@@ -2002,7 +2000,17 @@ window.ABCO = (() => {
     return html + esc(source.slice(last));
   }
 
+  /** The day a proposal went out: Stage Since while the bid is still Proposal Sent, else the date noted when it was marked, else the day it was marked. */
+  function sentOn(deal, event) {
+    if (deal && clean(deal.stage) === 'Proposal Sent' && deal.stageSince) return String(deal.stageSince).slice(0, 10);
+    const m = event && /Sent on (\d{4}-\d{2}-\d{2})/.exec(event.note || '');
+    return m ? m[1] : event ? String(event.time || '').slice(0, 10) : '';
+  }
+  /** Jobs in Closeout are finished work: they don't count as active. */
+  const isActiveJob = p => !/^close-?\s?out/i.test(clean(p.stage));
+
   return {
+    sentOn, isActiveJob,
     cfg, icons, gLink, safeLink, dueInfo, $, $$, esc, clean, norm, todayIso, addDays, daysUntil, prettyDate, money, options, highPriorityReasons,
     setTheme, cycleTheme, currentTheme: () => document.documentElement.getAttribute('data-theme') || 'light', debounce,
     findProjects, welcomeText, attHtml, linksHtml, reportDoc, siteUrl, toast, modal, ask, installApp, tzPref, setTz, wall, fromWall, stamp, dayOf, getFast, enableNotifications, notifOn, chatPopMode, setChatPopMode: v => store.set('abco_pop_chat', v), confirmBox, busy, apiGet, apiPost, me, isAdmin, session, setSession, ensureMe, setTeam, initPage, wireTabs, signOut,
