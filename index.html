@@ -48,6 +48,9 @@
     /* bids due last week / this week (Dec 28) */
     .due-weeks { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1rem; align-items: start; margin-bottom: 1rem; }
     .due-weeks .panel { margin: 0; min-width: 0; }
+    .due-weeks.month { grid-template-columns: minmax(0, 1fr); }
+    .due-seg { margin-bottom: .6rem; }
+    .dw-nav { display: inline-flex; align-items: center; gap: .4rem; }
     .dw-table { table-layout: fixed; }
     .dw-table th { background: none; position: static; padding: .3rem .5rem; }
     .dw-table td { padding: .5rem; overflow-wrap: anywhere; }
@@ -92,6 +95,7 @@
 
     <section class="kpi-grid hub-kpis" id="kpis"></section>
 
+    <div class="seg due-seg" id="dueSeg" role="group" aria-label="Show bids due by"></div>
     <section class="due-weeks" id="dueWeeks"></section>
 
     <div class="hub-grid">
@@ -388,8 +392,10 @@
       $('#attention').innerHTML = `<h2>Needs attention</h2>${items.join('') || '<div class="muted pad">Nothing needs attention right now. 👍</div>'}`;
     }
 
-    /* ---------- bids due last week and this week (Monday to Sunday), each with its newest update from anywhere in the Hub ---------- */
+    /* ---------- bids due last week and this week (Monday to Sunday), or in one month, each with its newest update from anywhere in the Hub ---------- */
     const dueAll = {};
+    let dueView = 'week', dueMonth = '';
+    try { if (localStorage.getItem('abco_due_view') === 'month') dueView = 'month'; } catch (e) { /* private window */ }
     function lastUpdates() {
       const m = {};
       const put = (name, time, who, text) => {
@@ -409,11 +415,11 @@
     function renderDueWeeks() {
       const t = today(), mon = A.addDays(t, -((dt(t).getDay() + 6) % 7)), last = lastUpdates();
       const short = d => dt(d).toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
-      const week = (key, title, from, empty) => {
-        const to = A.addDays(from, 6), open = d => !isSent(d);
+      const panel = (key, title, from, to, empty) => {
+        const open = d => !isSent(d), month = key === 'month', max = month ? 15 : 8;
         const list = S.deals.filter(d => d.dueIso && d.dueIso >= from && d.dueIso <= to)
           .sort((a, b) => open(b) - open(a) || a.dueIso.localeCompare(b.dueIso) || a.name.localeCompare(b.name));
-        const left = list.filter(open).length, show = dueAll[key] ? list : list.slice(0, 8);
+        const left = list.filter(open).length, show = dueAll[key] ? list : list.slice(0, max);
         const row = d => {
           const u = last[norm(d.name)], time = ((d.due || '').match(/\d{1,2}:\d{2}\s*[AP]M/i) || [''])[0], late = open(d) && d.dueIso < t;
           const upd = u ? `<div class="clamp" title="${esc(u.text)}">${esc(u.text)}</div><div class="muted small">${esc([u.who, A.stamp(u.time)].filter(Boolean).join(' · '))}</div>`
@@ -422,12 +428,29 @@
             <td><div class="${late ? 'dw-late' : ''}">${d.dueIso === t ? 'Today' : esc(dt(d.dueIso).toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' }))}${time ? ' ' + esc(time) : ''}</div>
               <div class="small ${open(d) ? 'muted' : 'dw-ok'}">${esc(clean(d.stage))}</div></td><td>${upd}</td></tr>`;
         };
-        return `<section class="panel" data-week="${key}"><div class="nx-head"><h2>${title} <span class="muted small" style="font-weight:400">${esc(short(from))} to ${esc(short(to))}</span></h2>
-            <span class="muted small">${list.length ? `${list.length} bid${list.length === 1 ? '' : 's'} · ${left ? `<b class="${key === 'last' ? 'dw-late' : ''}">${left} not sent</b>` : 'all sent'}` : ''}</span></div>
+        return `<section class="panel" data-week="${key}"><div class="nx-head"><h2>${title}${month ? '' : ` <span class="muted small" style="font-weight:400">${esc(short(from))} to ${esc(short(to))}</span>`}</h2>
+            <span class="muted small">${list.length ? `${list.length} bid${list.length === 1 ? '' : 's'} · ${month ? `${list.length - left} sent · ` : ''}${left ? `<b class="${key === 'last' || (month && list.some(d => open(d) && d.dueIso < t)) ? 'dw-late' : ''}">${left} not sent</b>` : month ? '0 not sent' : 'all sent'}` : ''}</span></div>
           ${list.length ? `<table class="dw-table"><thead><tr><th>Project</th><th>Due and stage</th><th>Last update</th></tr></thead><tbody>${show.map(row).join('')}</tbody></table>` : `<div class="muted pad">${empty}</div>`}
-          ${list.length > 8 ? `<button type="button" class="link-btn" data-all="${key}">${dueAll[key] ? 'Show fewer' : `Show all ${list.length}`}</button>` : ''}</section>`;
+          ${list.length > max ? `<button type="button" class="link-btn" data-all="${key}">${dueAll[key] ? 'Show fewer' : `Show all ${list.length}`}</button>` : ''}</section>`;
       };
-      $('#dueWeeks').innerHTML = week('last', 'Due last week', A.addDays(mon, -7), 'No bids on the board were due last week.') + week('this', 'Due this week', mon, 'No bids are due this week.');
+      const month = dueView === 'month';
+      $('#dueSeg').innerHTML = [['week', 'Week'], ['month', 'Month']].map(([k, n]) => `<button type="button" data-view="${k}" class="${dueView === k ? 'on' : ''}" aria-pressed="${dueView === k}">${n}</button>`).join('');
+      $('#dueWeeks').classList.toggle('month', month);
+      if (month) {
+        const ym = dueMonth || t.slice(0, 7), [y, m] = ym.split('-').map(Number), pad = n => String(n).padStart(2, '0');
+        const move = n => { const x = new Date(y, m - 1 + n, 1); return x.getFullYear() + '-' + pad(x.getMonth() + 1); };
+        const name = dt(ym + '-01').toLocaleDateString('en-US', { month: 'long', year: 'numeric' });
+        const title = `<span class="dw-nav"><button type="button" class="btn btn-sm" data-month="${move(-1)}" aria-label="Month before">‹</button><span>Due in ${esc(name)}</span><button type="button" class="btn btn-sm" data-month="${move(1)}" aria-label="Month after">›</button></span>`;
+        $('#dueWeeks').innerHTML = panel('month', title, ym + '-01', ym + '-' + pad(new Date(y, m, 0).getDate()), `No bids on the board are due in ${esc(name)}.`);
+      } else {
+        $('#dueWeeks').innerHTML = panel('last', 'Due last week', A.addDays(mon, -7), A.addDays(mon, -1), 'No bids on the board were due last week.') + panel('this', 'Due this week', mon, A.addDays(mon, 6), 'No bids are due this week.');
+      }
+      $$('#dueSeg [data-view]').forEach(b => b.addEventListener('click', () => {
+        dueView = b.dataset.view; dueMonth = ''; dueAll.month = false;
+        try { localStorage.setItem('abco_due_view', dueView); } catch (e) { /* private window */ }
+        renderDueWeeks(); $(`#dueSeg [data-view=${dueView}]`).focus();
+      }));
+      $$('#dueWeeks [data-month]').forEach((b, i) => b.addEventListener('click', () => { dueMonth = b.dataset.month; dueAll.month = false; renderDueWeeks(); $$('#dueWeeks [data-month]')[i].focus(); }));
       $$('#dueWeeks [data-all]').forEach(b => b.addEventListener('click', () => { dueAll[b.dataset.all] = !dueAll[b.dataset.all]; renderDueWeeks(); }));
     }
 
