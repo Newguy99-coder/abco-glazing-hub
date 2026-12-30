@@ -1795,7 +1795,7 @@ window.ABCO = (() => {
   /** Small "about" chips under an update: the projects it names (so you can see what it counted for). */
   const linksHtml = links => (links || []).length ? `<div class="msg-links">${links.map(l => `<span class="chip">↳ ${projectLink(l.name, l.board || undefined)}</span>`).join('')}</div>` : '';
 
-  function mountComposer(container, { channel, project = '', board = '', getProjects = () => [], placeholder = 'Write a message…', onSent, onSending, onFailed }) {
+  function mountComposer(container, { channel, project = '', board = '', getProjects = () => [], placeholder = 'Write a message…', onSent, onSending, onFailed, extra = () => ({}) }) {
     container.innerHTML = `<div class="composer">
         <div class="cmp-pop hidden"></div>
         <div class="cmp-files hidden"></div>
@@ -1925,7 +1925,7 @@ window.ABCO = (() => {
         busy(btn, true, 'Uploading…');
         for (let i = 0; i < files.length; i++) {
           const f = files[i];
-          await apiPost('chatSend', { channel, text: i ? '' : text, attachTo: project || dest, file: { fileName: f.name, mimeType: f.type || 'application/octet-stream', base64: await toB64(f) } });
+          await apiPost('chatSend', { ...(i ? {} : extra()), channel, text: i ? '' : text, attachTo: project || dest, file: { fileName: f.name, mimeType: f.type || 'application/octet-stream', base64: await toB64(f) } });
         }
         files = []; attachTouched = !!project; attachTo = project || ''; drawTray(); ta.value = ''; grow(); nudge.classList.add('hidden');
         onSent && onSent();
@@ -1937,14 +1937,22 @@ window.ABCO = (() => {
       if (sending) return;
       if (files.length) return sendFiles(text);
       if (!text) return;
+      if (onSending) return sendQuick(text);
       sending = true;
       nudge.classList.add('hidden');
       const btn = $('.cmp-send', container);
-      const quick = !!onSending;   // the page shows the message straight away; the server catches up behind it
-      if (quick) { onSending(text); ta.value = ''; grow(); }
-      try { busy(btn, true, '…'); await apiPost('chatSend', { channel, text }); if (!quick) { ta.value = ''; grow(); } onSent && onSent(); }
-      catch (err) { if (quick) { ta.value = text; grow(); onFailed && onFailed(text); } toast(err.message, true); }
+      try { busy(btn, true, '…'); await apiPost('chatSend', { ...extra(), channel, text }); ta.value = ''; grow(); onSent && onSent(); }
+      catch (err) { toast(err.message, true); }
       finally { busy(btn, false); sending = false; }
+    }
+    // The chat page (onSending) shows the message straight away. Messages go to the server one after the other behind it, so
+    // you can keep typing; one that fails stays on the page with a "Try again" (go).
+    let line = Promise.resolve();
+    function sendQuick(text) {
+      const load = { ...extra(), channel, text }, id = onSending(text, load);
+      ta.value = ''; grow(); nudge.classList.add('hidden');
+      const go = () => { line = line.then(() => apiPost('chatSend', load)).then(r => onSent && onSent(r, id), err => onFailed && onFailed(text, id, err, go)).catch(() => {}); };
+      go();
     }
     $('.cmp-send', container).addEventListener('click', send);
     return { focus: () => ta.focus(), set: t => { ta.value = t; grow(); } };

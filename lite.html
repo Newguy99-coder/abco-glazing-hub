@@ -31,6 +31,7 @@
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
   <meta name="apple-mobile-web-app-title" content="ABCO" />
   <link rel="stylesheet" href="styles.css?v=22" />
+  <link rel="stylesheet" href="chat.css?v=1" />
 </head>
 <body class="lite">
   <header class="lt-top">
@@ -69,12 +70,7 @@
 
     <!-- CHAT -->
     <section class="lt-view hidden" id="vChat">
-      <div id="cList"></div>
-      <div id="cRoom" class="hidden">
-        <div class="lt-room-head"><button type="button" class="icon-btn" id="cBack" aria-label="Back">‹</button><div id="cTitle"></div></div>
-        <div class="lt-msgs" id="cMsgs"></div>
-        <div id="cCmp"></div>
-      </div>
+      <div class="chat" id="chat"></div>
     </section>
 
     <!-- MORE -->
@@ -105,13 +101,14 @@
   </nav>
 
   <script src="config.js?v=21"></script>
-  <script src="app.js?v=27"></script>
+  <script src="app.js?v=29"></script>
+  <script src="chat.js?v=1"></script>
   <script src="assistant.js?v=28" defer></script>
   <script>
   (() => {
     const A = ABCO, $ = A.$, $$ = A.$$, esc = A.esc;
     if (!A.initPage()) return;
-    let L = null, C = null, chatChannel = '', chatRev = '', pBoard = '';
+    let L = null, pBoard = '';
 
     /* ---------- tabs ---------- */
     let view = 'Today';
@@ -120,7 +117,7 @@
       $$('.lt-tabs button').forEach(b => b.classList.toggle('on', b.dataset.v === v));
       $$('.lt-view').forEach(s => s.classList.toggle('hidden', s.id !== 'v' + v));
       $('#ltTitle').textContent = v;
-      if (v === 'Chat') loadChat(true);
+      if (v === 'Chat') { if (chat) chat.refresh(); } else document.body.classList.remove('chat-in-room');
       window.scrollTo(0, 0);
     }
     $$('.lt-tabs button').forEach(b => b.addEventListener('click', () => show(b.dataset.v)));
@@ -217,47 +214,9 @@
       window.scrollTo(0, 0);
     }
 
-    /* ---------- CHAT ---------- */
-    const chName = c => c === 'general' ? 'Everyone' : c === 'estimation' ? 'Estimation' : c === 'pm' ? 'Project Management'
-      : c.indexOf('dm:') === 0 ? c.slice(3).split('|').filter(n => n !== A.me())[0] || A.me() : c.split('|').slice(1).join('|');
-    async function loadChat(full) {
-      try {
-        const r = await A.apiGet('chat', { channel: chatChannel || 'general', rev: full ? '' : chatRev, full: full ? 1 : '' });
-        if (r.same) return;
-        C = r; chatRev = r.rev;
-        drawChatList();
-        if (chatChannel) drawRoom();
-        const n = Object.values(C.unread || {}).reduce((a, b) => a + b, 0);
-        $('#chatDot').classList.toggle('hidden', !n);
-        A.refreshBell();
-      } catch (err) { $('#cList').innerHTML = `<div class="error-box">${esc(err.message)}</div>`; }
-    }
-    function drawChatList() {
-      const row = (id, name, last, kind) => { const n = (C.unread || {})[id] || 0;
-        return `<button type="button" class="chat-item ${n ? 'unread' : ''}" data-c="${esc(id)}">${kind === 'dm' ? A.avatar(name) : `<span class="chat-ico">${kind === 'p' ? '#' : '💬'}</span>`}
-          <span class="chat-item-main"><span class="chat-item-name">${esc(name)}</span>${last ? `<span class="chat-item-sub">${esc(last.from)}: ${esc(last.text.replace(/#\[([^\]]+)\]/g, '$1').replace(/\[task:[^\]]+\]/g, '').slice(0, 50))}</span>` : ''}</span>${n ? `<span class="badge-count">${n}</span>` : ''}</button>`; };
-      $('#cList').innerHTML = `<div class="lt-card lt-list"><div class="chat-sec">Team</div>${C.channels.map(c => row(c.id, c.name, c.last, 'b')).join('')}
-        ${C.projects.length ? `<div class="chat-sec">Projects</div>${C.projects.slice(0, 15).map(p => row(p.id, p.name, p.last, 'p')).join('')}` : ''}
-        <div class="chat-sec">Direct messages</div>${C.dms.slice().sort((a, b) => ((b.last || {}).time || '').localeCompare((a.last || {}).time || '') || a.name.localeCompare(b.name)).map(d => row(d.id, d.name, d.last, 'dm')).join('')}</div>`;
-      $$('#cList .chat-item').forEach(b => b.addEventListener('click', () => { chatChannel = b.dataset.c; chatRev = ''; $('#cList').classList.add('hidden'); $('#cRoom').classList.remove('hidden'); $('#cCmp')._for = ''; loadChat(true); }));
-    }
-    function drawRoom() {
-      const c = chatChannel, nm = chName(c);
-      $('#cTitle').innerHTML = `<b>${c.indexOf('p:') === 0 ? '# ' : ''}${esc(nm)}</b>`;
-      const box = $('#cMsgs'), atBottom = box.scrollHeight - box.scrollTop - box.clientHeight < 80;
-      box.innerHTML = C.messages.length ? C.messages.map(m => `<div class="msg ${m.from === A.me() ? 'mine' : ''}">${A.avatar(m.from)}<div class="msg-main">
-          <div class="msg-meta"><b>${esc(m.from)}</b> <span class="muted small">${esc(A.stamp(m.time))}</span></div>
-          <div class="msg-text">${A.chatHtml(m.text, { team: C.team, tasks: C.tasks })}</div>${A.attHtml(m.att)}${A.linksHtml(m.links)}</div></div>`).join('') : '<div class="chat-empty">No messages yet — say hello 👋</div>';
-      A.wireChatTasks(box, () => loadChat(true));
-      if (atBottom || !box._seen) { box.scrollTop = box.scrollHeight; box._seen = true; }
-      if ($('#cCmp')._for !== c) {
-        $('#cCmp')._for = c; box._seen = false;
-        A.mountComposer($('#cCmp'), { channel: c, project: c.indexOf('p:') === 0 ? nm : '', getProjects: () => C.projectNames,
-          placeholder: 'Message ' + nm + '…', onSent: () => loadChat(true) });
-      }
-    }
-    $('#cBack').addEventListener('click', () => { chatChannel = ''; $('#cRoom').classList.add('hidden'); $('#cList').classList.remove('hidden'); loadChat(true); });
-    setInterval(() => { if (!document.hidden && view === 'Chat') loadChat(false); }, 8000);
+    /* ---------- CHAT: the same chat as the full site (chat.js) ---------- */
+    const chat = mountChat($('#chat'), { focus: false, active: () => view === 'Chat', onRoom: on => document.body.classList.toggle('chat-in-room', on),
+      onUnread: n => $('#chatDot').classList.toggle('hidden', !n) });
 
     /* ---------- MORE ---------- */
     $('#mInstall').addEventListener('click', () => A.installApp());
