@@ -39,7 +39,7 @@
   body.has-lt-tabs .bot-panel{bottom:calc(144px + env(safe-area-inset-bottom));height:min(560px,calc(100vh - 170px))}
   body.bot-high .bot-panel{bottom:162px}
   @media (max-width:560px){.bot-panel,body.has-lt-tabs .bot-panel,body.bot-high .bot-panel{right:0;left:0;bottom:0;width:100%;height:min(88vh,100%);border-radius:16px 16px 0 0}}
-  .bot-head{display:flex;align-items:center;gap:10px;padding:12px 14px;background:var(--rail);color:#fff}
+  .bot-head{display:flex;align-items:center;gap:10px;padding:12px 14px;background:linear-gradient(120deg,var(--rail),color-mix(in srgb,var(--rail) 78%,#36c5d6));color:#fff}
   .bot-ava{width:40px;height:40px;border-radius:12px;background:rgba(54,197,214,.16);display:flex;align-items:center;justify-content:center;flex:none}
   .bot-ava svg{width:32px;height:32px;overflow:visible}
   .bot-title{flex:1;line-height:1.15}.bot-title b{display:block;font-size:.98rem}.bot-title small{color:var(--rail-ink);font-size:.74rem}
@@ -47,7 +47,7 @@
   .bot-head button:hover{color:#fff;border:none}
   .bot-log{flex:1;overflow-y:auto;padding:14px;display:flex;flex-direction:column;gap:10px;background:var(--bg)}
   .bot-msg{max-width:88%;padding:9px 12px;border-radius:14px;font-size:.9rem;line-height:1.42;white-space:pre-wrap;word-wrap:break-word}
-  .bot-msg.me{align-self:flex-end;background:var(--accent);color:#fff;border-bottom-right-radius:4px}
+  .bot-msg.me{align-self:flex-end;background:linear-gradient(135deg,var(--accent),color-mix(in srgb,var(--accent) 82%,#0b1a2a));color:#fff;border-bottom-right-radius:4px}
   [data-theme="dark"] .bot-msg.me{color:var(--accent-ink)}
   .bot-msg.bot{align-self:flex-start;background:var(--surface);border:1px solid var(--border);border-bottom-left-radius:4px}
   .bot-msg.err{border-color:var(--danger);background:var(--danger-soft)}
@@ -144,6 +144,7 @@
   if (document.readyState === 'complete') settle(); else window.addEventListener('load', settle, { once: true });
   const log = panel.querySelector('.bot-log'), chips = panel.querySelector('.bot-chips'), form = panel.querySelector('form'), input = panel.querySelector('textarea');
 
+  let pending = null;   // the confirm card on screen, so typing "yes" or "no" answers it
   let expect = '', busy = false, greeted = false, changed = false;
   let history = [];
   try { history = JSON.parse(localStorage.getItem(KEY) || '[]'); } catch (e) { history = []; }
@@ -188,10 +189,11 @@
   function confirmCard(c) {
     const box = document.createElement('div'); box.className = 'bot-confirm' + (c.danger ? ' danger' : '');
     box.innerHTML = `<div>${esc(c.summary)}</div><div class="row"><button type="button" data-no>Not now</button><button type="button" class="${c.danger ? '' : 'btn-primary'}" data-yes>${esc(c.label || 'Confirm')}</button></div>`;
-    const finish = msg => { box.classList.add('done'); box.querySelectorAll('button').forEach(b => { b.disabled = true; }); if (msg) box.querySelector('.row').textContent = msg; };
+    const finish = msg => { if (pending && pending.box === box) pending = null; box.classList.add('done'); box.querySelectorAll('button').forEach(b => { b.disabled = true; }); if (msg) box.querySelector('.row').textContent = msg; };
     box.querySelector('[data-no]').addEventListener('click', () => { finish('Skipped'); bubble('bot', 'No problem, nothing changed.'); remember('bot', 'No problem, nothing changed.'); });
     box.querySelector('[data-yes]').addEventListener('click', async () => { finish('Confirmed'); await act(c.act, null); });
     log.appendChild(box); scroll();
+    pending = { box, yes: box.querySelector('[data-yes]'), no: box.querySelector('[data-no]') };
     setTimeout(() => box.querySelector('[data-yes]').focus(), 50);
   }
   // "Who should I ask?" buttons: each one sends its action to the server, once
@@ -209,7 +211,7 @@
     const box = document.createElement('div'); box.className = 'bot-links';
     list.forEach(l => {
       const url = String(l.url || '');
-      const own = /^[a-z]+\.html(\?[^#\s]*)?$/i.test(url), google = /^https:\/\/(drive|docs)\.google\.com\//.test(url);
+      const own = /^[a-z][a-z-]*\.html(\?[^#\s]*)?$/i.test(url), google = /^https:\/\/(drive|docs)\.google\.com\//.test(url);
       if (!own && !google) return;
       const a = document.createElement('a'); a.href = url; a.textContent = l.label; a.className = 'btn-sm';
       if (google) { a.target = '_blank'; a.rel = 'noopener noreferrer'; }
@@ -292,10 +294,24 @@
   panel.addEventListener('dragleave', e => { if (!panel.contains(e.relatedTarget)) panel.classList.remove('drop'); });
   panel.addEventListener('drop', e => { panel.classList.remove('drop'); if (e.dataTransfer.files.length) { e.preventDefault(); attach(e.dataTransfer.files); } });
 
-  const where = () => ({ page: location.pathname.split('/').pop(), context: window.ABCO_CONTEXT || undefined });
+  /** The bid or job the person has open: a pop-up on a board, a job on Job Pricing, or a project chat. The server only accepts names that are on the boards. */
+  function openProject() {
+    const page = location.pathname.split('/').pop(), q = new URLSearchParams(location.search);
+    if (/^(estimation|pm)\.html$/.test(page)) {
+      const h = [...document.querySelectorAll('.modal-backdrop.open .modal-head h3')].map(x => x.textContent.replace(/^Proposal sent — /, '').trim()).filter(Boolean); return h[0] || undefined;
+    }
+    const c = q.get('c') || '';
+    return q.get('job') || q.get('project') || (c.startsWith('p:') ? c.split('|').slice(1).join('|') : '') || undefined;
+  }
+  const where = () => ({ page: location.pathname.split('/').pop() || 'index.html', context: window.ABCO_CONTEXT || undefined, project: openProject() });
   async function ask(text) {
     text = String(text || '').trim();
     if (busy || (!text && !files.length)) return;
+    if (pending && !files.length) {   // a typed yes or no answers the card that is waiting
+      const yes = /^(yes|yeah|yep|yup|ok|okay|sure|confirm|do it|go ahead|send it|yes please)[.! ]*$/i.test(text), no = /^(no|nope|nah|cancel|never ?mind|don'?t|stop|not now)[.! ]*$/i.test(text);
+      if (yes || no) { bubble('me', text); remember('me', text); (yes ? pending.yes : pending.no).click(); return; }
+      pending = null;   // they moved on: a later "yes" is not about this card
+    }
     if (files.length) {
       const names = files.map(f => f.name).join(', '); bubble('me', (text || 'Summarize this') + '\n📎 ' + names); remember('me', (text || 'Summarize this') + ' (' + names + ')'); setChips([]); expect = '';
       show(await call({ op: 'read', text, files: files.map(f => ({ name: f.name, mime: f.mime, data: f.data })), sheetText: files.map(f => f.text || '').join('\n').trim() || undefined, ...where() }), 'I answered about ' + names + '. Answers about files are not kept here.');
@@ -308,6 +324,7 @@
   }
   async function act(a, echo) {
     if (busy) return;
+    pending = null;
     if (echo) { bubble('me', echo); remember('me', echo); }
     show(await call({ op: 'do', act: a }));
   }
@@ -322,7 +339,7 @@
       greeted = true;
       history.slice(-12).forEach(h => bubble(h.who, h.text));
       if (history.length) bubble('bot', '— earlier messages above —').style.opacity = '.55';
-      show(await call({ op: 'hello' }));
+      show(await call({ op: 'hello', ...where() }));
     }
     setTimeout(() => input.focus(), 60);
   }
@@ -335,7 +352,7 @@
   }
   fab.addEventListener('click', () => (panel.classList.contains('open') ? close() : open()));
   panel.querySelector('[data-close]').addEventListener('click', close);
-  panel.querySelector('[data-clear]').addEventListener('click', () => { history = []; files = []; save(); log.innerHTML = ''; greeted = false; open(); });
+  panel.querySelector('[data-clear]').addEventListener('click', () => { history = []; files = []; pending = null; save(); log.innerHTML = ''; greeted = false; open(); });
   panel.addEventListener('keydown', e => { if (e.key === 'Escape') { e.stopPropagation(); close(); } });
   form.addEventListener('submit', e => { e.preventDefault(); const v = input.value; input.value = ''; input.style.height = ''; ask(v); });
   input.addEventListener('keydown', e => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); form.requestSubmit(); } });

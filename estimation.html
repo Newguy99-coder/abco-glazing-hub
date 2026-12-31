@@ -14,7 +14,8 @@
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-title" content="ABCO" />
-  <link rel="stylesheet" href="styles.css?v=22" />
+  <link rel="stylesheet" href="styles.css?v=23" />
+  <link rel="stylesheet" href="hub-extras.css?v=1" />
 <style>
     .pc-row { padding: .5rem 0; border-bottom: 1px solid var(--border); }
     .pc-row a { overflow-wrap: anywhere; }
@@ -51,6 +52,8 @@
 
   <main class="container">
     <section class="kpi-grid" id="kpis"></section>
+
+    <div id="invites"></div>
 
     <div class="toolbar">
       <div class="filters">
@@ -105,18 +108,22 @@
   </main>
 
   <script src="config.js?v=21"></script>
-  <script src="app.js?v=28"></script>
-  <script src="assistant.js?v=28" defer></script>
+  <script src="app.js?v=31"></script>
+  <script src="hub-extras.js?v=1"></script>
+  <script src="assistant.js?v=29" defer></script>
   <script>
   (() => {
     const A = ABCO, I = A.icons, cfg = A.cfg, $ = A.$, $$ = A.$$, esc = A.esc, clean = A.clean;
     let S = { team: [], deals: [], stages: [], projectStages: [], sources: [], completed: [], dead: [], notes: [], reminders: [], alerts: [], settings: [] };
+    // the newest data, also after a reload while a pop-up is open
+    const live = new Proxy({}, { get: (o, k) => S[k], set: (o, k, v) => { S[k] = v; return true; } });
     let dragged = null;
     let kpiF = '';
     let sortTouched = false;
     let view = () => 'board';
 
     if (!A.initPage()) return;
+    const HX = window.HX || new Proxy({}, { get: () => () => '' });   // the board still works if hub-extras.js could not load
     view = A.viewSwitch($('#viewSeg'), 'est', v => {
       $('#board').classList.toggle('hidden', v === 'table'); $('#tableView').classList.toggle('hidden', v !== 'table'); $('#csvBtn').classList.toggle('hidden', v !== 'table');
       if (S.deals.length) renderBoard();
@@ -194,7 +201,7 @@
       $('#fTime').value = ti;
     }
 
-    function renderAll() { renderKpis(); renderBoard(); renderRemindTab(); renderCompleted(); renderParser(); }
+    function renderAll() { renderKpis(); renderBoard(); renderRemindTab(); renderCompleted(); renderParser(); if (S.invites) HX.renderInvites($('#invites'), live, { onAdd: newDeal }); }
     function renderParser() {
       const n = A.mountParser($('#tParser'), { board: 'Estimation', parserAccount: S.parserAccount, pmNames: S.pmNames, dealNames: active().map(d => d.name), pmStages: S.pmStages,
         estStages: S.stages.map(clean), settings: S.settings, parserEmails: S.parserEmails, onChange: () => load(true) });
@@ -383,8 +390,10 @@
         ...why.map(w => `<span class="chip chip-warn">${esc(w)}</span>`),
         d.vendor ? `<span class="chip chip-purple">${esc(d.vendor)}</span>` : '',
         d.proposalSent && !isSent(d) ? '<span class="chip chip-teal">Proposal sent</span>' : '',
+        HX.vendorChip(S, d.name),
         checkBadge(d),
         workBadge(d),
+        HX.stepChip(S, d.name),
       ].join('');
       return `<div class="card ${why.length ? 'hp' : ''}" draggable="true" data-row="${d.row}">
         <div class="card-title">${esc(d.name)}</div>
@@ -453,7 +462,7 @@
       d.stage = stage;
       renderKpis(); renderBoard();
       try {
-        await saveDeal(d, { stage }, `Moved to ${stage}`);
+        await saveDeal(d, { stage }, `Moved to ${stage}`, prev);
         load(true);
       } catch (err) { d.stage = prev; renderKpis(); renderBoard(); A.toast(err.message, true); }
     });
@@ -489,15 +498,16 @@
       const prev = { stage: d.stage, proposalSent: d.proposalSent, amount: d.amount };
       Object.assign(d, { stage: 'Proposal Sent', proposalSent: true, amount: +ans.amount });
       renderKpis(); renderBoard();
-      try { await saveDeal(d, changes, 'Marked Proposal Sent'); load(true); return true; }
+      try { await saveDeal(d, changes, 'Marked Proposal Sent', prev.stage); load(true); return true; }
       catch (err) { Object.assign(d, prev); renderKpis(); renderBoard(); A.toast(err.message, true); return false; }
     }
 
-    async function saveDeal(d, changes, msg) {
+    async function saveDeal(d, changes, msg, from = d.stage) {
       await A.ensureMe();
+      const left = changes.stage !== undefined && clean(from) !== clean(changes.stage) ? HX.openLine(S, d.name, clean(from)) : '';
       const res = await A.apiPost('updateDeal', { row: d.row, name: d.name, changes });
       const extra = res.automations && res.automations.length ? ' · ' + res.automations.join(' · ') : '';
-      A.toast((res.changed ? msg : 'No changes') + extra);
+      A.toast((res.changed ? msg + left : 'No changes') + extra);
       return res;
     }
 
@@ -546,6 +556,11 @@
           </div>
         </form>
 
+        <div class="section-title">Steps <span class="muted small" style="text-transform:none;letter-spacing:0">for ${esc(d.stage)}</span></div>
+        <div id="dSteps"></div>
+        <div class="section-title">Vendor prices</div>
+        <div id="dVendors"></div>
+
         <div class="section-title">History &amp; team chat <span class="muted small" style="text-transform:none;letter-spacing:0">— everything about this bid, for everyone</span></div>
         <div class="toolbar" style="margin-bottom:.3rem">
           <div class="filters"><button type="button" class="btn-sm" id="dNote">+ Add note</button><button type="button" class="btn-sm" id="dRem">Assign task</button><button type="button" class="btn-sm" id="dHand" title="Send it to someone for review / the proposal — they become the owner">🤝 Hand off</button></div>
@@ -565,6 +580,9 @@
 `, { wide: true });
 
       A.mountProjectTasks($('#dReminders', m.el), { project: d.name, reminders: S.reminders, onChange: () => load(true) });
+      const changed = all => { renderBoard(); if (all) load(true).then(() => $('#dSteps', m.el)._draw()); };
+      HX.mountSteps($('#dSteps', m.el), { board: 'Estimation', S: live, name: d.name, stage: d.stage, onChange: changed });
+      HX.mountVendors($('#dVendors', m.el), { board: 'Estimation', S: live, name: d.name, onChange: () => { renderBoard(); load(true).then(() => $('#dSteps', m.el)._draw()); } });
       mountChecks($('#dChecks', m.el), d);
       mountWork($('#dWork', m.el), d);
       A.mountExtras($('#dExtras', m.el), { board: 'Estimation', project: d.name });
@@ -674,9 +692,11 @@
     }
 
     /* ---------- new deal ---------- */
-    $('#newDealBtn').addEventListener('click', () => {
+    $('#newDealBtn').addEventListener('click', () => newDeal());
+    /** inv: an invitation found in email, already read; the form opens filled in. */
+    function newDeal(inv) {
       const m = A.modal('New estimation deal', `
-        <details class="bid-reader" open>
+        <details class="bid-reader" ${inv ? '' : 'open'}>
           <summary>📧 Fill it in from the bid email</summary>
           <p class="muted small">Paste the bid invitation (subject, from and text), or add a screenshot of it. The project name, GC, contact, due date, address and plans link are filled in below for you to check.</p>
           <textarea id="bidText" rows="5" placeholder="Paste the email here…"></textarea>
@@ -717,6 +737,7 @@
           : `Filled in ${got} field${got === 1 ? '' : 's'} — check them below.`;
         form.elements.name.focus();
       };
+      if (inv) fill({ fields: { ...inv, remarks: [inv.link ? 'Plans / bid link: ' + inv.link : '', inv.also ? 'Also invited by ' + inv.also : ''].filter(Boolean).join('\n') }, duplicate: inv.match && !/^(Completed|Not doing)$/.test(inv.match.where) ? { name: inv.match.name } : null });
       const read = async (payload, btn) => {
         try { A.busy(btn, true, 'Reading…'); fill(await A.apiPost('extractBid', payload)); }
         catch (err) { $('#bidMsg').textContent = err.message; A.toast(err.message, true); }
@@ -755,12 +776,12 @@
         try {
           await A.ensureMe();
           A.busy(btn, true, 'Adding…');
-          await A.apiPost('createDeal', { deal });
+          await A.apiPost('createDeal', { deal, inviteId: inv ? inv.id : '' });
           A.toast('Deal added');
           m.close(); load(true);
         } catch (err) { A.busy(btn, false); A.toast(err.message, true); }
       });
-    });
+    }
 
     /* ---------- reminders & alerts tab ---------- */
     function renderRemindTab() {

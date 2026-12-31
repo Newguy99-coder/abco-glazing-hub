@@ -14,7 +14,8 @@
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-title" content="ABCO" />
-  <link rel="stylesheet" href="styles.css?v=22" />
+  <link rel="stylesheet" href="styles.css?v=23" />
+  <link rel="stylesheet" href="hub-extras.css?v=1" />
   <style id="hub-top-css">
     /* hub header + month stats (Dec 18 reshape) */
     .hub-hero { display: grid; grid-template-columns: minmax(220px, 1fr) minmax(0, 2.4fr); align-items: stretch; gap: 1.2rem; padding: 1.1rem 1.2rem; }
@@ -102,6 +103,7 @@
       <div class="hub-col">
         <section class="panel" id="nextUp"></section>
         <section class="panel" id="replies"></section>
+        <section class="panel hidden" id="vendorWait"></section>
       </div>
       <div class="hub-col">
         <section class="panel" id="attention"></section>
@@ -130,13 +132,15 @@
   </main>
 
   <script src="config.js?v=21"></script>
-  <script src="app.js?v=28"></script>
-  <script src="assistant.js?v=28" defer></script>
+  <script src="app.js?v=31"></script>
+  <script src="hub-extras.js?v=1"></script>
+  <script src="assistant.js?v=29" defer></script>
   <script>
   (() => {
     const A = ABCO, $ = A.$, $$ = A.$$, esc = A.esc, clean = A.clean, norm = A.norm;
     let S = null;
     if (!A.initPage()) return;
+    const HX = window.HX || new Proxy({}, { get: () => () => '' });   // the board still works if hub-extras.js could not load
     A.wireTabs();
 
     const pad = n => String(n).padStart(2, '0');
@@ -168,7 +172,7 @@
 
     function paint() {
       if (!S) return;
-      renderHero(); renderKpis(); renderReplies(); renderStale(); renderAttention(); renderDueWeeks(); renderHappened(); renderNotes(); renderWeekly();
+      renderHero(); renderKpis(); renderReplies(); HX.renderVendorWait($('#vendorWait'), S, renderAttention); renderStale(); renderAttention(); renderDueWeeks(); renderHappened(); renderNotes(); renderWeekly();
       renderTeamToday();
       if (!$('#nextUp')._nx) { A.mountNextUp($('#nextUp'), { title: 'Your tasks', limit: 8 }); $('#nextUp').addEventListener('tasks-changed', () => load(true)); } else $('#nextUp')._redraw();
     }
@@ -382,7 +386,10 @@
       const hold = S.projects.filter(p => /block|hold/i.test(p.stage));
       const late = (S.replies.waiting || []).filter(r => r.ageH > 24);
       const row = (ico, title, sub, href, cls = '') => `<a class="att-item ${cls}" href="${href}"><span class="att-ico">${ico}</span><div><div class="att-title">${title}</div>${sub ? `<div class="muted small">${sub}</div>` : ''}</div></a>`;
+      const vw = (S.vendorWait || []).filter(q => q.status === 'Waiting' && q.days >= (S.vendorWaitDays || 3));
       const items = [
+        S.invites ? row('📨', `${S.invites} new bid invitation${S.invites > 1 ? 's' : ''} in email`, 'Not on the board yet. Add each one or set it aside.', 'estimation.html', 'warn') : '',
+        vw.length ? row('💲', `${vw.length} vendor price${vw.length > 1 ? 's' : ''} late`, esc([...new Set(vw.map(q => q.vendor))].slice(0, 3).join(' · ')), '#vendorWait', 'warn') : '',
         late.length ? row('✉️', `${late.length} email${late.length > 1 ? 's' : ''} waiting over 1 day`, esc([...new Set(late.map(r => r.project))].slice(0, 3).join(' · ')), '#replies', 'danger') : '',
         lateTasks.length ? row('⏰', `${lateTasks.length} overdue task${lateTasks.length > 1 ? 's' : ''}`, esc(Object.entries(byWho).map(([k, v]) => `${k} ${v}`).join(' · ')), 'tracking.html', 'danger') : '',
         pastDue.length ? row('📅', `${pastDue.length} bid${pastDue.length > 1 ? 's' : ''} past due, not marked sent`, 'Mark each Sent, Won or Not doing to clear it', 'estimation.html', 'warn') : '',
@@ -458,7 +465,7 @@
     const EV = {
       new: ['🆕', 'New bid'], sent: ['📤', 'Proposal sent'], won: ['🏆', 'Won → Project Management'], notdoing: ['✖️', 'Not doing'], completed: ['✔️', 'Moved to completed'],
       stage: ['➡️', 'Stage'], pm_new: ['🏗️', 'New project'], pm_stage: ['➡️', 'Project stage'], pm_update: ['📝', 'Project update'], task_new: ['📌', 'Task given'],
-      task_done: ['✅', 'Task done'], file: ['📎', 'File'], note: ['💬', 'Note'], restored: ['↩️', 'Brought back'],
+      task_done: ['✅', 'Task done'], file: ['📎', 'File'], note: ['💬', 'Note'], restored: ['↩️', 'Brought back'], step: ['☑️', 'Step done'], vendor_ask: ['💲', 'Asked a vendor'], vendor_received: ['💲', 'Vendor price in'],
       bm_new: ['📐', 'Started a takeoff'], bm_review: ['📐', 'Sent a takeoff for review'], bm_approved: ['📐', 'Approved a takeoff'], biz_new: ['💲', 'Started an estimate'], biz_review: ['💲', 'Sent pricing for review'], biz_approved: ['💲', 'Approved pricing'], biz_document: ['📄', 'Document'], biz_order: ['🚚', 'Purchasing'],
     };
     function renderHappened() {

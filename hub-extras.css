@@ -1,0 +1,42 @@
+/* Steps, vendor prices, bid invitations and the search box. Uses the site's own colors, so light and dark both work. */
+.hx-steps { display: grid; gap: .3rem; }
+.hx-step { display: flex; align-items: flex-start; gap: .55rem; padding: .42rem .6rem; border: 1px solid var(--border); border-radius: var(--radius); background: var(--card); cursor: pointer; }
+.hx-step:hover { border-color: var(--border-strong); }
+.hx-step input { margin-top: .16rem; accent-color: var(--ok); width: 16px; height: 16px; flex: none; }
+.hx-step.done .hx-t { color: var(--muted); text-decoration: line-through; text-decoration-thickness: 1px; }
+.hx-step.auto { cursor: default; }
+.hx-t { flex: 1; min-width: 0; }
+.hx-by { flex: none; font-size: .76rem; color: var(--muted); }
+.hx-bar { height: 5px; border-radius: 9px; background: var(--border); overflow: hidden; margin: .1rem 0 .6rem; }
+.hx-bar i { display: block; height: 100%; background: var(--grad); border-radius: 9px; transition: width .25s; }
+.hx-chip-ok { background: color-mix(in srgb, var(--ok) 14%, transparent); color: var(--ok); }
+.hx-empty { color: var(--muted); font-size: .86rem; padding: .2rem 0 .5rem; }
+.hx-add { display: flex; flex-wrap: wrap; gap: .45rem; margin-top: .55rem; align-items: center; }
+.hx-add input, .hx-add select { width: auto; flex: 1 1 130px; min-width: 0; }
+.hx-add input[type=date] { flex: 0 1 150px; }
+.hx-row { display: flex; align-items: center; gap: .6rem; padding: .5rem 0; border-bottom: 1px solid var(--border); flex-wrap: wrap; }
+.hx-row:last-child { border-bottom: 0; }
+.hx-row > .hx-main { flex: 1 1 200px; min-width: 0; overflow-wrap: anywhere; }
+.hx-acts { display: flex; gap: .35rem; flex-wrap: wrap; }
+.hx-inv { border: 1px solid var(--accent); border-radius: var(--radius); background: var(--accent-soft); padding: .6rem .85rem; margin-bottom: .8rem; }
+.hx-inv-head { display: flex; align-items: center; gap: .6rem; flex-wrap: wrap; }
+.hx-inv-head b { flex: 1 1 200px; color: var(--heading); }
+.hx-inv.quiet { border-color: var(--border); background: transparent; padding: .35rem .85rem; }
+.hx-find-btn { display: inline-flex; align-items: center; gap: .4rem; }
+.hx-find-btn svg { width: 15px; height: 15px; }
+.hx-find-btn kbd { font: inherit; font-size: .7rem; color: var(--muted); border: 1px solid var(--border-strong); border-radius: 4px; padding: 0 .3rem; }
+.hx-find input { width: 100%; font-size: 1.02rem; }
+.hx-res { margin-top: .7rem; min-height: 120px; max-height: 60vh; overflow: auto; }
+.hx-g { font-size: .74rem; font-weight: 700; color: var(--muted); margin: .8rem 0 .25rem; }
+.hx-g:first-child { margin-top: 0; }
+.hx-hit { display: block; padding: .45rem .6rem; border-radius: 6px; color: var(--text); text-decoration: none; }
+.hx-hit:hover, .hx-hit.on { background: var(--accent-soft); }
+.hx-hit b { color: var(--heading); font-weight: 600; }
+.hx-hit span { display: block; font-size: .8rem; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.hx-edit { border: 1px solid var(--border); border-radius: var(--radius); padding: .6rem .7rem; margin-bottom: .6rem; }
+.hx-edit h4 { margin: 0 0 .4rem; }
+.hx-er { display: flex; gap: .4rem; margin-bottom: .35rem; }
+.hx-er input { flex: 2 1 0; min-width: 0; } .hx-er select { flex: 1 1 0; min-width: 0; }
+@media (max-width: 760px) { .hx-find-btn span, .hx-find-btn kbd { display: none; } .hx-er { flex-wrap: wrap; } .hx-er input, .hx-er select { flex: 1 1 100%; } }
+.hx-acts select { width: auto; padding-top: .25rem; padding-bottom: .25rem; }
+@media (max-width: 760px) { .hx-find-btn ~ .me-chip { font-size: 0; gap: 0; } .hx-find-btn ~ .me-chip svg { margin: 0; } }

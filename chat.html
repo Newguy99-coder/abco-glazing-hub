@@ -14,8 +14,8 @@
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-title" content="ABCO" />
-  <link rel="stylesheet" href="styles.css?v=22" />
-  <link rel="stylesheet" href="chat.css?v=1" />
+  <link rel="stylesheet" href="styles.css?v=23" />
+  <link rel="stylesheet" href="chat.css?v=2" />
 </head>
 <body>
   <aside class="rail" aria-label="Main">
@@ -48,9 +48,9 @@
   </main>
 
   <script src="config.js?v=21"></script>
-  <script src="app.js?v=29"></script>
-  <script src="chat.js?v=1"></script>
-  <script src="assistant.js?v=28" defer></script>
+  <script src="app.js?v=31"></script>
+  <script src="chat.js?v=3"></script>
+  <script src="assistant.js?v=29" defer></script>
   <script>
   (() => {
     const A = ABCO;
@@ -60,7 +60,7 @@
       : P.get('project') ? 'p:' + (P.get('board') === 'PM' ? 'PM' : 'Estimation') + '|' + P.get('project') : P.get('c') || 'general';
     const inRoom = on => document.body.classList.toggle('chat-in-room', on);   // on a phone: the list or the conversation, not both
     if (P.get('dm') || P.get('project') || P.get('c')) inRoom(true);
-    const chat = mountChat(A.$('#chat'), { start, onRoom: (on, c) => { inRoom(on); if (c) history.replaceState(null, '', 'chat.html?c=' + encodeURIComponent(c)); } });
+    const chat = mountChat(A.$('#chat'), { start, need: P.get('m') || '', onRoom: (on, c) => { inRoom(on); if (c) history.replaceState(null, '', 'chat.html?c=' + encodeURIComponent(c)); } });
     A.$('#refreshBtn').addEventListener('click', () => chat.refresh());
   })();
   </script>

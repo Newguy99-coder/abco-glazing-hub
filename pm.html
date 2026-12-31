@@ -14,7 +14,8 @@
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-title" content="ABCO" />
-  <link rel="stylesheet" href="styles.css?v=22" />
+  <link rel="stylesheet" href="styles.css?v=23" />
+  <link rel="stylesheet" href="hub-extras.css?v=1" />
 </head>
 <body>
   <aside class="rail" aria-label="Main">
@@ -91,8 +92,9 @@
   </main>
 
   <script src="config.js?v=21"></script>
-  <script src="app.js?v=28"></script>
-  <script src="assistant.js?v=28" defer></script>
+  <script src="app.js?v=31"></script>
+  <script src="hub-extras.js?v=1"></script>
+  <script src="assistant.js?v=29" defer></script>
   <script>
   (() => {
     const A = ABCO, I = A.icons, cfg = A.cfg, $ = A.$, $$ = A.$$, esc = A.esc, clean = A.clean;
@@ -103,6 +105,7 @@
     let opened = false;
 
     if (!A.initPage()) return;
+    const HX = window.HX || new Proxy({}, { get: () => () => '' });   // the board still works if hub-extras.js could not load
     view = A.viewSwitch($('#viewSeg'), 'pm', v => {
       $('#board').classList.toggle('hidden', v === 'table'); $('#tableView').classList.toggle('hidden', v !== 'table'); $('#csvBtn').classList.toggle('hidden', v !== 'table');
       if (S.projects.length) renderBoard();
@@ -217,7 +220,7 @@
         <div class="card-line">${I.user}${p.pm ? esc(p.pm) : '<i>Unassigned</i>'}</div>
         ${p.gc ? `<div class="card-line">${I.gc}<span class="ellip">${esc(p.gc)}</span></div>` : ''}
         ${p.next ? `<div class="note-box">${esc(p.next)}</div>` : ''}
-        ${p.source ? '<div class="card-chip-row"><span class="chip chip-teal" title="' + esc(p.source) + '">🏆 Won from Estimation</span></div>' : ''}
+        ${(c => c ? `<div class="card-chip-row chips">${c}</div>` : '')([p.source ? '<span class="chip chip-teal" title="' + esc(p.source) + '">🏆 Won from Estimation</span>' : '', HX.vendorChip(S, p.name), HX.stepChip(S, p.name)].join(''))}
         ${(() => { const lu = p.lastUpdate || (last ? last.date.slice(0, 10) : ''); const q = lu ? -A.daysUntil(lu) : null;
           const ss = p.stageSince ? -A.daysUntil(p.stageSince) : null;
           return lu || ss !== null ? `<div class="card-foot"><span class="${q !== null && q >= 7 ? 'due-soon' : 'muted'}">${lu ? (q === 0 ? 'Updated today' : `Updated ${q}d ago`) : ''}</span>${ss !== null ? `<span class="muted">${ss}d in stage</span>` : ''}</div>` : ''; })()}
@@ -241,14 +244,15 @@
       const prev = p.stage;
       p.stage = stage;
       renderKpis(); renderBoard();
-      try { await savePm(p, { stage }, `Moved to ${stage}`); load(true); }
+      try { await savePm(p, { stage }, `Moved to ${stage}`, prev); load(true); }
       catch (err) { p.stage = prev; renderKpis(); renderBoard(); A.toast(err.message, true); }
     });
 
-    async function savePm(p, changes, msg) {
+    async function savePm(p, changes, msg, from = p.stage) {
       await A.ensureMe();
+      const left = changes.stage !== undefined && from !== changes.stage ? HX.openLine(S, p.name, from) : '';
       const r = await A.apiPost('updatePm', { row: p.row, name: p.name, changes });
-      A.toast(r.changed ? msg : 'No changes');
+      A.toast(r.changed ? msg + left : 'No changes');
       return r;
     }
 
@@ -272,6 +276,9 @@
             <button type="button" data-close>Close</button><button class="btn-primary" id="savePmBtn">Save changes</button></div>
         </form>
 
+        <div class="section-title">Steps <span class="muted small" style="text-transform:none;letter-spacing:0">for ${esc(p.stage)}</span></div>
+        <div id="pSteps"></div>
+
         <div class="section-title">Daily update</div>
         <form id="updForm" class="form-grid">
           <div class="form-group form-full"><label>What happened today?</label><textarea name="update" rows="2" placeholder="e.g. Glass delivered to site, install starts Monday"></textarea></div>
@@ -285,10 +292,17 @@
         <div class="section-title">History &amp; team chat <span class="muted small" style="text-transform:none;letter-spacing:0">— everything about this project, for everyone</span></div>
         <div id="pExtrasFeed"></div>
 
+        <div class="section-title">Vendor prices</div>
+        <div id="pVendors"></div>
+
         <div class="section-title">Files &amp; emails</div>
         <div id="pExtras"></div>
 `, { wide: true });
 
+      const live = new Proxy({}, { get: (o, k) => S[k], set: (o, k, v) => { S[k] = v; return true; } });   // the newest data, also after a reload
+      const redraw = all => { renderBoard(); if (all) load(true).then(() => $('#pSteps', m.el)._draw()); };
+      HX.mountSteps($('#pSteps', m.el), { board: 'PM', S: live, name: p.name, stage: p.stage, onChange: redraw });
+      HX.mountVendors($('#pVendors', m.el), { board: 'PM', S: live, name: p.name, onChange: () => redraw(true) });
       A.mountExtras($('#pExtras', m.el), { board: 'PM', project: p.name });
       A.mountProjectTasks($('#pTasks', m.el), { project: p.name, reminders: S.reminders, onChange: () => load(true) });
       const feed = A.mountProjectFeed($('#pExtrasFeed', m.el), { board: 'PM', project: p.name, getProjects: () => [...S.projects.map(p => ({ name: p.name, board: 'PM' })), ...(S.dealNames || []).map(n => ({ name: n, board: 'Estimation' }))] });

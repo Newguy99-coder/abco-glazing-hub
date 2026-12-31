@@ -94,11 +94,14 @@
   const NOT_IN = ['Glass', 'Frames', 'Doors', 'Hardware', 'Freight', 'Sales tax', 'Engineering', 'Installation', 'Anchors', 'Sealant'];
   let tab = '';
   async function vendorsPage() {
-    const may = home.can.vendor.edit, qs = new URLSearchParams(location.search); tab = tab || (qs.get('tab') || 'vendors');
+    const may = home.can.vendor.edit, qs = new URLSearchParams(location.search); tab = tab || qs.get('tab') || (home.can.estimate.view && !qs.get('id') ? 'price' : 'vendors');
     await Promise.all([loadVendors(), loadQuotes()]);
     if (qs.get('id')) { const v = vendors.find(x => x.id === qs.get('id')); if (v) return vendorView(v); }
-    context(null); setUrl(tab === 'vendors' ? '' : 'tab=' + tab);
-    main.innerHTML = `<div class="tabs">${[['vendors', 'Vendors'], ['products', 'Products and prices'], ['quotes', 'Quotes']].filter(t => t[0] !== 'quotes' || home.can.quote.view).map(t => `<button type="button" class="tab-btn ${tab === t[0] ? 'active' : ''}" data-t="${t[0]}">${t[1]}</button>`).join('')}</div>
+    context(null); if (qs.get('job') && tab === 'price' && await pricing().openByName(qs.get('job'))) return;
+    setUrl(tab === 'price' ? '' : 'tab=' + tab);
+    const tabs = `<div class="tabs">${[['price', 'Price a job'], ['quotes', 'Received quotes'], ['vendors', 'Vendors'], ['products', 'Products and prices']].filter(t => (t[0] !== 'quotes' || home.can.quote.view) && (t[0] !== 'price' || home.can.estimate.view)).map(t => `<button type="button" class="tab-btn ${tab === t[0] ? 'active' : ''}" data-t="${t[0]}">${t[1]}</button>`).join('')}</div>`;
+    if (tab === 'price') { main.innerHTML = tabs + '<div id="pricebox"></div>'; $$('.tab-btn', main).forEach(b => b.addEventListener('click', () => { tab = b.dataset.t; setUrl(''); vendorsPage(); })); return pricing().list($('#pricebox')); }
+    main.innerHTML = `${tabs}
       <div class="toolbar"><div class="filters"><input id="q" type="text" placeholder="Search…" aria-label="Search"/><select id="cat" aria-label="Kind of product">${A.options(C.CATS, '', 'All kinds')}</select></div><div class="filters">${!may ? '' : tab === 'quotes' ? '<button type="button" id="cmp">Compare quotes</button><button type="button" class="btn-primary" id="addQ">+ Add a quote</button>' : '<button type="button" id="names">Add names from the bid board</button><button type="button" class="btn-primary" id="addV">+ Add a vendor</button>'}</div></div><section class="panel" id="list"></section>`;
     $$('.tab-btn', main).forEach(b => b.addEventListener('click', () => { tab = b.dataset.t; setUrl(''); vendorsPage(); }));
     const draw = () => {
@@ -126,6 +129,11 @@
       if (!(await A.confirmBox('Add ' + left.join(', ') + '?', 'Add ' + left.length))) return;
       const r = await api('vendorNames', { names: left }); await loadVendors(true); toast(r.added + ' vendors added. Open each one to fill in its contact and products.'); vendorsPage();
     }));
+  }
+  /** The pricing part (vendor-pricing.js) and what it uses from this file. */
+  let priceUi = null;
+  function pricing() {
+    return priceUi || (priceUi = window.ABCO_PRICING({ api, form, usd, nice, day, num, chip, run, empty, main, leave, quoteView, quoteForm, today, home: () => home, vendors: () => vendors || [], quotes: () => quotes || [], url: setUrl, dirty: v => { dirty = v; }, back: () => { setUrl(''); tab = 'price'; vendorsPage(); } }));
   }
   function vendorForm(v) {
     const d = v ? v.data : { active: true };
@@ -169,11 +177,11 @@
     const read = x => table(x.text).filter((r, i) => !(i === 0 && r.length > 2 && !/\d/.test(r[2]))).map(r => ({ name: r[0], unit: r[1] || 'EA', price: r[2] || '', cat: C.CATS.find(c => A.norm(c) === A.norm(r[3])) || x.cat, date: x.date, expires: x.expires, source: x.source, ref: x.ref }));
     const f = $('form', m.el); f.elements.text.addEventListener('input', () => { const rows = read({ text: f.elements.text.value }), bad = rows.filter(r => r.price !== '' && !(num(r.price) >= 0)); $('[data-seen]', f).textContent = rows.length ? `${rows.length} rows. First: ${rows[0].name}, ${rows[0].unit}, ${rows[0].price || 'no price'}.` + (bad.length ? ` ${bad.length} rows have a price I can't read.` : '') : ''; });
   }
-  function quoteForm(q, v) {
-    const d = q ? q.data : { date: today(), vendorId: v ? v.id : '', lines: [] }, lines = d.lines.length ? d.lines.map(l => ({ ...l })) : [{ cat: 'Glass', unit: 'SF', qty: null, price: null, desc: '' }];
-    const m = form(q ? 'Edit quote' : 'Add a vendor quote', [{ k: 'vendorId', label: 'Vendor', type: 'select', options: [['', 'Pick a vendor'], ...vendors.map(x => [x.id, x.title])] }, { k: 'project', label: 'Project', list: jobs() }, { k: 'no', label: 'Quote number' }, { k: 'date', label: 'Quote date', type: 'date' }, { k: 'expires', label: 'Good until', type: 'date' }, { k: 'lead', label: 'Lead time' }, { k: 'freight', label: 'Freight', type: 'num' }, { k: 'tax', label: 'Sales tax', type: 'num' }, { k: 'missing', label: 'Not included in this quote', type: 'checks', options: NOT_IN }, { k: 'substitutions', label: 'Different from what we asked for', type: 'area', rows: 2 }, { k: 'file', label: 'Link to the quote in Drive', wide: true }, { k: 'notes', label: 'Notes', type: 'area', rows: 2 }], { ...d, project: q ? q.project : '' }, 'Save quote', async x => {
-      badCell(m.el); const r = keep(quotes, (await api('quoteSave', { id: q && q.id, baseVersion: q && q.version, quote: { ...x, terms: d.terms, scope: d.scope, lines } })).record); toast('Quote saved'); setTimeout(() => quoteView(r), 0);
-    }, '<h4 class="section-title">Lines</h4><div data-lines></div><div class="row" style="text-align:right;font-weight:700" data-tot></div>');
+  function quoteForm(q, v, project, after, pre) {
+    const d = q ? q.data : { date: today(), vendorId: v ? v.id : '', lines: [], ...pre }, lines = d.lines.length ? d.lines.map(l => ({ ...l })) : [{ cat: 'Glass', unit: 'SF', qty: null, price: null, desc: '' }];
+    const m = form(q ? 'Edit quote' : 'Add a vendor quote', [{ k: 'vendorId', label: 'Vendor', type: 'select', options: [['', 'Pick a vendor'], ...vendors.map(x => [x.id, x.title])] }, { k: 'project', label: 'Project', list: jobs() }, { k: 'no', label: 'Quote number' }, { k: 'date', label: 'Quote date', type: 'date' }, { k: 'expires', label: 'Good until', type: 'date' }, { k: 'lead', label: 'Lead time' }, { k: 'freight', label: 'Freight', type: 'num' }, { k: 'tax', label: 'Sales tax', type: 'num' }, { k: 'missing', label: 'Not included in this quote', type: 'checks', options: NOT_IN }, { k: 'substitutions', label: 'Different from what we asked for', type: 'area', rows: 2 }, { k: 'file', label: 'Link to the quote in Drive', wide: true }, { k: 'notes', label: 'Notes', type: 'area', rows: 2 }], { ...d, project: q ? q.project : project || '' }, 'Save quote', async x => {
+      badCell(m.el); const r = keep(quotes, (await api('quoteSave', { id: q && q.id, baseVersion: q && q.version, quote: { ...x, terms: d.terms, scope: d.scope, lines } })).record); toast('Quote saved'); if (after) after(r); else setTimeout(() => quoteView(r), 0);
+    }, (pre && pre.say ? `<div class="bz-note look">${esc(pre.say)}</div>` : '') + '<h4 class="section-title">Lines</h4><div data-lines></div><div class="row" style="text-align:right;font-weight:700" data-tot></div>');
     const f = $('form', m.el), tot = () => { const t = C.order({ lines, freight: num(f.elements.freight.value), tax: num(f.elements.tax.value) }); $('[data-tot]', f).textContent = 'Total ' + usd(t.total); };
     grid($('[data-lines]', f), [{ k: 'desc', label: 'Item', cls: 'w' }, { k: 'cat', label: 'Kind', type: 'select', options: C.CATS, cls: 'm' }, { k: 'qty', label: 'Quantity', type: 'num' }, { k: 'unit', label: 'Unit' }, { k: 'price', label: 'Unit price', type: 'num' }], lines, { onChange: tot, blank: () => ({ cat: 'Glass', unit: 'SF', qty: null, price: null, desc: '' }) });
     ['freight', 'tax'].forEach(k => f.elements[k].addEventListener('input', tot)); tot();
@@ -186,7 +194,7 @@
     const on = (s, fn) => { const b = $(s, m.el); if (b) b.addEventListener('click', () => fn(b)); };
     on('[data-h]', () => history('quote', q)); on('[data-e]', () => { m.close(); quoteForm(q); });
     on('[data-p]', b => run(b, async () => { const r = await api('quotePrices', { id: q.id }); keep(vendors, r.record); toast(r.added ? r.added + ' dated prices added to ' + d.vendor : 'These prices are on the list already'); }));
-    on('[data-s]', () => form('Why this quote?', [{ k: 'why', label: 'Reason', wide: true, hint: 'Such as best price, or the only one with the right glass' }], {}, 'Choose it', async x => { keep(quotes, (await api('quoteStatus', { id: q.id, baseVersion: q.version, status: 'Selected', why: x.why })).record); m.close(); toast('Chosen'); vendorsPage(); }));
+    on('[data-s]', () => form('Why this quote?', [{ k: 'why', label: 'Reason', wide: true, hint: 'Such as best price, or the only one with the right glass' }], {}, 'Choose it', async x => { keep(quotes, (await api('quoteStatus', { id: q.id, baseVersion: q.version, status: 'Selected', why: x.why })).record); m.close(); toast('Chosen'); if (PAGE === 'vendors') vendorsPage(); }));
   }
   function compare() {
     const names = [...new Set(quotes.map(q => q.project).filter(Boolean))]; if (!names.length) return toast('Add quotes with a project first', true);
@@ -399,7 +407,7 @@
   const page = { vendors: vendorsPage, pricing: pricingPage, purchasing: purchasingPage }[PAGE];
   async function start(force) {
     if (!(await leave())) return;
-    main.innerHTML = '<div class="loading">Loading…</div>'; if (force) { vendors = quotes = orders = null; }
+    main.innerHTML = '<div class="loading">Loading…</div>'; if (force) { vendors = quotes = orders = null; if (priceUi) priceUi.reset(); }
     try {
       home = await api('home');
       if (!home.ready) { main.innerHTML = `<section class="panel">${empty('Not set up yet', 'An admin runs platformSetup once in Apps Script. The steps are in INSTALL.md.')}</section>`; return; }

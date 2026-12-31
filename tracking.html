@@ -14,7 +14,7 @@
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-title" content="ABCO" />
-  <link rel="stylesheet" href="styles.css?v=22" />
+  <link rel="stylesheet" href="styles.css?v=23" />
 </head>
 <body>
   <aside class="rail" aria-label="Main">
@@ -67,8 +67,8 @@
   </main>
 
   <script src="config.js?v=21"></script>
-  <script src="app.js?v=28"></script>
-  <script src="assistant.js?v=28" defer></script>
+  <script src="app.js?v=31"></script>
+  <script src="assistant.js?v=29" defer></script>
   <script>
   (() => {
     const A = ABCO, $ = A.$, $$ = A.$$, esc = A.esc, clean = A.clean, norm = A.norm;
@@ -239,7 +239,7 @@
 
 
     /* ---------- Team: what everyone is working on (Dec 16) ---------- */
-    const CAT = { chat: 'updates', note: 'notes', pm_update: 'notes', new: 'moves', pm_new: 'moves', stage: 'moves', pm_stage: 'moves', sent: 'proposals', won: 'moves',
+    const CAT = { step: 'updates', vendor_ask: 'updates', vendor_received: 'updates', vendor_chased: 'updates', vendor_waiting: 'updates', vendor_cancel: 'updates', chat: 'updates', note: 'notes', pm_update: 'notes', new: 'moves', pm_new: 'moves', stage: 'moves', pm_stage: 'moves', sent: 'proposals', won: 'moves',
       notdoing: 'moves', completed: 'moves', restored: 'moves', pm_done: 'moves', pm_lost: 'moves', file: 'files', reply: 'emails', email: 'emails', task_done: 'tasks', task_new: 'given' };
     ['new', 'drawing', 'lines', 'work', 'review', 'approved', 'export'].forEach(k => { CAT['bm_' + k] = 'takeoffs'; });
     ['new', 'work', 'review', 'approved', 'document', 'vendor', 'quote', 'order'].forEach(k => { CAT['biz_' + k] = 'pricing'; });
@@ -370,6 +370,7 @@
     const KIND = {
       note: ['Notes & updates', '📝 Note'], pm_update: ['Notes & updates', '📝 PM update'], chat: ['Chat', '💬 Update in chat'], dm: ['Chat', '💬 Direct message'],
       task_new: ['Tasks given', '📌 Gave a task'], task_done: ['Tasks done', '✅ Task done'],
+      step: ['Bids & stages', '☑️ Step done'], vendor_ask: ['Bids & stages', '💲 Vendor price'], vendor_received: ['Bids & stages', '💲 Vendor price'], vendor_chased: ['Bids & stages', '💲 Vendor price'], vendor_waiting: ['Bids & stages', '💲 Vendor price'], vendor_cancel: ['Bids & stages', '💲 Vendor price'],
       new: ['Bids & stages', '🆕 New bid'], pm_new: ['Bids & stages', '🆕 New project'], stage: ['Bids & stages', '➡️ Stage'], pm_stage: ['Bids & stages', '➡️ Stage'],
       sent: ['Bids & stages', '📤 Proposal sent'], won: ['Bids & stages', '🏆 Won'], notdoing: ['Bids & stages', '✕ Not doing'], completed: ['Bids & stages', '✓ Completed'],
       restored: ['Bids & stages', '↩ Back on board'], pm_done: ['Bids & stages', '✓ Job finished'], pm_lost: ['Bids & stages', '✕ Job lost'],

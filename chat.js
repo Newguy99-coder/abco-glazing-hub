@@ -14,15 +14,51 @@ window.mountChat = function (root, opt = {}) {
     edit: svg('<path d="M4 20h4L19 9l-4-4L4 16z"/><path d="m13.5 6.5 4 4"/>'),
     del: svg('<path d="M5 7h14M10 7V4h4v3M7 7l1 13h8l1-13"/>'),
     smile: svg('<circle cx="12" cy="12" r="8.5"/><path d="M8.5 14c1.8 2.3 5.2 2.3 7 0M9 9.5h.01M15 9.5h.01"/>'),
+    look: svg('<path d="M12 3a9 9 0 1 0 0 18c1.6 0 2-1 1.6-2.2-.5-1.50.3-2.8 2-2.8H18a3 3 0 0 0 3-3.2C20.6 7 16.8 3 12 3z"/><path d="M7.5 11.5h.01M10 7.5h.01M14.5 7.5h.01M17 11h.01"/>'),
     down: svg('<path d="M12 5v14M6 13l6 6 6-6"/>'),
     find: svg('<circle cx="11" cy="11" r="6.5"/><path d="m20 20-4.2-4.2"/>'),
   };
+  /* The icon comes from the group's name: the first line with a matching word wins, so a new group gets a fitting one by itself.
+     To teach it a word, add the word to a line. */
+  const G = (cls, d) => ({ cls, svg: svg(d) });
+  const NAMED = [
+    [/everyone|whole team|all hands|general chat/, { cls: 'teal', svg: ICO.general }],
+    [/estimat|takeoff|bid(s|ding)?\b|pricing|quote/, { cls: 'amber', svg: ICO.estimation }],
+    [/project m|^pm\b|management/, G('violet', '<rect x="4" y="5" width="16" height="16" rx="2"/><path d="M9 5V3h6v2M8 11l1.5 1.5L12 10M14 11.5h3M8 16.5l1.5 1.5L12 15.5M14 17h3"/>')],
+    [/install|field|site crew|crew/, G('orange', '<path d="M4 17h16M6 17v-3a6 6 0 0 1 12 0v3M10 8.5V6h4v2.5"/>')],
+    [/purchas|order|vendor|supplier|procure/, G('green', '<path d="M3 5h2.5l2 10h9.5l2-7H7"/><circle cx="9" cy="19" r="1.4"/><circle cx="16.5" cy="19" r="1.4"/>')],
+    [/account|payroll|invoice|billing|finance/, G('green', '<rect x="3" y="6" width="18" height="12" rx="2"/><circle cx="12" cy="12" r="2.5"/><path d="M6.5 12h.01M17.5 12h.01"/>')],
+    [/shop draw|drafting|drawing|design|submittal/, G('blue', '<path d="M4 20 15 9l-3-3L4 14zM13 5l2-2 6 6-2 2M14 20h6"/>')],
+    [/safety/, G('orange', '<path d="M12 3 5 6v5c0 5 3 8 7 10 4-2 7-5 7-10V6z"/><path d="m9 12 2 2 4-4"/>')],
+    [/shipping|deliver|truck|logistic/, G('blue', '<path d="M3 6h11v10H3zM14 10h4l3 3v3h-7"/><circle cx="7" cy="18" r="1.8"/><circle cx="17" cy="18" r="1.8"/>')],
+    [/school|academy|college|universit|campus|education|\bcsd\b|\bisd\b|library|daycare|kindergarten/, G('amber', '<path d="m2.5 9.5 9.5-4 9.5 4-9.5 4z"/><path d="M6.5 11.5V16c3 2.3 8 2.3 11 0v-4.5M21.5 9.5V15"/>')],
+    [/hospital|clinic|medical|health|dental|rehab|urgent care|pharmac|surg/, G('rose', '<rect x="4" y="4" width="16" height="16" rx="3"/><path d="M12 8v8M8 12h8"/>')],
+    [/car wash|auto|garage|dealership|motors|parking|gas station|\btire/, G('blue', '<path d="M4 16v-3.5l2-5.5h12l2 5.5V16zM4 12.5h16M6.5 16v2.5M17.5 16v2.5M7.5 14.2h.01M16.5 14.2h.01"/>')],
+    [/\bbank\b|credit union|courthouse|court house|city hall|town hall|municipal|government|police|fire (station|house|dept)/, G('violet', '<path d="M3.5 9 12 4l8.5 5zM5.5 9v8M10 9v8M14 9v8M18.5 9v8M3.5 20h17"/>')],
+    [/restaurant|cafe|coffee|pizza|grill|kitchen|diner|bakery|burger|food|donut|\bbar\b/, G('orange', '<path d="M7 3v7a2.5 2.5 0 0 1-5 0V3M4.5 3v18M17 3c-2 1.5-3 4-3 7h3zM17 3v18" transform="translate(1.5 0)"/>')],
+    [/hotel|motel|\binn\b|resort|suites/, G('violet', '<path d="M3 19V6M3 15h18v4M21 15v-2a3 3 0 0 0-3-3h-7v5"/><circle cx="7" cy="11.5" r="1.8"/>')],
+    [/church|temple|synagogue|mosque|chapel|yeshiva/, G('amber', '<path d="M12 2.5v6M9.5 4.5h5M12 8.5l5.5 4V21h-11v-8.5zM10.5 21v-4h3v4"/>')],
+    [/fitness|\bgym\b|crunch|yoga|sport|arena|stadium|recreation/, G('rose', '<path d="M7 7v10M4 9.5v5M17 7v10M20 9.5v5M7 12h10"/>')],
+    [/apartment|residen|\bhome|\bhouse|loft|condo|villa|town ?home|housing/, G('green', '<path d="M4 11 12 4l8 7M6 9.5V20h12V9.5M10 20v-5h4v5"/>')],
+    [/\bbuy\b|store|shop|retail|mall|market|plaza|outlet|dollar|burlington/, G('rose', '<path d="M4 9.5 5.5 4h13L20 9.5M5 12v8h14v-8M4 9.5a2.7 2.7 0 0 0 5.3 0 2.7 2.7 0 0 0 5.4 0 2.7 2.7 0 0 0 5.3 0M10 20v-4.5h4V20"/>')],
+    [/warehouse|factory|industrial|storage|plant\b|mill\b/, G('orange', '<path d="M3 20V10l6 3.5V10l6 3.5V5h5v15zM7 17h.01M11 17h.01M15 17h.01"/>')],
+    [/office|tower|headquarter|\bhq\b|corporate|cent(er|re)|building|street|avenue/, G('blue', '<path d="M5 21V4h9v17M14 9h5v12M3 21h18M8 8h3M8 12h3M8 16h3"/>')],
+  ];
+  const ANY = { proj: { cls: 'grey', svg: ICO.proj }, base: G('teal', '<path d="M20.5 12a8 8 0 0 1-11.6 7.1L4 20.5l1.4-4.9A8 8 0 1 1 20.5 12z"/>') };
+  const picked = {};
+  function iconFor(name, kind) {
+    const k = kind + '|' + name; if (picked[k]) return picked[k];
+    // a project's own name decides, not the scope after the colon ("Spark Car Wash - East Meadow, NY: Storefronts")
+    const n = String(name).toLowerCase().split(kind === 'proj' ? ':' : '\n')[0], hit = NAMED.find((x, i) => (kind !== 'proj' || i > 8) && x[0].test(n)), v = hit ? hit[1] : ANY[kind];
+    return (picked[k] = `<span class="chat-ico t-${v.cls}">${v.svg}</span>`);
+  }
+  const HEAD = { team: ICO.general, proj: svg('<path d="M5 21V4h9v17M14 9h5v12M3 21h18M8 8h3M8 12h3M8 16h3"/>'), dm: svg('<path d="M4 5h16v11H10l-5 4v-4H4z"/>') };
   root.innerHTML = `<aside class="chat-side">
       <label class="chat-find">${ICO.find}<input type="search" class="cq" placeholder="Find a person, project or message" aria-label="Find a person, project or message" /></label>
       <div class="chat-list clist"></div>
     </aside>
-    <section class="chat-room">
-      <div class="chat-head"><button type="button" class="icon-btn chat-back" aria-label="Back to conversations">‹</button><div class="ctitle"></div></div>
+    <section class="chat-room"><div class="chat-bg" aria-hidden="true">${'<i></i>'.repeat(8)}</div>
+      <div class="chat-head"><button type="button" class="icon-btn chat-back" aria-label="Back to conversations">‹</button><div class="ctitle"></div><button type="button" class="chat-lookbtn" aria-haspopup="dialog" aria-expanded="false" title="Background, colors and movement">${ICO.look}<span>Look</span></button></div>
       <div class="chat-stage"><div class="chat-msgs cmsgs" role="log" aria-label="Messages"></div>
         <button type="button" class="chat-jump" hidden>${ICO.down}<span></span></button></div>
       <div class="chat-reply" hidden></div>
@@ -31,7 +67,7 @@ window.mountChat = function (root, opt = {}) {
   const q$ = c => $('.' + c, root), box = q$('cmsgs'), list = q$('clist'), find = q$('cq'), jump = q$('chat-jump'), replyBar = q$('chat-reply'), cmp = q$('ccmp');
 
   let S = null, channel = opt.start || 'general', seq = 0, warmed = false, names = null, flying = 0, flyAt = 0, away = false;
-  let stick = true, below = 0, win = STEP, newFrom = '', replying = null, need = '', flash = '', opening = true, slide = true, comp = null;
+  let stick = true, below = 0, win = STEP, newFrom = '', replying = null, need = opt.need || '', flash = '', opening = true, slide = true, comp = null;
   const rooms = {}, waiting = {}, alias = {}, hits = { q: '', items: null };
   const jget = (k, d) => { try { return JSON.parse(localStorage.getItem(k) || 'null') || d; } catch (e) { return d; } };
   const jset = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) { /* storage full: the chat still works */ } };
@@ -123,7 +159,7 @@ window.mountChat = function (root, opt = {}) {
     const n = c === channel ? 0 : (S.unread || {})[c] || 0, dr = c !== channel && drafts[c];
     const line = dr ? `<em>Draft:</em> ${esc(plain(dr).slice(0, 50))}` : sub ? esc(sub) : last ? esc((last.from === me() ? 'You' : last.from.split(' ')[0]) + ': ' + (plain(last.text) || (last.att ? '📎 ' + last.att.n : '')).slice(0, 60)) : '';
     return `<button type="button" class="chat-item ${c === channel ? 'on' : ''} ${n ? 'unread' : ''}" data-c="${esc(c)}" ${c === channel ? 'aria-current="true"' : ''}>
-      ${kind === 'dm' ? A.avatar(label) : `<span class="chat-ico k-${kind === 'base' ? esc(c) : 'proj'}">${kind === 'base' ? ICO[c] || ICO.general : ICO.proj}</span>`}
+      ${kind === 'dm' ? A.avatar(label) : iconFor(label, kind)}
       <span class="chat-item-main"><span class="chat-item-top"><span class="chat-item-name">${esc(label)}</span><span class="chat-item-when">${esc(last ? when(last.time) : '')}</span></span>
         ${line || n ? `<span class="chat-item-top"><span class="chat-item-sub">${line}</span>${n ? `<span class="chat-n">${n > 99 ? '99+' : n}</span>` : ''}</span>` : ''}</span>
       ${kind === 'proj' && last ? `<span class="chat-hide" role="button" tabindex="0" data-hide="${esc(c)}" title="Hide from my list" aria-label="Hide ${esc(label)} from my list">✕</span>` : ''}</button>`;
@@ -148,7 +184,7 @@ window.mountChat = function (root, opt = {}) {
     const fold = foldState();
     let h = groups.filter(x => !q || x.html).map(x => {
       const n = x.ids.reduce((a, id) => a + (id === channel ? 0 : (S.unread || {})[id] || 0), 0), shut = !q && fold[x.g] === true;
-      return `<div class="chat-group ${shut ? 'shut' : ''}"><div class="chat-sec"><button type="button" class="chat-fold" aria-expanded="${!shut}" data-fold="${x.g}"><span class="chat-caret">▾</span>${x.title}${n && shut ? ` <span class="chat-n">${n}</span>` : ''}</button>${x.extra || ''}</div>
+      return `<div class="chat-group ${shut ? 'shut' : ''}"><div class="chat-sec"><button type="button" class="chat-fold" aria-expanded="${!shut}" data-fold="${x.g}"><span class="chat-caret">▾</span>${HEAD[x.g]}${x.title}${n && shut ? ` <span class="chat-n">${n}</span>` : ''}</button>${x.extra || ''}</div>
         <div class="chat-group-body"><div>${x.html}</div></div></div>`;
     }).join('');
     if (q.length >= 2 && v2()) h += `<div class="chat-group"><div class="chat-sec">Messages</div>${hits.q !== q || !hits.items ? '<div class="muted small pad">Searching…</div>'
@@ -202,7 +238,7 @@ window.mountChat = function (root, opt = {}) {
   /* ---------- the open conversation ---------- */
   function drawHead() {
     const c = channel, nm = nameOf(c), r = room(c), own = r.messages.filter(m => m.channel === c);
-    const icon = isDm(c) ? A.avatar(nm) : `<span class="chat-ico k-${isProj(c) ? 'proj' : esc(c)}">${isProj(c) ? ICO.proj : ICO[c] || ICO.general}</span>`;
+    const icon = isDm(c) ? A.avatar(nm) : iconFor(nm, isProj(c) ? 'proj' : 'base');
     const h = `${icon}<div class="chat-head-main"><div class="chat-title">${isProj(c) ? A.projectLink(nm, c.slice(2).split('|')[0]) : esc(nm)}</div>
         <div class="muted small">${isProj(c) ? `Project chat · <a href="tracking.html?project=${encodeURIComponent(nm)}">Full history</a>` : isDm(c) ? `Only you and ${esc(nm)} can see this` : c === 'general' ? `The whole team${S && S.team ? ' · ' + S.team.length + ' people' : ''}` : 'Team chat for ' + esc(nm)}</div></div>
       ${isProj(c) ? `<div class="chat-head-acts"><button type="button" class="btn btn-sm" data-room="hide" title="Take it off your list. It comes back if someone writes in it.">Hide</button>${own.length && (A.isAdmin() || (!r.more && own.every(m => m.from === me()))) ? '<button type="button" class="btn btn-sm danger" data-room="del" title="Delete every message in this project chat for everyone">Delete chat</button>' : ''}</div>` : ''}`;
@@ -219,6 +255,8 @@ window.mountChat = function (root, opt = {}) {
     const big = !m.reply && !m.att && /^(\p{Extended_Pictographic}|\u200d|\ufe0f|\s){1,8}$/u.test(m.text || '');
     const acts = open ? `<div class="msg-acts">
         ${v2() ? `<button type="button" data-a="rx" title="React" aria-label="React">${ICO.smile}</button><button type="button" data-a="reply" title="Reply" aria-label="Reply">${ICO.reply}</button>` : ''}
+        <button type="button" class="act-task" data-a="task" title="Make a task from this message" aria-label="Make a task from this message">📌</button>
+        ${mine ? '' : `<button type="button" class="act-tag" data-a="tag" title="Tag ${esc(m.from)}" aria-label="Tag ${esc(m.from)}">@</button>`}
         ${mine || A.isAdmin() ? `<button type="button" data-a="del" title="Remove message" aria-label="Remove message">${ICO.del}</button>` : ''}</div>` : '';
     return `<div class="msg ${mine ? 'mine' : ''} ${grouped ? 'grouped' : ''} ${last ? 'last' : ''} ${big ? 'big' : ''} ${m._wait ? 'waiting' : ''} ${m._failed ? 'failed' : ''}" data-id="${esc(m.id)}">
       ${mine ? '' : grouped ? '<span class="msg-gap"></span>' : A.avatar(m.from)}
@@ -249,7 +287,7 @@ window.mountChat = function (root, opt = {}) {
       rows.push({ k: alias[m.id] || m.id, m: 1, h: msgHtml(m, near(prev, m), !(nx && near(m, nx) && A.dayOf(nx.time) === d && nx.id !== newFrom)) });
       prev = m;
     });
-    if (!all.length) rows.push({ k: 'none', h: `<div class="chat-empty"><span class="chat-ico k-proj">${isProj(c) ? ICO.proj : ICO.general}</span><b>${isProj(c) ? 'No messages about this project yet' : 'No messages yet'}</b><span>Write the first one below.</span></div>` });
+    if (!all.length) rows.push({ k: 'none', h: `<div class="chat-empty">${iconFor(nameOf(c), isProj(c) ? 'proj' : 'base')}<b>${isProj(c) ? 'No messages about this project yet' : 'No messages yet'}</b><span>Write the first one below.</span></div>` });
     // change only what is different: nothing flickers, pictures stay, and new messages can slide in
     const fresh = lastRoom !== c, old = new Map();
     if (fresh) box.innerHTML = '';
@@ -274,7 +312,7 @@ window.mountChat = function (root, opt = {}) {
     if (stick) bottom();
     drawJump();
   }
-  const bottom = smooth => { below = 0; stick = true; box.scrollTo({ top: box.scrollHeight, behavior: smooth && !matchMedia('(prefers-reduced-motion: reduce)').matches ? 'smooth' : 'auto' }); };
+  const bottom = smooth => { below = 0; stick = true; box.scrollTo({ top: box.scrollHeight, behavior: smooth && look.move ? 'smooth' : 'auto' }); };
   function drawJump() { jump.hidden = stick; jump.querySelector('span').textContent = below ? `${below} new` : 'Latest'; }
   let tall = 0;
   box.addEventListener('scroll', () => {
@@ -282,7 +320,7 @@ window.mountChat = function (root, opt = {}) {
     stick = box.scrollHeight - box.scrollTop - box.clientHeight < 90; if (stick) below = 0; drawJump();
   }, { passive: true });
   box.addEventListener('load', () => { if (stick) bottom(); }, true);   // a picture finished loading
-  if (window.ResizeObserver) new ResizeObserver(() => { if (stick) bottom(); }).observe(box);
+  if (window.ResizeObserver) new ResizeObserver(() => { root.style.setProperty('--run', Math.round(box.clientWidth * 1.7) + 'px'); if (stick) bottom(); }).observe(box);
   jump.addEventListener('click', () => bottom(true));
 
   function earlier() {
@@ -362,6 +400,12 @@ window.mountChat = function (root, opt = {}) {
     const a = b.dataset.a;
     if (a === 'rx') return openMenu(b, m.id);
     if (a === 'reply') return setReply(m);
+    if (a === 'task') {   // the message becomes a task that stays open until someone finishes it
+      const cp = /^p:[^|]*\|(.+)$/.exec(channel), link = (m.links || [])[0], at = (m.mentions || [])[0];
+      const text = String(m.text || '').replace(/#\[([^\]]+)\]/g, '$1').replace(/\[task:[^\]]+\]/g, '').replace(/\s+/g, ' ').trim() || (m.att ? 'Look at ' + m.att.n : '');
+      return A.reminderForm({ team: S ? S.team.map(n => ({ name: n })) : [], project: cp ? cp[1] : link ? link.name : '', projects: S && S.projects ? S.projects.map(p => p.name || p) : [], preset: { text: text.slice(0, 300), assignedTo: at || A.me() }, chatChannel: channel, onSaved: () => load(true) });
+    }
+    if (a === 'tag') { const ta = $('textarea', cmp), v = ta.value; comp.set((v && !/\s$/.test(v) ? v + ' ' : v) + '@' + m.from + ' '); setDraft(channel, ta.value); ta.focus(); ta.setSelectionRange(ta.value.length, ta.value.length); return; }
     if (a === 'edit') return editBox(m);
     if (a === 'again') { m._failed = false; m._wait = true; drawRoom(); return m._go(); }
     if (a === 'drop') { waiting[channel] = waiting[channel].filter(x => x !== m); return drawRoom(); }
@@ -373,6 +417,36 @@ window.mountChat = function (root, opt = {}) {
     }
   });
   box.addEventListener('scroll', () => { if (menuFor) shutMenu(); }, { passive: true });
+
+  /* ---------- Look: each person's own background, color and movement (kept on this device) ---------- */
+  const BGS = [['glass', 'Glass light'], ['wall', 'Curtain wall'], ['aurora', 'Aurora'], ['rain', 'Rain'], ['plain', 'Plain']];
+  const COLS = [['teal', 'ABCO teal'], ['blue', 'Blue'], ['violet', 'Violet'], ['green', 'Green'], ['amber', 'Amber'], ['rose', 'Rose']];
+  const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const look = Object.assign({ bg: 'glass', col: 'teal', move: calm ? 0 : 1 }, jget('abco_chat_look', {}));
+  if (!BGS.some(b => b[0] === look.bg)) look.bg = 'glass';
+  if (!COLS.some(b => b[0] === look.col)) look.col = 'teal';
+  const lookBtn = q$('chat-lookbtn'), panel = document.createElement('div');
+  panel.className = 'chat-look'; panel.hidden = true; panel.setAttribute('role', 'dialog'); panel.setAttribute('aria-label', 'Chat look'); root.appendChild(panel);
+  const pressed = on => `aria-pressed="${!!on}"`;
+  function drawPanel() {
+    const dark = A.currentTheme() === 'dark';
+    panel.innerHTML = `<div class="look-h">Background</div><div class="look-bgs">${BGS.map(([k, n]) => `<button type="button" data-set="bg:${k}" ${pressed(look.bg === k)}><span class="look-tile" data-bg="${k}"><span class="chat-bg">${'<i></i>'.repeat(8)}</span></span>${n}</button>`).join('')}</div>
+      <div class="look-h">Color</div><div class="look-cols">${COLS.map(([k, n]) => `<button type="button" data-set="col:${k}" data-col="${k}" ${pressed(look.col === k)} title="${n}" aria-label="${n}"></button>`).join('')}</div>
+      <div class="look-row"><span>Movement</span><div class="look-seg"><button type="button" data-set="move:1" ${pressed(look.move)}>On</button><button type="button" data-set="move:0" ${pressed(!look.move)}>Off</button></div></div>
+      <div class="look-row"><span>Hub theme</span><div class="look-seg"><button type="button" data-set="theme:light" ${pressed(!dark)}>Light</button><button type="button" data-set="theme:dark" ${pressed(dark)}>Dark</button></div></div>`;
+  }
+  function wear() { root.dataset.bg = look.bg; root.dataset.col = look.col; root.classList.toggle('still', !look.move); }
+  wear();
+  const lookShut = () => { panel.hidden = true; lookBtn.setAttribute('aria-expanded', 'false'); };
+  lookBtn.addEventListener('click', () => { if (!panel.hidden) return lookShut(); drawPanel(); panel.hidden = false; lookBtn.setAttribute('aria-expanded', 'true'); });
+  panel.addEventListener('click', e => {
+    const b = e.target.closest('[data-set]'); if (!b) return;
+    const [k, v] = b.dataset.set.split(':');
+    if (k === 'theme') A.setTheme(v); else { look[k] = k === 'move' ? +v : v; jset('abco_chat_look', look); wear(); }
+    $$('[data-set^="' + k + ':"]', panel).forEach(x => x.setAttribute('aria-pressed', String(x === b)));
+  });
+  document.addEventListener('click', e => { if (!panel.hidden && !panel.contains(e.target) && !lookBtn.contains(e.target)) lookShut(); });
+  document.addEventListener('keydown', e => { if (e.key === 'Escape' && !panel.hidden) { lookShut(); lookBtn.focus(); } });
 
   /* ---------- writing ---------- */
   const setDraft = (c, t) => { if (t.trim()) drafts[c] = t; else delete drafts[c]; jset(DRAFTS, drafts); };
@@ -427,7 +501,21 @@ window.mountChat = function (root, opt = {}) {
   const paused = () => document.hidden || (opt.active && !opt.active());
   if (!paused()) load(true);
   const tick = () => { if (paused()) { away = true; return; } if (flying > 0 && Date.now() - flyAt < 25000) return; load(!S); };
+  /* A page left open keeps running the version it started with. When a newer one is on the site, it reloads itself:
+     never while a message is being sent or a window is open, and what you were typing is kept. */
+  const ver = t => (String(t).match(/chat\.js\?v=(\d+)/) || [])[1], mine = ver([...document.scripts].map(x => x.src).join(' '));
+  async function newer() {
+    try {
+      const v = ver(await (await fetch(location.pathname, { cache: 'no-store' })).text());
+      if (!v || !mine || +v <= +mine || sessionStorage.getItem('abco_chat_v') === v) return;
+      if (Object.values(waiting).some(l => l.length) || document.querySelector('.modal-backdrop') || $('.cmp-file', cmp) || replying) return;
+      sessionStorage.setItem('abco_chat_v', v); location.reload();
+    } catch (e) { /* offline: next time */ }
+  }
+  let looked = Date.now();
+  const checkNew = () => { if (!document.hidden && Date.now() - looked > 60000) { looked = Date.now(); newer(); } };
+  setInterval(checkNew, 300000); document.addEventListener('visibilitychange', checkNew);
   setInterval(tick, 8000);
   document.addEventListener('visibilitychange', tick);
-  return { go, refresh: () => load(true), tick, channel: () => channel };
+  return { go, refresh: () => { newer(); return load(true); }, tick, channel: () => channel };
 };

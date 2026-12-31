@@ -366,7 +366,7 @@ window.ABCO = (() => {
   /** Vendors in the side menu of every page, after Estimation. Pricing and Purchasing left the menu on Dec 28; their pages and data are still there. */
   function addBeamerLink() {
     const more = [
-      ['vendors.html', 'Vendors', '<path d="M4 10v10h16V10"/><path d="M3 10l2-6h14l2 6z"/><path d="M10 20v-5h4v5"/>'],
+      ['vendors.html', 'Job Pricing', '<path d="M4 10v10h16V10"/><path d="M3 10l2-6h14l2 6z"/><path d="M10 20v-5h4v5"/>'],
     ];
     const here = location.pathname.split('/').pop();
     let after = $('.rail-link[href="estimation.html"]'); if (!after) return;
@@ -401,6 +401,10 @@ window.ABCO = (() => {
     addBeamerLink();
     renderMeChip();
     mountBell();
+    if (!window.HX && !document.querySelector('script[src^="hub-extras.js"]')) {   // the search box, on every page
+      document.head.insertAdjacentHTML('beforeend', '<link rel="stylesheet" href="hub-extras.css?v=1" />');
+      const x = document.createElement('script'); x.src = 'hub-extras.js?v=1'; document.head.appendChild(x);
+    }
     setTimeout(foldFilters, 0);
     welcome();
     return true;
@@ -531,7 +535,7 @@ window.ABCO = (() => {
     store.set(NOTIF_SEEN, JSON.stringify([...new Set([...items.map(n => n.id), ...seen])].slice(0, 300)));
     if (first || !notifOn()) return;
     fresh.slice(0, 4).forEach(n => {
-      const title = n.type === 'robo' ? '🤖 Robo Amir' : n.type === 'assistant_q' ? `🤖 ${n.from} asked Amir something he couldn't answer` : n.type === 'handoff' ? `🤝 ${n.from} handed you a project` : n.type === 'task_done' ? `✓ ${n.from} finished your task` : n.type === 'mention' ? `${n.from} mentioned you` : n.type === 'dm' ? `Message from ${n.from}` : `New task from ${n.from}`;
+      const title = n.type === 'vendor_wait' ? 'Vendor price still missing' : n.type === 'robo' ? '🤖 Robo Amir' : n.type === 'assistant_q' ? `🤖 ${n.from} asked Amir something he couldn't answer` : n.type === 'handoff' ? `🤝 ${n.from} handed you a project` : n.type === 'task_done' ? `✓ ${n.from} finished your task` : n.type === 'mention' ? `${n.from} mentioned you` : n.type === 'dm' ? `Message from ${n.from}` : `New task from ${n.from}`;
       const url = n.type === 'robo' ? 'index.html#assistant' : n.type === 'mention' || n.type === 'dm' ? 'chat.html' + (n.type === 'dm' ? '?dm=' + encodeURIComponent(n.from) : '') : 'index.html';
       showNote(title, (n.project ? n.project + ' — ' : '') + n.message, url, n.id);
     });
@@ -624,10 +628,10 @@ window.ABCO = (() => {
             ${!team ? `<button type="button" class="link-btn" data-all ${data.unread || data.chatUnread || todayVisible(data.today) ? '' : 'disabled'}>✓ Mark all read</button>` : ''}</div>
           ${!notifOn() ? '<button type="button" class="bell-enable" data-enable>🔔 Turn on pop-up notifications for this device</button>' : ''}
           <div class="bell-list">${!team ? todayBlock(data.today) : ''}${team && !everyone ? '<div class="muted pad">Loading…</div>' : list.length ? list.map(n => `<div class="bell-item ${n.read || team ? '' : 'unread'}" data-id="${esc(n.id)}">
-            <div class="bell-ico">${n.type === 'robo' || n.type === 'assistant_q' ? '🤖' : n.type === 'handoff' ? '🤝' : n.type === 'task_done' ? '✅' : n.type === 'mention' || n.type === 'dm' ? '💬' : '📌'}</div><div class="bell-main">
+            <div class="bell-ico">${n.type === 'vendor_wait' ? '💲' : n.type === 'robo' || n.type === 'assistant_q' ? '🤖' : n.type === 'handoff' ? '🤝' : n.type === 'task_done' ? '✅' : n.type === 'mention' || n.type === 'dm' ? '💬' : '📌'}</div><div class="bell-main">
             <div>${team
-              ? `<b>${esc(n.from)}</b> ${n.type === 'robo' ? 'sent a note to' : n.type === 'assistant_q' ? 'asked the assistant, referred to' : n.type === 'handoff' ? 'handed a project to' : n.type === 'task_done' ? 'finished a task for' : n.type === 'mention' ? 'mentioned' : n.type === 'dm' ? 'messaged' : 'gave a task to'} <b>${esc(n.to)}</b>${n.read ? '' : ' <span class="chip">not seen yet</span>'}`
-              : `<b>${esc(n.from)}</b> ${n.type === 'robo' ? 'has a note for you' : n.type === 'assistant_q' ? 'asked the assistant something he couldn\'t answer' : n.type === 'handoff' ? 'handed you a project' : n.type === 'task_done' ? 'finished a task you gave them' : n.type === 'mention' ? 'mentioned you' : n.type === 'dm' ? 'sent you a message' : 'assigned you a task'}`}${n.project ? ' · ' + projectLink(n.project) : ''}</div>
+              ? `<b>${esc(n.from)}</b> ${n.type === 'vendor_wait' ? 'reminded about a vendor price:' : n.type === 'robo' ? 'sent a note to' : n.type === 'assistant_q' ? 'asked the assistant, referred to' : n.type === 'handoff' ? 'handed a project to' : n.type === 'task_done' ? 'finished a task for' : n.type === 'mention' ? 'mentioned' : n.type === 'dm' ? 'messaged' : 'gave a task to'} <b>${esc(n.to)}</b>${n.read ? '' : ' <span class="chip">not seen yet</span>'}`
+              : `<b>${esc(n.from)}</b> ${n.type === 'vendor_wait' ? 'still waits for a vendor price' : n.type === 'robo' ? 'has a note for you' : n.type === 'assistant_q' ? 'asked the assistant something he couldn\'t answer' : n.type === 'handoff' ? 'handed you a project' : n.type === 'task_done' ? 'finished a task you gave them' : n.type === 'mention' ? 'mentioned you' : n.type === 'dm' ? 'sent you a message' : 'assigned you a task'}`}${n.project ? ' · ' + projectLink(n.project) : ''}</div>
             <div class="bell-msg">${esc(n.message)}</div><div class="muted small">${esc(stamp(n.time))}</div>
             ${!team && n.type === 'task_assigned' && n.taskId ? `<div class="bell-act"><button type="button" class="btn-sm" data-done="${esc(n.taskId)}">✓ Mark task done</button></div>` : ''}</div>
             ${!team && !n.read ? '<button type="button" class="bell-read" data-read title="Mark as read">✓</button>' : ''}</div>`).join('')

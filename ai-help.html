@@ -14,50 +14,127 @@
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-title" content="ABCO" />
-  <link rel="stylesheet" href="styles.css?v=22" />
+  <link rel="stylesheet" href="styles.css?v=23" />
 <style>
-  .ah { max-width: 980px; }
-  .ah .panel { padding: 1.3rem 1.4rem; }
-  .ah h2 { font-size: 1.15rem; justify-content: flex-start; }
-  .ah h3 { margin: 1.1rem 0 .35rem; font-size: .98rem; color: var(--heading); }
-  .ah p, .ah li { font-size: .95rem; line-height: 1.55; }
-  .ah p { margin: .3rem 0 .7rem; max-width: 78ch; }
-  .ah a.btn, .ah button { min-height: 44px; }
-  .ah a.btn-primary { text-decoration: none; }
-  .ah-num { flex: none; width: 30px; height: 30px; border-radius: 50%; background: var(--grad); color: var(--accent-ink); display: inline-grid; place-items: center; font-size: .92rem; font-weight: 700; }
-  .ah-row { display: flex; flex-wrap: wrap; gap: .6rem; margin: .8rem 0 .3rem; }
-  .ah-two { display: grid; grid-template-columns: 1fr 1fr; gap: .9rem; }
-  .ah-box { border: 1px solid var(--border); border-radius: 8px; padding: .9rem 1rem; background: var(--col); }
-  .ah-box h3 { margin-top: 0; }
-  .ah-steps { list-style: none; margin: .6rem 0 0; padding: 0; counter-reset: s; }
-  .ah-steps li { counter-increment: s; position: relative; padding: .1rem 0 .9rem 2.5rem; }
-  .ah-steps li::before { content: counter(s); position: absolute; left: 0; top: 0; width: 27px; height: 27px; border-radius: 50%; border: 2px solid var(--accent); color: var(--accent); display: grid; place-items: center; font-weight: 700; font-size: .85rem; }
-  .ah-steps b { color: var(--heading); }
-  .ah-tasks { display: flex; flex-wrap: wrap; gap: .5rem; margin: .4rem 0 1rem; }
-  .ah-tasks button.on { border-color: var(--accent); background: var(--accent-soft); color: var(--heading); box-shadow: inset 0 0 0 1px var(--accent); }
-  .ah-fields { display: grid; grid-template-columns: 1fr 1fr; gap: .8rem; }
-  .ah-fields label { font-size: .86rem; font-weight: 600; color: var(--heading); display: block; }
+  .ah { max-width: 1120px; padding-bottom: 5rem; }
+  .ah p, .ah li { font-size: 1rem; line-height: 1.6; }
+  .ah p { margin: 0 0 .9rem; max-width: 66ch; }
+  .ah a.btn, .ah button { min-height: 46px; }
+  .ah a.btn { text-decoration: none; }
+  .ah .muted { color: var(--muted); }
+  .ah :focus-visible { outline: 3px solid var(--accent-bright); outline-offset: 2px; }
+  .ah > section { margin-bottom: 4rem; scroll-margin-top: 90px; }
+  .ah-h { font-size: 1.6rem; line-height: 1.2; font-weight: 700; color: var(--heading); margin: 0 0 .5rem; letter-spacing: -.015em; text-wrap: balance; }
+  .ah h3 { margin: 0 0 .35rem; font-size: 1.08rem; color: var(--heading); }
+  .ah-row { display: flex; flex-wrap: wrap; gap: .7rem; align-items: center; }
+
+  /* the top: a storefront at night, with one pane showing how a chat goes */
+  .ah-top { position: relative; overflow: hidden; border-radius: 18px; background: linear-gradient(160deg, #0b1016, #0f2c38 62%, #14566b); color: #cfe3ea; display: grid; grid-template-columns: 1.02fr 1fr; gap: 3rem; padding: 3.4rem 3rem; align-items: center; }
+  .ah-top::before { content: ''; position: absolute; inset: 0; background: linear-gradient(90deg, rgba(160,220,235,.13) 2px, transparent 2px) 0 0 / 25% 100%, linear-gradient(rgba(160,220,235,.13) 2px, transparent 2px) 0 34% / 100% 66%; }
+  .ah-top::after { content: ''; position: absolute; top: -30%; bottom: -30%; width: 34%; left: 0; background: linear-gradient(90deg, transparent, rgba(150,230,245,.15), transparent); transform: translateX(-130%) rotate(14deg); animation: ah-light 11s ease-in-out infinite; }
+  @keyframes ah-light { 0%, 25% { transform: translateX(-130%) rotate(14deg); } 80%, 100% { transform: translateX(420%) rotate(14deg); } }
+  .ah-top > * { position: relative; z-index: 1; min-width: 0; }
+  .ah-top h2 { display: block; font-size: 2.45rem; line-height: 1.1; letter-spacing: -.025em; color: #fff; margin: 0 0 1rem; font-weight: 700; text-wrap: balance; }
+  .ah-top p { color: #cfe3ea; font-size: 1.08rem; margin-bottom: 1.6rem; }
+  .ah-top .btn:not(.btn-primary) { background: rgba(255,255,255,.08); color: #fff; border-color: rgba(255,255,255,.28); }
+
+  .ah-demo { background: #fff; color: #1a2730; border-radius: 14px; padding: 1.1rem; box-shadow: 0 24px 60px rgba(0,0,0,.4); font-size: .93rem; line-height: 1.45; min-height: 312px; display: flex; flex-direction: column; gap: .7rem; }
+  .ah-demo > * { animation: ah-in .5s cubic-bezier(.2,.8,.3,1) both; }
+  .ah-demo .f { display: flex; flex-wrap: wrap; gap: .4rem; justify-content: flex-end; animation-delay: .5s; }
+  .ah-demo .f span { background: #eef2f5; border: 1px solid #dbe3e8; border-radius: 8px; padding: .3rem .6rem; font-size: .82rem; }
+  .ah-demo .q { align-self: flex-end; max-width: 88%; background: #dff3f7; border-radius: 14px 14px 4px 14px; padding: .65rem .85rem; animation-delay: 1.3s; }
+  .ah-demo .a { align-self: flex-start; max-width: 94%; background: #f4f6f8; border-radius: 14px 14px 14px 4px; padding: .75rem .9rem; animation-delay: 2.5s; }
+  .ah-demo .a b { color: #0b1016; }
+  .ah-demo .a ul { margin: .4rem 0 0; padding-left: 1.1rem; } .ah-demo .a li { font-size: .9rem; line-height: 1.45; }
+  .ah-demo .n { margin: auto 0 0; color: #5b6c76; font-size: .8rem; animation-delay: 3.3s; }
+  @keyframes ah-in { from { opacity: 0; transform: translateY(14px); } }
+
+  /* the Hub checks for you */
+  .ah-hub { display: grid; grid-template-columns: 1fr 1fr; gap: 1.2rem; margin-top: 1.5rem; }
+  .ah-hub > div { background: var(--surface); border: 1px solid var(--border); border-radius: 14px; padding: 1.6rem 1.7rem; }
+  .ah-hub ol { margin: .8rem 0 1.2rem; padding-left: 1.25rem; } .ah-hub li { margin: .45rem 0; }
+
+  /* the guide */
+  .ah-g { background: var(--surface); border: 1px solid var(--border); border-radius: 18px; box-shadow: 0 10px 34px rgba(11,16,22,.07); margin-top: 1.5rem; }
+  .ah-steps { display: grid; grid-template-columns: repeat(4, 1fr); list-style: none; margin: 0; padding: 0; border-bottom: 1px solid var(--border); }
+  .ah .ah-steps button { width: 100%; min-height: 62px; display: flex; align-items: center; justify-content: center; gap: .6rem; background: none; border: 0; border-bottom: 3px solid transparent; border-radius: 0; color: var(--muted); font-weight: 600; font-size: .95rem; padding: .5rem; transition: color .2s, border-color .2s; }
+  .ah-steps button i { font-style: normal; flex: none; width: 28px; height: 28px; border-radius: 50%; display: grid; place-items: center; border: 2px solid var(--border-strong); font-size: .85rem; font-weight: 700; transition: all .25s; }
+  .ah-steps button.on { color: var(--heading); border-color: var(--accent); }
+  .ah-steps button.on i { background: var(--grad); border-color: transparent; color: var(--accent-ink); }
+  .ah-steps button.did i { background: var(--accent-soft); border-color: var(--accent); color: var(--accent); }
+  .ah-steps button:disabled { cursor: default; opacity: .65; }
+  .ah-pane { padding: 2.2rem 2.4rem 2.4rem; animation: ah-pane .35s cubic-bezier(.2,.8,.3,1); outline: none; }
+  @keyframes ah-pane { from { opacity: 0; transform: translateX(18px); } }
+  .ah-pane > h3 { font-size: 1.35rem; letter-spacing: -.01em; margin-bottom: .4rem; }
+  .ah-foot { display: flex; justify-content: space-between; gap: .8rem; flex-wrap: wrap; margin-top: 2rem; }
+
+  .ah-pick { display: grid; grid-template-columns: repeat(3, 1fr); gap: 1rem; margin-top: 1.4rem; }
+  .ah .ah-pick button { display: flex; flex-direction: column; justify-content: flex-start; align-items: flex-start; text-align: left; white-space: normal; background: var(--surface); border: 1px solid var(--border-strong); border-radius: 14px; padding: 1.2rem; min-height: 0; transition: transform .2s, border-color .2s, box-shadow .2s; }
+  .ah-pick button:hover { transform: translateY(-3px); border-color: var(--accent); box-shadow: 0 10px 24px rgba(31,143,176,.16); }
+  .ah-pick svg { width: 30px; height: 30px; color: var(--accent); display: block; margin-bottom: .8rem; }
+  .ah-pick b { display: block; font-size: 1.04rem; color: var(--heading); margin-bottom: .25rem; }
+  .ah-pick span { display: block; color: var(--muted); font-size: .92rem; line-height: 1.45; font-weight: 500; }
+
+  .ah-fields { display: grid; grid-template-columns: 1fr 1fr; gap: 1.2rem; margin-top: 1.2rem; }
+  .ah-fields label { font-size: .95rem; font-weight: 600; color: var(--heading); display: block; margin: 0; }
   .ah-fields .wide { grid-column: 1 / -1; }
-  .ah-fields input, .ah-fields select, .ah-fields textarea { margin-top: .3rem; min-height: 42px; font-weight: 500; font-size: 1rem; }
-  .ah-out { white-space: pre-wrap; overflow-wrap: anywhere; font: inherit; font-size: .93rem; line-height: 1.55; border: 1px solid var(--border-strong); border-left: 4px solid var(--accent); border-radius: 8px; background: var(--surface); color: var(--text); padding: .9rem 1rem; margin: .4rem 0; user-select: all; }
-  .ah-attach { background: var(--warn-soft); border-radius: 8px; padding: .7rem .9rem; font-size: .92rem; margin: .8rem 0; }
-  .ah-chat { border: 1px solid var(--border-strong); border-radius: 16px; background: var(--surface); padding: .8rem; max-width: 560px; margin: .8rem 0 1.2rem; }
-  .ah-chat .ah-fl { display: flex; flex-wrap: wrap; gap: .4rem; margin-bottom: .6rem; }
-  .ah-chat .ah-fl span { border: 1px solid var(--border); background: var(--col); border-radius: 8px; padding: .35rem .6rem; font-size: .8rem; }
-  .ah-chat .msg { color: var(--muted); font-size: .9rem; min-height: 2.4rem; }
-  .ah-chat .ah-bar { display: flex; justify-content: space-between; }
-  .ah-chat .ah-k { width: 34px; height: 34px; border-radius: 50%; display: grid; place-items: center; border: 1px solid var(--border-strong); font-weight: 700; }
-  .ah-chat .ah-k.go { background: var(--accent); color: #fff; border: none; }
-  .ah-chat .ah-t { display: flex; align-items: center; gap: .45rem; font-size: .8rem; color: var(--heading); font-weight: 600; }
-  .ah details { border-top: 1px solid var(--border); padding: .75rem 0; }
-  .ah details summary { cursor: pointer; font-weight: 600; color: var(--heading); font-size: .95rem; }
-  .ah details p { margin: .5rem 0 0; }
-  .ah table td, .ah table th { white-space: normal; vertical-align: top; font-size: .92rem; }
-  @media (max-width: 700px) {
-    .ah-two, .ah-fields { grid-template-columns: 1fr; }
-    .ah .panel { padding: 1rem; }
-    .ah-row .btn, .ah-row button { flex: 1 1 100%; justify-content: center; }
-    .ah { padding-bottom: 90px; }
+  .ah-fields input, .ah-fields select, .ah-fields textarea { display: block; width: 100%; margin-top: .4rem; min-height: 46px; font-weight: 500; font-size: 1rem; }
+  .ah-tip { background: var(--accent-soft); border-radius: 10px; padding: .85rem 1.05rem; margin: 1.2rem 0 0; font-size: .96rem; line-height: 1.5; }
+
+  .ah-do { display: grid; grid-template-columns: 1fr 1fr; gap: 2.4rem; margin-top: 1.4rem; }
+  .ah-do > div { min-width: 0; }
+  .ah-tick { list-style: none; margin: .5rem 0 0; padding: 0; }
+  .ah-tick li { border-top: 1px solid var(--border); } .ah-tick li:last-child { border-bottom: 1px solid var(--border); }
+  .ah-tick label { display: flex; gap: .8rem; align-items: flex-start; padding: .8rem 0; cursor: pointer; font-weight: 600; color: var(--heading); margin: 0; font-size: 1rem; }
+  .ah-tick label.btn { display: inline-flex; padding: .5rem .9rem; font-size: .9rem; align-items: center; }
+  .ah-tick input { width: 22px; height: 22px; flex: none; margin: .1rem 0 0; accent-color: var(--accent); min-height: 0; }
+  .ah-tick small { display: block; font-weight: 500; color: var(--muted); font-size: .9rem; line-height: 1.45; }
+  .ah-tick .more { padding: 0 0 .9rem 2.4rem; }
+  .ah-tick .more p { font-size: .95rem; margin-bottom: .5rem; }
+  .ah-out { white-space: pre-wrap; overflow-wrap: anywhere; font-size: .97rem; line-height: 1.6; border-radius: 14px 14px 4px 14px; background: var(--accent-soft); color: var(--text); padding: 1.1rem 1.2rem; margin: .5rem 0 1.2rem; user-select: all; max-height: 330px; overflow: auto; }
+  .ah-blank { background: var(--warn-soft); color: var(--warn); border-radius: 4px; padding: 0 .2em; }
+
+  .ah-num { counter-reset: s; list-style: none; margin: .8rem 0 0; padding: 0; }
+  .ah-num > li { counter-increment: s; position: relative; padding: 0 0 1.15rem 2.9rem; }
+  .ah-num > li::before { content: counter(s); position: absolute; left: 0; top: -.1rem; width: 30px; height: 30px; border-radius: 50%; background: var(--accent-soft); color: var(--accent); display: grid; place-items: center; font-weight: 700; font-size: .9rem; }
+  .ah-num > li:not(:last-child)::after { content: ''; position: absolute; left: 14px; top: 34px; bottom: 4px; width: 2px; background: var(--border); }
+  .ah-num b { color: var(--heading); }
+
+  .ah-box { border: 1px solid var(--border-strong); border-radius: 18px; background: var(--surface); padding: 1rem; margin-top: .6rem; box-shadow: 0 8px 22px rgba(11,16,22,.07); }
+  .ah-box .fl { display: flex; flex-wrap: wrap; gap: .4rem; margin-bottom: .7rem; } .ah-box .fl span { border: 1px solid var(--border); background: var(--col); border-radius: 8px; padding: .35rem .6rem; font-size: .84rem; }
+  .ah-box .tx { color: var(--muted); min-height: 3rem; font-size: .95rem; }
+  .ah-box .bar { display: flex; justify-content: space-between; } .ah-box .bar span { display: flex; align-items: center; gap: .5rem; font-size: .86rem; font-weight: 600; color: var(--heading); }
+  .ah-box .k { width: 36px; height: 36px; border-radius: 50%; display: grid; place-items: center; border: 1px solid var(--border-strong); font-style: normal; font-weight: 700; } .ah-box .k.go { background: var(--accent); color: #fff; border: 0; }
+  .ah-box .k { animation: ah-ring 2.8s ease-out infinite; } .ah-box .k.go { animation-delay: 1.4s; }
+  @keyframes ah-ring { 0% { box-shadow: 0 0 0 0 rgba(54,197,214,.55); } 45%, 100% { box-shadow: 0 0 0 13px rgba(54,197,214,0); } }
+
+  .ah-words { display: grid; grid-template-columns: repeat(3, 1fr); gap: 1rem; margin: 1rem 0 2rem; }
+  .ah-words > div { border-radius: 12px; padding: 1.1rem 1.2rem; background: var(--accent-soft); } .ah-words p { margin: 0; font-size: .95rem; }
+  .ah-words .stop { background: var(--danger-soft); } .ah-words .stop h3 { color: var(--danger); } .ah-words .fix { background: var(--warn-soft); } .ah-words .fix h3 { color: var(--warn); } .ah-words .conf h3 { color: var(--accent); }
+  .ah-next { display: grid; gap: .6rem; margin-top: .8rem; }
+  .ah .ah-next button { display: flex; justify-content: space-between; align-items: center; gap: 1rem; text-align: left; white-space: normal; width: 100%; font-weight: 500; font-size: .97rem; padding: .75rem 1rem; border-radius: 12px; line-height: 1.45; }
+  .ah-next button span { color: var(--accent); font-weight: 700; flex: none; font-size: .9rem; }
+
+  .ah-set { background: var(--surface); border: 1px solid var(--border); border-radius: 14px; padding: .4rem 1.7rem 1rem; margin-top: 1.2rem; }
+  .ah-set .ah-tick li:first-child { border-top: 0; } .ah-set .ah-tick li:last-child { border-bottom: 0; }
+  .ah-set li.ok label { color: var(--muted); } .ah-set li.ok .more { display: none; }
+  .ah-rules { display: grid; grid-template-columns: 1fr 1fr; gap: 3rem; margin-top: 1rem; } .ah-rules ul { margin: 0; padding-left: 1.2rem; } .ah-rules li { margin: .45rem 0; }
+  .ah details { border-top: 1px solid var(--border); } .ah details:last-of-type { border-bottom: 1px solid var(--border); }
+  .ah summary { cursor: pointer; font-weight: 600; color: var(--heading); font-size: 1.02rem; padding: 1rem 0; } .ah details p { padding-bottom: .4rem; }
+  .ah details[open] p { animation: ah-in .3s both; }
+
+  @media (max-width: 900px) {
+    .ah-top { grid-template-columns: 1fr; padding: 2.2rem 1.5rem; gap: 2rem; } .ah-top h2 { font-size: 1.95rem; }
+    .ah-pick { grid-template-columns: 1fr 1fr; } .ah-do { grid-template-columns: 1fr; gap: 1.8rem; }
+  }
+  @media (max-width: 640px) {
+    .ah { padding-bottom: 110px; } .ah > section { margin-bottom: 3rem; } .ah-h { font-size: 1.4rem; }
+    .ah-hub, .ah-fields, .ah-words, .ah-rules { grid-template-columns: 1fr; } .ah-rules { gap: 1.5rem; }
+    .ah-pick { grid-template-columns: 1fr; gap: .7rem; } .ah .ah-pick button { display: grid; grid-template-columns: 34px 1fr; column-gap: .9rem; padding: 1rem; } .ah-pick svg { grid-row: 1 / 3; margin: .1rem 0 0; }
+    .ah-pane { padding: 1.5rem 1.15rem; } .ah-hub > div { padding: 1.3rem; } .ah-set { padding: .2rem 1.1rem .8rem; }
+    .ah .ah-steps button { flex-direction: column; gap: .25rem; font-size: .76rem; padding: .6rem .1rem; }
+    .ah-pane .ah-row .btn, .ah-pane .ah-row button, .ah-top .btn { flex: 1 1 100%; justify-content: center; text-align: center; }
+    .ah-tick .more { padding-left: 0; }
   }
 </style>
 </head>
@@ -79,7 +156,7 @@
   <header class="topbar">
     <div class="title-wrap">
       <button id="railToggle" class="rail-toggle" type="button" title="Hide / show the side menu" aria-label="Hide or show the side menu"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 6h16M4 12h16M4 18h16"/></svg></button>
-      <h1 class="page-title">AI Help <small>How to use Claude or ChatGPT for ABCO work</small></h1>
+      <h1 class="page-title">AI Help <small>Claude and ChatGPT for ABCO work, step by step</small></h1>
     </div>
     <div class="topbar-actions">
       <button id="meChip" class="me-chip" title="Your account"></button>
@@ -87,159 +164,175 @@
   </header>
 
   <main class="container ah">
-    <section class="panel">
-      <h2>Never used this before? Start here</h2>
-      <p>Claude and ChatGPT are websites where you type a question, attach files and get an answer in plain English. At ABCO we use them to help check drawings, takeoffs, vendor quotes, prices and proposals, and to write first drafts.</p>
-      <p>You do three things: <b>attach the files</b>, <b>paste a message</b>, and <b>check the answer</b>. This page gives you the message.</p>
-      <div class="ah-row">
-        <a class="btn btn-primary" href="https://claude.ai/new" target="_blank" rel="noopener">Open Claude ↗</a>
-        <a class="btn" href="https://chatgpt.com/" target="_blank" rel="noopener">Open ChatGPT ↗</a>
+    <section class="ah-top">
+      <div>
+        <h2>Let AI look first. You decide.</h2>
+        <p>Claude and ChatGPT read files and answer in plain English. They can check a takeoff, a quote or a proposal, and write a first draft. You don't need to know anything about AI. Pick a job below and follow the steps.</p>
+        <div class="ah-row"><a class="btn btn-primary" href="#guide">Start the steps</a><a class="btn" href="#setup">First time? Set up once</a></div>
       </div>
-      <p class="muted small">Each opens the full website in a new tab. This page stays open, so you can come back to it.</p>
-      <h3>Which one should I use?</h3>
-      <p><b>Use Claude for anything with drawings.</b> It can look at the pictures in a PDF of 100 pages or fewer. ChatGPT may read only the words in a PDF and miss the drawing. ChatGPT is fine for writing, such as an email, an RFI or a daily report.</p>
-    </section>
-
-    <section class="panel">
-      <h2><span class="ah-num">1</span> Get ready (only once)</h2>
-      <ol class="ah-steps">
-        <li><b>Sign in.</b> Open Claude or ChatGPT with a button above and sign in with your ABCO work email. If you have no account, ask a Hub admin which one to use.</li>
-        <li><b>Turn off training on your chats.</b> Our prices and customer drawings are private.<br />
-          <b>Claude:</b> click your name, then Settings, then Privacy, and turn off the switch about helping improve the AI models.<br />
-          <b>ChatGPT:</b> click your profile picture, then Settings, then Data controls, and turn off “Improve the model for everyone”.<br />
-          <span class="muted">If you don't see the switch, a company account may not have one. Ask a Hub admin.</span></li>
-        <li><b>Save the ABCO Bid Master File to your computer.</b> It holds ABCO's checking rules. You attach it to every bid chat.
-          <div id="mf"><p class="muted">Looking for the file…</p></div></li>
-      </ol>
-    </section>
-
-    <section class="panel" id="make">
-      <h2><span class="ah-num">2</span> Make your message</h2>
-      <p>Pick what you need and fill in what you know. If you don't know something, leave it empty and the AI will be told to ask you.</p>
-      <div class="ah-tasks" id="tasks" role="group" aria-label="What do you need?"></div>
-      <div class="ah-fields" id="fields"></div>
-      <div class="ah-attach" id="attach"></div>
-      <h3>Your message</h3>
-      <div class="ah-out" id="out" tabindex="0"></div>
-      <div class="ah-row">
-        <a class="btn btn-primary" data-go href="https://claude.ai/new" target="_blank" rel="noopener">Copy message and open Claude ↗</a>
-        <a class="btn" data-go href="https://chatgpt.com/" target="_blank" rel="noopener">Copy message and open ChatGPT ↗</a>
-        <button type="button" id="copy">Copy message only</button>
-      </div>
-      <p class="muted small">Nothing you type here is saved or sent. The message is only copied, and you paste it yourself.</p>
-    </section>
-
-    <section class="panel">
-      <h2><span class="ah-num">3</span> Attach, paste, send</h2>
-      <p>Both websites have a box like this one. The buttons may sit in a slightly different place.</p>
-      <div class="ah-chat" role="img" aria-label="Example of the message box: files on top, your message in the middle, a plus button on the left and a send button on the right">
-        <div class="ah-fl"><span>📄 ABCO Bid Master File.pdf</span><span>📄 Your drawings.pdf</span></div>
-        <div class="msg">Follow the ABCO bid master file. Check this takeoff against the drawings…</div>
-        <div class="ah-bar"><span class="ah-t"><span class="ah-k">+</span> Attach files</span><span class="ah-t">Send <span class="ah-k go">↑</span></span></div>
-      </div>
-      <ol class="ah-steps">
-        <li><b>Start a new chat.</b> Use one chat for each job, so jobs don't get mixed up.</li>
-        <li><b>Attach the files.</b> Click the <b>+</b> next to the message box, choose the option to add files, and pick the Bid Master File and your job files. You can also drag files into the box.</li>
-        <li><b>Paste your message.</b> Click inside the box and press <b>Ctrl + V</b> (on a Mac, <b>Command + V</b>). On a phone, press and hold in the box, then tap Paste.</li>
-        <li><b>Wait for the files to finish loading, then send.</b> Click the arrow. A big drawing set can take a few minutes.</li>
-        <li><b>Answer its questions.</b> If it asks for something, type the answer in the same chat. If you don't know, type “I don't know, leave it open”.</li>
-      </ol>
-      <h3>Before you attach drawings</h3>
-      <ul>
-        <li>Send only the glazing sheets: plans, elevations, door and window schedules, details and glazing specs. Keep each PDF to 100 pages or fewer.</li>
-        <li>For a Google Sheet, choose File, then Download, then Microsoft Excel, and attach that file.</li>
-        <li>Claude takes up to 20 files in one chat.</li>
-      </ul>
-    </section>
-
-    <section class="panel">
-      <h2><span class="ah-num">4</span> Check the answer</h2>
-      <p>With the Bid Master File attached, you should get one line first: <b>Ready for review</b>, <b>Fix first</b> or <b>Cannot tell yet</b>. Then a list of problems with these words:</p>
-      <div class="table-wrap"><table><thead><tr><th>Word</th><th>What it means</th><th>What you do</th></tr></thead><tbody>
-        <tr><td><b>Stop</b></td><td>It changes the price, misses work, or shows private information to a customer.</td><td>Don't send anything. Fix it first.</td></tr>
-        <tr><td><b>Fix</b></td><td>Something is wrong or doesn't match.</td><td>Correct it before it goes out.</td></tr>
-        <tr><td><b>Confirm</b></td><td>It may be right, but the AI isn't sure.</td><td>Look at the drawing or quote yourself.</td></tr>
-      </tbody></table></div>
-      <ol class="ah-steps" style="margin-top:1rem">
-        <li><b>Open the page it names</b> and look for yourself. The AI can misread a drawing.</li>
-        <li><b>Fix the file</b>, attach the new version in the same chat and type: “Here is the corrected file. Recheck it and tell me what is fixed, what is still open and what is new.”</li>
-        <li><b>Have a person check quantities, math and terms</b> before anything goes to a customer.</li>
-      </ol>
-      <div class="ah-two">
-        <div class="ah-box"><h3>Always</h3><ul><li>Use your ABCO work account for ABCO files, never a personal one.</li><li>Ask where a number came from.</li><li>Save the final file in the project's folder in the Hub.</li></ul></div>
-        <div class="ah-box"><h3>Never</h3><ul><li>Send a customer an AI answer nobody has checked.</li><li>Use a price the AI found online as a vendor quote.</li><li>Paste passwords, bank details or personal information.</li></ul></div>
+      <div class="ah-demo" role="img" aria-label="Example of a chat. You attach the Bid Master File and a takeoff, and ask for a check. The AI answers: Fix first. SF2 is counted 3 times, the plan shows 4.">
+        <div class="f"><span>📄 ABCO Bid Master File</span><span>📄 Takeoff</span><span>📄 Drawings</span></div>
+        <div class="q">Check this takeoff against the drawings.</div>
+        <div class="a"><b>Fix first.</b> One opening is missing.<ul><li>Sheet A-5: SF2 is counted 3 times. The plan and the schedule show 4.</li></ul></div>
+        <p class="n">Made-up example</p>
       </div>
     </section>
 
-    <section class="panel">
-      <h2>If something goes wrong</h2>
+    <section id="hub">
+      <h2 class="ah-h">The Hub can check these for you</h2>
+      <p>Two checks are built into Estimation. You don't need an account, and there is nothing to copy or paste.</p>
+      <div class="ah-hub">
+        <div><h3>Proposal</h3>
+          <ol><li>Open the bid in Estimation.</li><li>Under Files, upload the PDF with the word <b>Proposal</b> in its name.</li><li>The Hub finds it by itself and puts it in line for Claude.</li><li>Read what it found under <b>Proposal check</b> on the bid.</li></ol>
+          <a class="btn" href="estimation.html">Open Estimation</a></div>
+        <div><h3>Takeoff</h3>
+          <ol><li>Open the bid in Estimation.</li><li>Under Files, upload the PDF with the word <b>Takeoff</b> in its name.</li><li>Press <b>Check takeoff with Claude</b>.</li><li>Read what it found under <b>Takeoff check</b> on the bid.</li></ol>
+          <a class="btn" href="estimation.html">Open Estimation</a></div>
+      </div>
+      <p class="muted" style="margin-top:1.1rem">Checks run on weekdays, three times a day, so the answer can take a few hours. It also comes by email. Fixed something? Upload the new PDF. A proposal is checked again by itself. For a takeoff, press the button again. Need an answer now? Use the steps below.</p>
+    </section>
+
+    <section id="guide">
+      <h2 class="ah-h">Do it yourself, step by step</h2>
+      <p>This writes the message for you. You copy it, attach your files and send.</p>
+      <div class="ah-g">
+        <ol class="ah-steps" id="steps"></ol>
+        <div class="ah-pane" id="pane" tabindex="-1"></div>
+      </div>
+    </section>
+
+    <section id="setup">
+      <h2 class="ah-h">Set up once</h2>
+      <p>Tick each one when it's done. This device remembers.</p>
+      <div class="ah-set"><ul class="ah-tick" id="set"></ul></div>
+    </section>
+
+    <section>
+      <h2 class="ah-h">Keep ABCO safe</h2>
+      <div class="ah-rules">
+        <div><h3>Always</h3><ul><li>Use your ABCO work account for ABCO files.</li><li>Start a new chat for each job, so jobs don't get mixed up.</li><li>Have a person check quantities, math and terms before anything goes to a customer.</li><li>Save the final file on the bid or project in the Hub.</li></ul></div>
+        <div><h3>Never</h3><ul><li>Send a customer an AI answer nobody has checked.</li><li>Send the Bid Master File to anyone outside ABCO.</li><li>Use a price the AI found online as a vendor quote.</li><li>Paste passwords, bank details or personal information.</li></ul></div>
+      </div>
+    </section>
+
+    <section id="trouble">
+      <h2 class="ah-h">If something goes wrong</h2>
+      <div style="margin-top:1rem">
       <details><summary>The new tab did not open</summary><p>Your browser may have blocked it. Type claude.ai or chatgpt.com at the top of a new tab, then paste your message there.</p></details>
-      <details><summary>Nothing happens when I paste</summary><p>Click inside the message box first, then press Ctrl + V. If it is still empty, come back here, press “Copy message only” and try again.</p></details>
-      <details><summary>It won't take my file</summary><p>The PDF may be too big. Save only the glazing sheets as a new PDF. In your PDF program or in Chrome, choose Print, type the page numbers and pick “Save as PDF”.</p></details>
+      <details><summary>Nothing happens when I paste</summary><p>Click inside the message box first, then press Ctrl + V (Command + V on a Mac). Still empty? Come back here, press “Copy message only” and try again.</p></details>
+      <details><summary>It won't take my file</summary><p>The PDF may be too big or have too many pages. Save only the glazing sheets as a new PDF: open it in Chrome, choose Print, type the page numbers and pick “Save as PDF”.</p></details>
       <details><summary>It says it cannot see the drawings</summary><p>Use Claude, and keep the PDF to 100 pages or fewer. You can also attach a screenshot of the one elevation or schedule you are asking about.</p></details>
-      <details><summary>It says I reached a limit</summary><p>Free accounts allow only a few files and messages. Wait until the time it shows, or ask a Hub admin about a company account.</p></details>
-      <details><summary>The answer looks wrong</summary><p>Type: “Show me the sheet number and how you got this number.” If it still looks wrong, trust the drawing and ask an estimator.</p></details>
-      <details><summary>What about Robo Amir?</summary><p>Robo Amir, the robot in the corner, knows the Hub: tasks, bids, due dates and projects. Use him for those. Use Claude or ChatGPT to read job files and write drafts.</p></details>
+      <details><summary>It says I reached a limit</summary><p>Each account allows only so many messages. Wait until the time it shows, or ask a Hub admin about a company account.</p></details>
+      <details><summary>The answer looks wrong</summary><p>Ask it: “Show me the sheet number and how you got this number.” If it still looks wrong, trust the drawing and ask an estimator.</p></details>
+      <details><summary>The Hub check found nothing on my bid</summary><p>Look at the file name. It must be a PDF with the word Proposal or Takeoff in the name, uploaded on that bid under Files. Then press “Check now” or “Check takeoff with Claude”.</p></details>
+      <details><summary>What is Robo Amir for?</summary><p>Robo Amir, the robot in the corner, knows the Hub: tasks, bids, due dates and projects. Ask him about those. Use Claude or ChatGPT to read job files and write drafts.</p></details>
+      </div>
     </section>
   </main>
 
   <script src="config.js?v=21"></script>
-  <script src="app.js?v=27"></script>
-  <script src="assistant.js?v=28" defer></script>
+  <script src="app.js?v=31"></script>
+  <script src="assistant.js?v=29" defer></script>
   <script>
   (() => {
     const A = ABCO, $ = A.$, $$ = A.$$, esc = A.esc;
     if (!A.initPage()) return;
+    const keep = (k, v) => { try { if (v === undefined) return JSON.parse(localStorage.getItem(k) || '{}'); localStorage.setItem(k, JSON.stringify(v)); } catch (e) { return {}; } };
 
-    /* ---------- the messages: same wording as page 2 of the ABCO Bid Master File ---------- */
-    const START = 'Follow the ABCO bid master file. ';
+    /* ---------- the messages: same wording as page 2 of the ABCO Bid Master File, change both together ---------- */
+    const START = 'Follow the ABCO bid master file. ', ASK = '[not known, ask me]', RULE = 'use the ABCO rule in the bid master file';
+    const MF = ['ABCO Bid Master File', 'ABCO\'s checking rules. Always attach it.'], DR = ['Drawings', 'Only the glazing sheets, 100 pages or fewer'], TK = ['Takeoff', 'PDF or Excel'], PS = ['Pricing sheet', 'From Google Sheets: File, Download, Microsoft Excel'], VQ = ['Vendor quotes', 'PDF'], PR = ['Proposal', 'PDF'];
     const proj = ['project', 'Project name'];
     const CHECKS = {
-      'Everything': START + 'Check all the attached files against each other and tell me what is wrong.',
-      'A takeoff': START + 'Check this takeoff against the drawings.',
-      'A vendor quote': START + 'Check this vendor quote against our takeoff.',
-      'A pricing sheet': START + 'Check this pricing sheet.',
-      'A proposal': START + 'Check this proposal before it goes to the customer.',
+      'Everything together': ['Check all the attached files against each other and tell me what is wrong.', [DR, TK, VQ, PS, PR]],
+      'A takeoff': ['Check this takeoff against the drawings.', [TK, DR]],
+      'A vendor quote': ['Check this vendor quote against our takeoff.', [['Vendor quote', 'PDF'], TK, DR]],
+      'A pricing sheet': ['Check this pricing sheet.', [PS, TK, VQ]],
+      'A proposal': ['Check this proposal before it goes to the customer.', [PR, TK, PS, DR]],
     };
+    const ic = d => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${d}</svg>`;
     const TASKS = [
-      { name: 'Check my files', attach: 'the Bid Master File and the files you want checked (drawings, takeoff, vendor quote, pricing sheet or proposal)',
-        fields: [['what', 'What should it check?', Object.keys(CHECKS)]], text: v => CHECKS[v.what] },
-      { name: 'Do a takeoff', attach: 'the Bid Master File and the glazing drawings',
-        fields: [proj, ['scope', 'What to count', '', 'Exterior storefront, doors…'], ['rev', 'Drawing date or revision'], ['waste', 'Waste %']],
+      { id: 'check', name: 'Check my files', sub: 'Find mistakes in a takeoff, quote, pricing sheet or proposal', icon: '<rect x="4" y="3" width="16" height="18" rx="2"/><path d="m8.5 12.5 2.5 2.5 4.5-5.5"/>',
+        files: v => CHECKS[v.what][1], fields: [['what', 'What should it check?', Object.keys(CHECKS)]], text: v => START + CHECKS[v.what][0] },
+      { id: 'takeoff', name: 'Do a takeoff', sub: 'Count and size the glass, frames and doors on the drawings', icon: '<rect x="3" y="4" width="18" height="16" rx="1"/><path d="M9 4v16M15 4v16M3 10h18"/>',
+        files: () => [DR], fields: [proj, ['scope', 'What should it count?', '', 'Exterior storefront, doors…'], ['rev', 'Drawing date or revision', '', 'It is on the title block'], ['waste', 'Waste %']],
         text: v => `${START}Do a glazing takeoff for ${v.project} from the attached drawings.\nScope: ${v.scope}. Drawing date or revision: ${v.rev}.\nList each mark with sheet, quantity, width, height, square feet, frame, finish, glass, door and hardware, and show how you calculated it. Show net quantities first, then add waste as a separate line. Waste %: ${v.waste}. Ask me about anything missing. Do not guess.` },
-      { name: 'Price a takeoff', attach: 'the Bid Master File, the checked takeoff and the vendor quotes',
-        fields: [proj, ['rates', 'Your rates', 'area', 'Frame per linear foot, glass per square foot, doors, hardware, labor, freight, lifts, engineering'], ['incl', 'Do these rates include tax?', ['', 'Yes', 'No']], ['sell', 'Markup %, or overhead % and profit %'], ['tax', 'Sales tax: state and rate, or exempt']],
-        text: v => `${START}Price the attached takeoff for ${v.project}.\nUse only the attached vendor quotes and these rates: ${v.rates}. These rates include tax: ${v.incl}.\nSelling price (markup, or overhead and profit): ${v.sell}. Sales tax: ${v.tax}.\nShow every line, its source and the total. Flag every missing rate and do not fill it in yourself.` },
-      { name: 'Write an RFI, change order or daily report', attach: 'the Bid Master File and any drawings, photos or emails that help',
+      { id: 'drawings', name: 'Compare old and new drawings', sub: 'See what an addendum or revision changed for us', icon: '<rect x="3" y="3" width="12" height="14" rx="1.5"/><path d="M19 7v12a2 2 0 0 1-2 2H8"/><path d="M6.5 8h5M6.5 12h3"/>',
+        files: () => [['Old drawings', DR[1]], ['New drawings or addendum', DR[1]], ['Takeoff', 'If you have one']], fields: [proj, ['old', 'Date of the old set'], ['new', 'Date of the new set or addendum number']],
+        text: v => `${START}Compare the old and new drawings for ${v.project}. Old set: ${v.old}. New set or addendum: ${v.new}.\nList every change that affects our glazing: sheet, mark, what it was, what it is now, and the change in quantity or size. Tell me which lines of our takeoff must change. Say which sheets you could not compare.` },
+      { id: 'quotes', name: 'Compare vendor quotes', sub: 'Put two or more quotes side by side on the same scope', icon: '<path d="M12 4v16M7 20h10M5 7h14"/><path d="m5 7-2.5 6h5zM19 7l-2.5 6h5z"/>',
+        files: () => [VQ, TK, DR], fields: [proj, ['matters', 'What matters most?', '', 'Price, lead time, finish…']],
+        text: v => `${START}Compare the attached vendor quotes for ${v.project} against our takeoff.\nMake one table with each quote side by side: marks and quantities, system, finish, glass, doors, hardware, freight, tax, lead time, valid until and total. Most important to me: ${v.matters}.\nList what each quote leaves out or changes. Put them on the same scope before you say which is lower. Do not fill in missing prices.` },
+      { id: 'price', name: 'Price a takeoff', sub: 'Turn a checked takeoff and quotes into a price', icon: '<path d="M12 3v18"/><path d="M16.5 7.5C16 6 14.400 5.300 12 5.300c-2.600 0-4.500 1.100-4.500 3.200 0 4.600 9.300 2.300 9.300 7 0 2.100-2 3.300-4.800 3.300-2.600 0-4.500-1-5-2.800"/>',
+        files: () => [['Checked takeoff', 'PDF or Excel'], VQ], tip: 'ABCO\'s own pricing page is <a href="vendors.html">Job Pricing</a> in the Hub. Use this one for a second opinion or a quick budget.',
+        fields: [proj, ['incl', 'Do your rates include tax?', ['', 'Yes', 'No']], ['rates', 'Your rates', 'area', 'Frame per linear foot, glass per square foot, doors, hardware, labor, freight, lifts, engineering'], ['sell', 'Markup, only if this job is different', '', 'Leave empty to use ABCO\'s rule'], ['tax', 'Sales tax: state and rate, or exempt']],
+        text: v => `${START}Price the attached takeoff for ${v.project}.\nUse only the attached vendor quotes and these rates: ${v.rates}. These rates include tax: ${v.incl}.\nSelling price: ${v.sell === ASK ? RULE : v.sell}. Sales tax: ${v.tax}.\nShow every line, its source and the total. Flag every missing rate and do not fill it in yourself.` },
+      { id: 'proposal', name: 'Write a proposal', sub: 'After a person approved the quantities and the price', icon: '<path d="M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9z"/><path d="M14 3v6h6M8 13h8M8 17h5"/>',
+        files: () => [['Approved takeoff', 'PDF or Excel'], ['Approved pricing', PS[1]], ['A past ABCO proposal', 'To copy the look and the standard pages']],
+        fields: [['customer', 'Customer'], ['project', 'Project and address'], ['ok', 'Has a person approved the quantities and price?', ['No', 'Yes']], ['price', 'Approved price'], ['tax', 'Tax', ['', 'included', 'added', 'exempt']], ['sched', 'Schedule'], ['scope', 'What we will do', 'area'], ['excl', 'What is not included', 'area'], ['terms', 'Payment terms, only if different', '', 'Leave empty to use ABCO\'s rule'], ['days', 'Days valid, only if different', '', 'Leave empty to use ABCO\'s rule']],
+        text: v => `${START}Write a proposal for ${v.customer} for ${v.project}.\nI have approved the attached quantities and pricing: ${v.ok}. Approved price: ${v.price}. Tax: ${v.tax}.\nScope: ${v.scope}. Exclusions: ${v.excl}. Schedule: ${v.sched}. Payment terms: ${v.terms === ASK ? RULE : v.terms}. Days valid: ${v.days === ASK ? RULE : v.days}.\nUse the attached past ABCO proposal for the look and the standard pages. Do not invent terms.` },
+      { id: 'rfi', name: 'Write an RFI, change order or daily report', sub: 'Turn your notes into a clean document', icon: '<circle cx="12" cy="12" r="9"/><path d="M9.300 9.300a2.800 2.800 0 0 1 5.400 1c0 1.900-2.700 2.300-2.700 4M12 17.200h.01"/>', files: () => [['Drawings, photos or emails', 'Anything that helps explain it']], gpt: 1,
         fields: [['doc', 'What do you need?', ['RFI', 'change order', 'daily report']], proj, ['to', 'Who is it to? (company)'], ['date', 'Date'], ['notes', 'What happened, or what is the question?', 'area', 'Write it in your own words. Add sheet numbers and marks if you have them.']],
         text: v => `${START}Draft this document: ${v.doc}. Project: ${v.project}. To: ${v.to}. Date: ${v.date}.\nDetails: ${v.notes}\nKeep it clear and professional. Mark anything missing. Do not send it.` },
-      { name: 'Write a proposal', attach: 'the Bid Master File, the approved takeoff and pricing, and a past ABCO proposal to copy the look from',
-        fields: [['customer', 'Customer'], ['project', 'Project and address'], ['ok', 'Has a person approved the quantities and price?', ['No', 'Yes']], ['price', 'Approved price'], ['tax', 'Tax', ['', 'included', 'added', 'exempt']], ['days', 'How many days is it valid?'], ['scope', 'What we will do', 'area'], ['excl', 'What is not included', 'area'], ['sched', 'Schedule'], ['terms', 'Payment terms']],
-        text: v => `${START}Write a proposal for ${v.customer} for ${v.project}.\nI have approved the attached quantities and pricing: ${v.ok}. Approved price: ${v.price}. Tax: ${v.tax}.\nScope: ${v.scope}. Exclusions: ${v.excl}. Schedule: ${v.sched}. Payment terms: ${v.terms}. Days valid: ${v.days}.\nUse the attached past ABCO proposal for the look and the standard pages. Do not invent terms.` },
+      { id: 'email', name: 'Write an email', sub: 'To a GC, a vendor or a customer', icon: '<rect x="3" y="5" width="18" height="14" rx="2"/><path d="m4 7 8 6 8-6"/>', files: () => [['The email or file it is about', 'If there is one']], gpt: 1,
+        fields: [['who', 'Who is it to?', '', 'The GC\'s project manager, a vendor…'], ['tone', 'How should it sound?', ['Friendly and short', 'Formal', 'Firm but polite']], ['notes', 'What do you want to say?', 'area', 'Write it any way you like, even just a few words.']],
+        text: v => `${START}Write an email to ${v.who}. How it should sound: ${v.tone}.\nWhat I want to say: ${v.notes}\nUse simple words. Do not add promises, prices or dates I did not give you. Leave out our costs and vendor prices. Do not send it.` },
+      { id: 'explain', name: 'Explain something to me', sub: 'A drawing, a spec, a word or an email you don\'t understand', icon: '<path d="M9 18h6M10 21h4"/><path d="M12 3a6 6 0 0 0-3.700 10.700c.7.6 1.200 1.400 1.200 2.300h5c0-.9.5-1.700 1.200-2.300A6 6 0 0 0 12 3z"/>', files: () => [['The file or a screenshot', 'If there is one']],
+        fields: [['notes', 'What don\'t you understand?', 'area', 'What does “thermally broken” mean? What is this detail showing?']],
+        text: v => `${START}Explain this to me in simple words, as if I am new to glazing: ${v.notes}\nTell me why it matters for our bid or job, and which sheet or page you are looking at. If you are not sure, say so.` },
     ];
-    let task = TASKS[0];
-    const typed = {};   // kept while the page is open, so switching tasks doesn't lose the project name
-    const message = () => {
-      const v = {};
-      task.fields.forEach(([k, , kind]) => { v[k] = (typed[k] !== undefined ? typed[k] : Array.isArray(kind) ? kind[0] : '').trim().replace(/\.$/, '') || '[not known, ask me]'; });
-      return task.text(v);
+    const typed = {}, ticked = {};   // kept only while the page is open
+    let task = null, step = 0, master = null;
+    const NAMES = ['Pick', 'Fill in', 'Copy and attach', 'Read the answer'];
+    const values = () => { const v = {}; task.fields.forEach(([k, , kind]) => { v[k] = (typed[k] !== undefined ? typed[k] : Array.isArray(kind) ? kind[0] : '').trim().replace(/\.$/, '') || ASK; }); return v; };
+    const message = () => task.text(values());
+    const files = () => [MF, ...task.files(values())];
+    const URLS = { Claude: 'https://claude.ai/new', ChatGPT: 'https://chatgpt.com/' };
+    const go = (n, cls) => `<a class="btn ${cls}" data-go="${n}" href="${URLS[n]}" target="_blank" rel="noopener">Copy and open ${n} ↗</a>`;
+    const foot = (next, label) => `<div class="ah-foot"><button type="button" data-step="${step - 1}">Back</button>${next ? `<button type="button" class="btn-primary" data-step="${step + 1}">${label}</button>` : '<button type="button" data-step="0" data-new>Start another one</button>'}</div>`;
+
+    const PANES = [
+      () => `<h3>What do you need?</h3><p class="muted">Pick one. You can change it later.</p><div class="ah-pick">${TASKS.map(t => `<button type="button" data-task="${t.id}">${ic(t.icon)}<b>${esc(t.name)}</b><span>${esc(t.sub)}</span></button>`).join('')}</div>`,
+      () => `<h3>${esc(task.name)}</h3><p class="muted">Fill in what you know. If you leave something empty, the AI is told to ask you or to use ABCO's rule.</p>${task.tip ? `<p class="ah-tip">${task.tip}</p>` : ''}
+        <div class="ah-fields">${task.fields.map(([k, label, kind, hint]) => {
+          if (Array.isArray(kind) && !kind.includes(typed[k])) typed[k] = kind[0];
+          const val = typed[k] || '';
+          const box = Array.isArray(kind) ? `<select data-f="${k}">${kind.map(o => `<option value="${esc(o)}"${o === val ? ' selected' : ''}>${esc(o || 'I don\'t know')}</option>`).join('')}</select>`
+            : kind === 'area' ? `<textarea data-f="${k}" rows="4" placeholder="${esc(hint || '')}">${esc(val)}</textarea>` : `<input type="text" data-f="${k}" value="${esc(val)}" placeholder="${esc(hint || '')}" />`;
+          return `<label class="${kind === 'area' || task.fields.length === 1 ? 'wide' : ''}">${esc(label)}${box}</label>`; }).join('')}</div>${foot(1, 'Make my message')}`,
+      () => `<h3>Copy, attach, send</h3><p class="muted">${task.gpt ? 'Claude and ChatGPT are both fine for this one.' : 'Use Claude for this one. ChatGPT may read only the words in a PDF and miss the drawing.'}</p>
+        <div class="ah-do"><div>
+          <h3>Your files</h3><p class="muted" style="margin:0">Find these first. Attach the ones you have.</p>
+          <ul class="ah-tick">${files().map(([n, h], i) => `<li><label><input type="checkbox" data-tick="${esc(n)}"${ticked[n] ? ' checked' : ''} /><span>${esc(n)}<small>${esc(h)}${!i && master ? ` <a href="${esc(master)}" target="_blank" rel="noopener">Open it to download</a>` : ''}</small></span></label></li>`).join('')}</ul>
+        </div><div>
+          <h3>Your message</h3><div class="ah-out" id="out" tabindex="0">${esc(message()).split(ASK).join(`<span class="ah-blank">${ASK}</span>`)}</div>
+          <div class="ah-row">${go('Claude', 'btn-primary')}${go('ChatGPT', '')}<button type="button" id="copy">Copy message only</button></div>
+        </div></div>
+        <h3 style="margin-top:2.2rem">Then, in the new tab</h3>
+        <div class="ah-do" style="margin-top:.6rem"><ol class="ah-num">
+          <li><b>Attach.</b> Click the <b>+</b> by the message box, choose to add files, and pick them. You can also drag them in.</li>
+          <li><b>Paste.</b> Click in the box and press <b>Ctrl + V</b> (<b>Command + V</b> on a Mac). On a phone, hold your finger in the box, then tap Paste.</li>
+          <li><b>Send.</b> Wait until the files have loaded, then press the arrow. A big drawing set can take a few minutes.</li></ol>
+          <div class="ah-box" role="img" aria-label="Example of the message box: files on top, your message in the middle, a plus button on the left and a send button on the right"><div class="fl">${files().slice(0, 3).map(f => `<span>📄 ${esc(f[0])}</span>`).join('')}</div><div class="tx">${esc(message().slice(0, 84))}…</div><div class="bar"><span><i class="k">+</i> Attach</span><span>Send <i class="k go">↑</i></span></div></div></div>
+        ${foot(1, 'I sent it')}`,
+      () => (task.id === 'check' ? `<h3>Read the answer</h3><p>The first line says <b>Ready for review</b>, <b>Fix first</b> or <b>Cannot tell yet</b>. Then comes a list of problems, each with one of these words:</p>
+        <div class="ah-words"><div class="stop"><h3>Stop</h3><p>It changes the price, misses work or shows private information. Don't send anything until it's fixed.</p></div><div class="fix"><h3>Fix</h3><p>Something is wrong or doesn't match. Correct it before it goes out.</p></div><div class="conf"><h3>Confirm</h3><p>The AI isn't sure. Look at the drawing or quote yourself.</p></div></div>`
+        : '<h3>Read the answer</h3><p style="margin-bottom:1.6rem">It may ask you questions first. Answer them in the same chat. When you get the result, open the pages it names and look for yourself, because it can misread a drawing or make something up.</p>')
+        + `<h3>What to say next</h3><p class="muted" style="margin:0">Press one to copy it, then paste it in the same chat.</p><div class="ah-next">${(NEXT[task.id] || NEXT.all).concat(NEXT.end).map(t => `<button type="button" data-say="${esc(t)}">${esc(t)}<span>Copy</span></button>`).join('')}</div>${foot(0)}`,
+    ];
+    const NEXT = {
+      check: ['Here is the corrected file. Recheck it and tell me what is fixed, what is still open and what is new.', 'Show me the sheet number and how you got this number.'],
+      email: ['Make it shorter.', 'Make it sound friendlier.'], explain: ['I still don\'t understand. Explain it more simply, with an example.'],
+      rfi: ['Make it shorter and keep the sheet numbers.', 'Write it as a Word file I can download.'],
+      proposal: ['Check your own proposal against the approved takeoff and price, and list every difference.', 'Write it as a Word file I can download.'],
+      all: ['Show me the sheet number and how you got this number.', 'Put it in an Excel file with working formulas.'],
+      end: ['I don\'t know. Leave it open and list it at the end.'],
     };
-    const drawOut = () => { $('#out').textContent = message(); };
-    function draw() {
-      $('#tasks').innerHTML = TASKS.map((t, i) => `<button type="button" data-t="${i}" class="${t === task ? 'on' : ''}" aria-pressed="${t === task}">${esc(t.name)}</button>`).join('');
-      $('#fields').innerHTML = task.fields.map(([k, label, kind, hint]) => {
-        if (Array.isArray(kind) && !kind.includes(typed[k])) typed[k] = kind[0];
-        const val = typed[k] || '';
-        const box = Array.isArray(kind) ? `<select data-f="${k}">${kind.map(o => `<option value="${esc(o)}"${o === val ? ' selected' : ''}>${esc(o || 'I don\'t know')}</option>`).join('')}</select>`
-          : kind === 'area' ? `<textarea data-f="${k}" rows="3" placeholder="${esc(hint || '')}">${esc(val)}</textarea>`
-          : `<input type="text" data-f="${k}" value="${esc(val)}" placeholder="${esc(hint || '')}" />`;
-        return `<label class="${kind === 'area' || task.fields.length === 1 ? 'wide' : ''}">${esc(label)}${box}</label>`;
-      }).join('');
-      $('#attach').innerHTML = `<b>Attach these files in the chat:</b> ${esc(task.attach)}.`;
-      drawOut();
+    function draw(move) {
+      $('#steps').innerHTML = NAMES.map((n, i) => `<li><button type="button" data-step="${i}" class="${i === step ? 'on' : i < step ? 'did' : ''}"${i === step ? ' aria-current="step"' : ''}${!task && i ? ' disabled' : ''}><i>${i < step ? '✓' : i + 1}</i>${n}</button></li>`).join('');
+      const old = $('#pane'), p = old.cloneNode(false); p.innerHTML = PANES[step](); old.replaceWith(p);   // a new pane, so it slides in again
+      if (move) { $('#guide').scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth', block: 'start' }); p.focus({ preventScroll: true }); }
     }
-    $('#tasks').addEventListener('click', e => { const b = e.target.closest('[data-t]'); if (!b) return; task = TASKS[+b.dataset.t]; draw(); $(`[data-t="${b.dataset.t}"]`).focus(); });
-    ['input', 'change'].forEach(ev => $('#fields').addEventListener(ev, e => { const k = e.target.dataset.f; if (k) { typed[k] = e.target.value; drawOut(); } }));
 
     /* ---------- copy ---------- */
     // The link opens a new tab right after this runs, so the copy has to finish at once: the old copy command does, the new one may not.
@@ -252,37 +345,62 @@
       t.remove();
       return ok;
     }
-    const SELF = 'Could not copy. Click the message, then press Ctrl + C.';
-    $$('[data-go]').forEach(a => a.addEventListener('click', e => {
-      if (copyNow(message())) A.toast('Message copied. Attach your files there, then paste it.', false, 9000);
-      else { e.preventDefault(); A.toast(SELF, true); }
-    }));
-    $('#copy').addEventListener('click', async () => {
-      let ok = copyNow(message());
-      if (!ok) { try { await navigator.clipboard.writeText(message()); ok = true; } catch (e) { /* blocked */ } }
-      A.toast(ok ? 'Message copied' : SELF, !ok);
+    async function copy(text, done) {
+      let ok = copyNow(text);
+      if (!ok) { try { await navigator.clipboard.writeText(text); ok = true; } catch (e) { /* blocked */ } }
+      A.toast(ok ? done : 'Could not copy. Select the message, then press Ctrl + C.', !ok);
+      return ok;
+    }
+    const guide = $('#guide');
+    guide.addEventListener('click', async e => {
+      const b = e.target.closest('button, a'); if (!b) return;
+      if (b.dataset.task) { task = TASKS.find(t => t.id === b.dataset.task); step = 1; draw(true); }
+      else if (b.dataset.step) { if ('new' in b.dataset) { Object.keys(ticked).forEach(k => delete ticked[k]); ['notes', 'what', 'doc'].forEach(k => delete typed[k]); } step = +b.dataset.step; draw(true); }
+      else if (b.dataset.go) {
+        if (copyNow(message())) A.toast('Message copied. In the new tab, attach your files and paste it.', false, 9000);
+        else { e.preventDefault(); A.toast('Could not copy. Select the message, then press Ctrl + C.', true); }
+      } else if (b.id === 'copy') copy(message(), 'Message copied');
+      else if (b.dataset.say) { if (await copy(b.dataset.say, 'Copied. Paste it in the same chat.')) { const s = $('span', b); s.textContent = 'Copied ✓'; setTimeout(() => { s.textContent = 'Copy'; }, 2500); } }
+    });
+    ['input', 'change'].forEach(ev => guide.addEventListener(ev, e => { const d = e.target.dataset; if (d.f) typed[d.f] = e.target.value; else if (d.tick) ticked[d.tick] = e.target.checked; }));
+
+    /* ---------- set up once ---------- */
+    const SET = 'abco_ai_setup';
+    function drawSet() {
+      const done = keep(SET);
+      const row = (k, name, more) => `<li class="${done[k] ? 'ok' : ''}"><label><input type="checkbox" data-set="${k}"${done[k] ? ' checked' : ''} /><span>${name}</span></label><div class="more">${more}</div></li>`;
+      $('#set').innerHTML = row('in', 'Sign in with your ABCO work email', `<p>If you have no account, ask a Hub admin which one to use.</p><div class="ah-row"><a class="btn" href="${URLS.Claude}" target="_blank" rel="noopener">Open Claude ↗</a><a class="btn" href="${URLS.ChatGPT}" target="_blank" rel="noopener">Open ChatGPT ↗</a></div>`)
+        + row('train', 'Turn off training on your chats', '<p>Our prices and customer drawings are private.</p><p><b>Claude:</b> click your name, then Settings, then Privacy. Turn off “Help improve our AI models”.</p><p><b>ChatGPT:</b> click your profile picture, then Settings, then Data controls. Turn off “Improve the model for everyone”.</p><p class="muted">No switch? A company account may not have one. Ask a Hub admin.</p>')
+        + row('mf', 'Save the ABCO Bid Master File to your computer', '<p>It holds ABCO\'s checking rules. You attach it to every chat about a job.</p>');
+      if (mfHtml) $('#set li:last-child').insertAdjacentHTML('beforeend', `<div id="mf" style="padding:0 0 .9rem 2.4rem">${mfHtml}</div>`);
+    }
+    $('#set').addEventListener('change', async e => {
+      if (e.target.dataset.set) { const d = keep(SET); d[e.target.dataset.set] = e.target.checked; keep(SET, d); drawSet(); $(`[data-set="${e.target.dataset.set}"]`).focus(); return; }
+      if (e.target.id !== 'mfUp') return;
+      const up = e.target, f = up.files[0]; if (!f) return;
+      if (!/bid\s*master\s*file.*\.pdf$/i.test(f.name)) { A.toast('Pick the PDF named “ABCO Bid Master File”', true); up.value = ''; return; }
+      try { if (await A.uploadFiles([f], { board: 'Estimation', project: 'ABCO Team Files', sub: 'Takeoffs' })) { A.toast('Master file added'); masterFile(); } }
+      catch (err) { A.toast(err.message, true); }
     });
 
     /* ---------- the master file: read from the Hub's own file list, so it is never on the public site ---------- */
+    let mfHtml = '<p class="muted">Looking for the file…</p>';
     async function masterFile() {
-      const box = $('#mf');
-      const add = `<label class="btn btn-sm" style="cursor:pointer">Upload the master file<input type="file" id="mfUp" accept="application/pdf" hidden /></label><p class="muted small">Only admins see this button. The file goes in the Hub's Drive folder, where people at ABCO can open it. The newest upload is the one shown here.</p>`;
+      const add = '<label class="btn btn-sm" style="cursor:pointer;margin-top:.6rem">Upload a new master file<input type="file" id="mfUp" accept="application/pdf" hidden /></label><p class="muted small" style="margin-top:.5rem">Only admins see this button. The newest upload is the one everyone gets.</p>';
       try {
         const d = await A.apiGet('files', {});
         const f = (d.files || []).filter(x => /bid\s*master\s*file.*\.pdf$/i.test(x.name || '') && x.url).sort((a, b) => String(b.added || '').localeCompare(String(a.added || '')))[0];
-        box.innerHTML = (f ? `<div class="ah-row"><a class="btn btn-primary" href="${esc(A.gLink(f.url))}" target="_blank" rel="noopener">Open the Bid Master File ↗</a></div><p class="muted small">Added ${esc(A.prettyDate(String(f.added || '').slice(0, 10)))}. It opens in Google Drive. Click the download arrow at the top to save it.</p>`
-          : '<p>The file has not been added to the Hub yet. Ask a Hub admin for it.</p>') + (A.isAdmin() ? add : '');
-      } catch (err) { box.innerHTML = `<p class="muted">Could not look for the file (${esc(err.message)}). Ask a Hub admin for it.</p>`; }
-      const up = $('#mfUp');
-      if (up) up.addEventListener('change', async () => {
-        const f = up.files[0]; if (!f) return;
-        if (!/bid\s*master\s*file.*\.pdf$/i.test(f.name)) { A.toast('Pick the PDF named “ABCO Bid Master File”', true); up.value = ''; return; }
-        try { if (await A.uploadFiles([f], { board: 'Estimation', project: 'ABCO Team Files', sub: 'Takeoffs' })) { A.toast('Master file added'); masterFile(); } }
-        catch (err) { A.toast(err.message, true); }
-      });
+        master = f ? A.gLink(f.url) : null;
+        mfHtml = (f ? `<div class="ah-row"><a class="btn" href="${esc(master)}" target="_blank" rel="noopener">Open the Bid Master File ↗</a></div><p class="muted small" style="margin-top:.5rem">Added ${esc(A.prettyDate(String(f.added || '').slice(0, 10)))}. It opens in Google Drive. Click the download arrow at the top to save it.</p>`
+          : '<p class="muted">The file has not been added to the Hub yet. Ask a Hub admin for it.</p>') + (A.isAdmin() ? add : '');
+      } catch (err) { mfHtml = `<p class="muted">Could not look for the file (${esc(err.message)}). Ask a Hub admin for it.</p>`; }
+      drawSet();
+      if (step === 2 && master) draw();
     }
-    draw();
-    masterFile();
+    // a link such as ai-help.html#takeoff opens that task
+    const from = TASKS.find(t => '#' + t.id === location.hash);
+    if (from) { task = from; step = 1; }
+    draw(!!from); drawSet(); masterFile();
   })();
   </script>
 </body>
