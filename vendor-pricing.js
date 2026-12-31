@@ -1,4 +1,4 @@
-// ABCO Hub: the "Price a job" part of the Job Pricing page (vendors.html). Openings are priced in the layout of ABCO's job sheets,
+// ABCO Hub: the "Price a job" part of the Pricing & Proposals page (vendors.html). Openings are priced in the layout of ABCO's job sheets,
 // from received quotes and vendor prices, next to the Google price sheets linked on the Estimation board.
 window.ABCO_PRICING = B => {
   const A = window.ABCO, C = window.BizCalc, J = window.JobCalc, { $, $$, esc, toast } = A, { api, form, usd, nice, day, num, chip, run, empty, main } = B;
@@ -10,7 +10,7 @@ window.ABCO_PRICING = B => {
   const copyOf = j => (j.file && data.sheets.find(s => s.file === j.file)) || null;
   const pricesOf = j => data.prices.filter(p => A.norm(p.project) === A.norm(j.name)), quotesOf = name => B.quotes().filter(q => A.norm(q.project) === A.norm(name));
   const mailOf = j => (data.mail || []).filter(m => A.norm(m.project) === A.norm(j.name) && !B.quotes().some(q => q.data.file && (q.data.file === m.copy || q.data.file === m.link)));
-  const topTab = s => (s && s.tabs && s.tabs.length ? s.tabs[0] : null);
+  const topTab = (s, j) => (s && s.tabs && s.tabs.length ? J.bestTab(s.tabs, j ? j.amount : 0) : null);
   let live = null, sending = false;      // live: the pricing open in the editor, so a finished save can update it
   /* ---------- the job's Google Sheet, made and kept up to date by the Hub ---------- */
   const inGoogle = p => (p && p.sheet && p.sheet.url ? `<a href="${esc(p.sheet.url)}#gid=${encodeURIComponent(p.sheet.tab)}" target="_blank" rel="noopener noreferrer">Open the Google Sheet ↗</a>` : '');
@@ -25,7 +25,20 @@ window.ABCO_PRICING = B => {
     return r;
   }
   const keep = l => l.forEach(x => { const i = data.sheets.findIndex(y => y.file === x.file); if (i === -1) data.sheets.push(x); else data.sheets[i] = x; });
-  const load = async force => { if (!data || force) data = await api('priceHome'); return data; };
+  const load = async force => { if (!data || force) { const s = B.seed(); if (s && s.price) { data = s.price; pr.set(s.proposals); } else [data] = await Promise.all([api('priceHome'), pr.load()]); } return data; };
+  let onList = null;
+  /** New data for a page that is already open. Jobs stay the same objects, so an open pricing or proposal keeps working. */
+  function update(s) {
+    if (!data) { data = s.price; pr.set(s.proposals); return; } const n = s.price, old = data; n.jobs = n.jobs.map(x => { const o = old.jobs.find(y => A.norm(y.name) === A.norm(x.name)); return o ? Object.assign(o, x) : x; });
+    n.sheets = n.sheets.map(x => { const o = old.sheets.find(y => y.file === x.file); return o && String(o.at) > String(x.at) ? o : x; }); data = n; pr.set(s.proposals);
+    if (view && view.redraw) view.redraw(); else if (onList) onList();
+  }
+  /** A pricing that will probably be opened next is fetched ahead, so it opens at once. An old copy is never used. */
+  const ahead = {}, fetchPrice = id => { const p = data.prices.find(x => x.id === id), a = ahead[id]; if (a && p && a.updated === p.updated && Date.now() - a.t < 60000) return a.got; return api('jobPrice', { id }); };
+  const warm = p => { const a = ahead[p.id]; if (a && a.updated === p.updated && Date.now() - a.t < 60000) return; ahead[p.id] = { updated: p.updated, t: Date.now(), got: api('jobPrice', { id: p.id }) }; ahead[p.id].got.catch(() => { delete ahead[p.id]; }); };
+  /** The customer proposals made from final prices (job-proposal.js). */
+  const pr = window.ABCO_PROPOSALS(B, { load: () => load(), job: name => data.jobs.find(x => A.norm(x.name) === A.norm(name)), prices: j => pricesOf(j), openJob: j => openJob(j), openPrice: async (j, id) => { try { const r = (await api('jobPrice', { id })).record; keepPrice(r); editor(j, r, r.data); } catch (e) { toast(e.message, true); } }, away: () => { view = null; live = null; } });
+  const keepPrice = r => { delete ahead[r.id]; const p = { id: r.id, project: r.project, title: r.title, status: r.status, updated: r.updated, by: r.updatedBy, total: r.data.total, cost: r.data.cost, sf: r.data.sf, sheet: r.data.sheet || null, from: r.data.from || '', sheetTotal: r.data.sheetTotal, reader: r.data.reader || 1, final: r.data.final || null }, i = data.prices.findIndex(y => y.id === r.id); if (i === -1) data.prices.push(p); else data.prices[i] = p; };
 
   /* ---------- reading the Google price sheets, a few at a time ---------- */
   async function readSheets(files, onStep, force) {
@@ -49,15 +62,17 @@ window.ABCO_PRICING = B => {
     if (isDone(j)) return []; const out = [], s = copyOf(j), mine = pricesOf(j), m = mailOf(j), qs = quotesOf(j.name).filter(x => x.status !== 'Not selected'), st = String(j.stage).trim();
     if (m.length) out.push([m.length === 1 ? '1 quote email to add' : m.length + ' quote emails to add', 'teal']);
     if (mine.some(p => p.status === 'Draft')) out.push(['Draft to check', 'teal']);
+    if (mine.some(p => p.status === 'Final' && pr.on() && !pr.fromPrice(p.id).length)) out.push(['Price final, proposal to make', 'teal']); if (mine.some(p => p.final && p.final.check)) out.push(['Final amount to check', 'warn']);
+    if (pr.of(j.name).some(p => p.stale)) out.push(['Proposal needs an update', 'warn']);
     qs.forEach(x => { const e = x.data.expires; if (e && e < B.today()) out.push([x.data.vendor + ' quote expired', 'warn']); else if (e && e <= plus(3)) out.push([x.data.vendor + ' quote ends ' + day(e), 'warn']); });
     if (mine.some(p => moved(p, s))) out.push(['Google sheet changed', 'warn']);
-    if (st === 'Pricing' && !mine.length && !topTab(s) && !(j.file && !s)) out.push(['No price yet', 'warn']);
+    if (st === 'Pricing' && !mine.length && !topTab(s, j) && !(j.file && !s)) out.push(['No price yet', 'warn']);
     const all = mine.map(p => p.total).concat(...((s && s.tabs) || []).map(t => [t.total, t.proposal])).filter(Boolean);
     if (j.amount > 0 && all.length && !all.some(v => Math.abs(v - j.amount) <= j.amount * 0.02)) out.push(['Proposal amount differs', 'warn']);
     return out;
   }
   /** The Google sheet has another total than when it was brought in here. */
-  const moved = (p, s) => { if (p.sheet) { const own = s && s.file === p.sheet.file && String(s.at) > String(p.sheet.at) && (s.tabs || []).find(x => x.name === p.sheet.tabName); return !!own && Math.abs(own.total - p.sheet.total) > 1; } const t = p.from && J.isNum(p.sheetTotal) && s && (s.tabs || []).find(x => x.name === p.from); return !!t && p.status !== 'Draft' && Math.abs(t.total - p.sheetTotal) > 1; };
+  const moved = (p, s) => { if (p.sheet) { const own = s && s.file === p.sheet.file && String(s.at) > String(p.sheet.at) && (s.tabs || []).find(x => x.name === p.sheet.tabName); return !!own && Math.abs(own.total - p.sheet.total) > 1; } const t = p.from && J.isNum(p.sheetTotal) && s && (s.tabs || []).find(x => x.name === p.from); return !!t && p.reader >= 2 && s.reader >= 2 && p.status !== 'Draft' && Math.abs(t.total - p.sheetTotal) > 1; };
   const marks = j => flags(j).map(f => chip(f[0], f[1] === 'warn' ? 'chip-warn' : 'chip-teal')).join(' ');
 
   /* ---------- the list of jobs ---------- */
@@ -76,14 +91,14 @@ window.ABCO_PRICING = B => {
         { key: 'name', label: 'Job', cls: 't-name', get: j => j.name, html: j => `${esc(j.name)}${j.gc ? `<div class="bz-hint">${esc(j.gc)}</div>` : ''}<div class="vp-marks">${marks(j)}</div>` },
         { key: 'stage', label: 'Stage', get: j => j.stage, html: j => chip(j.stage || 'No stage', String(j.stage).trim() === 'Pricing' ? 'chip-teal' : '') },
         { key: 'due', label: 'Bid due', get: j => j.due || '', html: j => esc(j.due ? day(j.due) : '–') },
-        { key: 'sheet', label: 'Google price sheet', num: true, sort: j => { const t = topTab(copyOf(j)); return t ? t.total : -1; }, get: j => '', html: sheetCell },
+        { key: 'sheet', label: 'Google price sheet', num: true, sort: j => { const t = topTab(copyOf(j), j); return t ? t.total : -1; }, get: j => '', html: sheetCell },
         { key: 'hub', label: 'Priced here', num: true, sort: j => Math.max(-1, ...pricesOf(j).map(p => p.total)), html: j => { const p = pricesOf(j); return p.length ? p.slice(0, 2).map(x => `<b>${whole(x.total)}</b>${p.length > 1 ? `<div class="bz-hint">${esc(x.title)}</div>` : x.status === 'Draft' ? '<div class="bz-hint">Draft</div>' : ''}`).join('') : '<span class="bz-hint">Not yet</span>'; } },
         { key: 'quotes', label: 'Quotes', num: true, sort: j => quotesOf(j.name).length, html: j => String(quotesOf(j.name).length || '–') }] });
     };
     const sheetCell = j => {
       if (!j.file) return `<span class="bz-hint">${j.link ? 'Not a Google Sheet' : 'None linked'}</span>`;
-      const s = copyOf(j), t = topTab(s); if (!s) return '<span class="bz-hint">Not read yet</span>';
-      return t ? `<b>${whole(t.total)}</b><div class="bz-hint">${s.tabs.length > 1 ? s.tabs.length + ' versions' : esc(nice(Math.round(t.sf))) + ' SF'}</div>` : '<span class="bz-hint">Could not be read</span>';
+      const s = copyOf(j), t = topTab(s, j); if (!s) return '<span class="bz-hint">Not read yet</span>';
+      return t ? `<b>${whole(t.total)}</b><div class="bz-hint">${s.tabs.length > 1 ? esc(t.name) + ', ' + s.tabs.length + ' versions' : esc(nice(Math.round(t.sf))) + ' SF'}</div>` : '<span class="bz-hint">Could not be read</span>';
     };
     const step = (n, of, end, err) => { const p = $('#pread'); if (p) p.textContent = err ? 'The price sheets could not be read: ' + err : end ? '' : `Reading price sheets, ${n} of ${of}…`; draw(); if (view && view.redraw) view.redraw(); };
     $('#pq').addEventListener('input', e => { q = e.target.value; draw(); }); $('#ps').addEventListener('change', e => { show = e.target.value; draw(); });
@@ -91,7 +106,8 @@ window.ABCO_PRICING = B => {
       data.list = (await api('priceListSet', { link: v.link })).list; const n = data.list; toast(n ? n.error || n.items.length + ' prices can now be picked on every job' : 'The price list is not used any more', !!(n && n.error), 7000); }); });
     const files = () => data.jobs.map(j => j.file).filter(Boolean);
     $('#pre').addEventListener('click', () => (reading ? toast('The price sheets are being read now') : readSheets(files(), step, true)));
-    draw(); readSheets(files(), step);
+    draw(); let begun = false; const begin = () => { if (!begun && B.fresh() && box.isConnected && $('#plist')) { begun = true; readSheets(files(), step); } };      // an old copy never starts a reading
+    onList = () => { if (box.isConnected && $('#plist')) { draw(); begin(); } }; begin();
   }
 
   /* ---------- one job: its Google sheet, its pricing here, its quotes ---------- */
@@ -100,18 +116,18 @@ window.ABCO_PRICING = B => {
       const s = copyOf(j), mine = pricesOf(j), qs = quotesOf(j.name), ms = mailOf(j), can = B.home().can.quote.edit;
       main.innerHTML = `<button type="button" class="bz-back">← All jobs</button><div class="bz-head"><div><h2>${esc(j.name)}</h2><div class="meta">${chip(j.stage || 'No stage')} ${j.gc ? esc(j.gc) : ''} ${j.due ? 'Bid due ' + esc(day(j.due)) : ''} ${j.amount ? 'Proposal amount ' + whole(j.amount) : ''} ${marks(j)}</div></div>
         ${may() ? '<div class="bz-acts"><button type="button" class="btn-primary" data-new>+ Price this job</button></div>' : ''}</div>
-      <div class="vp-cards"><section class="panel"><h3>Priced here</h3>${mine.length ? mine.map(p => `<button type="button" class="vp-item" data-p="${esc(p.id)}"><span><b>${esc(p.title)}</b><small>${p.status === 'Draft' ? 'Made by the Hub, check it and save' : esc(p.by)}, ${esc(day(p.updated))}</small>${moved(p, s) ? `<small class="vp-look">${p.sheet ? 'Someone changed the total in the Google Sheet' : 'The Google sheet changed after this was brought in'}</small>` : p.sheet ? '<small>Saved in Google Sheets too</small>' : ''}</span><span class="r"><b>${whole(p.total)}</b><small>${esc(nice(Math.round(p.sf)))} SF</small></span></button>`).join('') : '<p class="bz-hint">Nothing yet. Start a new one, or bring in the Google sheet.</p>'}</section>
+      <div class="vp-cards"><section class="panel"><h3>Priced here</h3>${mine.length ? mine.map(p => `<button type="button" class="vp-item" data-p="${esc(p.id)}"><span><b>${esc(p.title)}</b><small>${p.status === 'Draft' ? 'Made by the Hub, check it and save' : p.status === 'Final' ? 'Price is final, ' + esc(p.by) : esc(p.by)}, ${esc(day(p.updated))}</small>${moved(p, s) ? `<small class="vp-look">${p.sheet ? 'Someone changed the total in the Google Sheet' : 'The Google sheet changed after this was brought in'}</small>` : p.sheet ? '<small>Saved in Google Sheets too</small>' : ''}</span><span class="r"><b>${whole(p.total)}</b><small>${esc(nice(Math.round(p.sf)))} SF</small></span></button>`).join('') : '<p class="bz-hint">Nothing yet. Start a new one, or bring in the Google sheet.</p>'}</section>
       <section class="panel"><h3>Google price sheet</h3>${!j.file ? `<p class="bz-hint">${j.link ? 'The link on the Estimation board is not a Google Sheet.' : 'No sheet yet. Price the job here and press Save to Google Sheets: the Hub makes the sheet and links it on the board.'}</p>` : `${j.own ? '<p class="bz-hint">Made by the Hub from the pricing here.</p>' : j.filed ? '<p class="bz-hint">Found in the files of this job.</p>' : ''}<p><a href="${esc(j.link)}" target="_blank" rel="noopener noreferrer">${esc((s && s.title) || 'Open the sheet')} ↗</a>${s ? ` <span class="bz-hint">read ${esc(s.at)}</span>` : ''}</p>
         ${s && s.error ? `<div class="bz-note look">${esc(s.error)}</div>` : ''}${s ? (s.tabs || []).map((t, i) => `<div class="vp-item"><span><b>${esc(t.name)}</b><small>${esc(nice(Math.round(t.sf)))} SF, ${t.lines} ${t.lines === 1 ? 'line' : 'lines'}${t.factors && t.factors.length ? ', cost x ' + esc(t.factors.join(' and ')) : ''}</small></span><span class="r"><b>${whole(t.total)}</b>${t.proposal ? `<small>Proposal ${whole(t.proposal)}</small>` : ''}</span>${may() ? `<button type="button" class="btn-sm" data-in="${i}">Bring in</button>` : ''}</div>`).join('') : '<p class="bz-hint">Not read yet.</p>'}<button type="button" class="btn-sm" data-re>Read it again</button>`}${[...new Map(mine.filter(p => p.sheet && p.sheet.file !== j.file).map(p => [p.sheet.file, p])).values()].map(p => `<p class="bz-hint">Made by the Hub: ${inGoogle(p)}</p>`).join('')}</section>
-      <section class="panel"><h3>Received quotes</h3>${ms.map((x, i) => `<div class="vp-item vp-mail"><span><b>${esc(x.vendor || x.from)}</b><small>Email, ${esc(day(x.date))}: ${x.link ? `<a href="${esc(x.link)}" target="_blank" rel="noopener noreferrer">${esc(x.subject)} ↗</a>` : esc(x.subject)}</small></span>${can ? `<button type="button" class="btn-sm btn-primary" data-ml="${i}">Read and add</button>` : ''}</div>`).join('')}${qs.length ? qs.map((x, i) => `<button type="button" class="vp-item" data-q="${i}"><span><b>${esc(x.data.vendor)}</b><small>${esc(x.data.no || 'No number')}, ${esc(day(x.data.date))}${x.data.expires && x.data.expires < B.today() ? ', expired' : ''}</small></span><span class="r"><b>${usd(x.data.total)}</b>${x.status === 'Selected' ? '<small>Chosen</small>' : ''}</span></button>`).join('') : ms.length ? '' : '<p class="bz-hint">No quotes for this job yet.</p>'}${can ? '<button type="button" class="btn-sm" data-aq>+ Add a quote</button>' : ''}</section></div>`;
+      <section class="panel"><h3>Received quotes</h3>${ms.map((x, i) => `<div class="vp-item vp-mail"><span><b>${esc(x.vendor || x.from)}</b><small>Email, ${esc(day(x.date))}: ${x.link ? `<a href="${esc(x.link)}" target="_blank" rel="noopener noreferrer">${esc(x.subject)} ↗</a>` : esc(x.subject)}</small></span>${can ? `<button type="button" class="btn-sm btn-primary" data-ml="${i}">Read and add</button>` : ''}</div>`).join('')}${qs.length ? qs.map((x, i) => `<button type="button" class="vp-item" data-q="${i}"><span><b>${esc(x.data.vendor)}</b><small>${esc(x.data.no || 'No number')}, ${esc(day(x.data.date))}${x.data.expires && x.data.expires < B.today() ? ', expired' : ''}</small></span><span class="r"><b>${usd(x.data.total)}</b>${x.status === 'Selected' ? '<small>Chosen</small>' : ''}</span></button>`).join('') : ms.length ? '' : '<p class="bz-hint">No quotes for this job yet.</p>'}${can ? '<button type="button" class="btn-sm" data-aq>+ Add a quote</button>' : ''}</section>${pr.card(j)}</div>`; pr.wire(j);
       const on = (sel, fn) => $$(sel, main).forEach(b => b.addEventListener('click', () => fn(b)));
       on('.bz-back', () => B.back()); on('[data-new]', () => { const s = suggest(j); editor(j, null, blank(s), { told: s }); }); on('[data-ml]', b => run(b, () => readMail(j, ms[+b.dataset.ml]), 'Reading…'));
-      on('[data-p]', b => run(b, async () => { const r = (await api('jobPrice', { id: b.dataset.p })).record; editor(j, r, r.data); }));
+      on('[data-p]', b => run(b, async () => { const r = (await fetchPrice(b.dataset.p)).record; delete ahead[r.id]; editor(j, r, r.data); }));
       on('[data-in]', b => run(b, () => bringIn(j, s.tabs[+b.dataset.in].name), 'Reading…'));
       on('[data-re]', b => run(b, async () => { const got = (await api('sheetsRead', { ids: [j.file] })).sheets; keep(got); draw(); }, 'Reading…'));
       on('[data-q]', b => B.quoteView(qs[+b.dataset.q])); on('[data-aq]', () => B.quoteForm(null, null, j.name, () => { if (view && view.job === j) view.redraw(); }));
     };
-    view = { job: j, redraw: draw }; B.url('job=' + encodeURIComponent(j.name)); draw(); window.scrollTo(0, 0);
+    view = { job: j, redraw: draw }; B.url('job=' + encodeURIComponent(j.name)); draw(); window.scrollTo(0, 0); if (B.fresh()) pricesOf(j).slice(-2).forEach(warm);
   }
   const rate = kind => ({ id: uid(), name: '', kind, unit: { Frame: 'LF', Glass: 'SF', Door: 'EA' }[kind], cost: null, w: kind === 'Door' ? 3 : null, h: kind === 'Door' ? 7 : null, source: 'Entered by hand', vendor: '', ref: '', date: B.today(), expires: '' });
   const line = () => ({ id: uid(), type: '', w: null, h: null, horiz: null, vert: null, lf: null, sf: null, qty: 1, frame: '', glass: '', door: '', hw: null });
@@ -136,23 +152,30 @@ window.ABCO_PRICING = B => {
   const COLS = [['type', 'Type', 'text'], ['w', 'Width'], ['h', 'Height'], ['horiz', 'Horiz.'], ['vert', 'Vert.'], ['lf', 'LF', 'auto'], ['sf', 'SF glass', 'auto'], ['frame', 'Frame', 'Frame'], ['glass', 'Glass', 'Glass'], ['door', 'Door', 'Door'], ['qty', 'Qty'], ['hw', 'Hardware']];
   const OUT = [['glass', 'Total glass'], ['frame', 'Total frame'], ['door', 'Door cost'], ['cost', 'Total cost'], ['price', 'Customer price'], ['tsf', 'SF']];
   function editor(j, rec, start, more) {
-    const d = JSON.parse(JSON.stringify(start)), edit = may(), x = more || {}; view = null;
+    const d = JSON.parse(JSON.stringify(start)), final = !!rec && rec.status === 'Final', edit = may() && !final, x = more || {}; view = null;
     let title = rec ? rec.title : x.title || (pricesOf(j).length ? 'Option ' + (pricesOf(j).length + 1) : 'Pricing'), t = null;
     const touch = () => { B.dirty(true); const s = $('#vpstate'); if (s) s.textContent = 'Not saved yet'; };
     B.dirty(!rec && !!(x.note || x.title)); B.url('job=' + encodeURIComponent(j.name));
     const off = edit ? '' : 'disabled';
     main.innerHTML = `<button type="button" class="bz-back">← ${esc(j.name)}</button><div class="bz-head"><div><h2>${esc(j.name)}</h2><div class="meta"><label>Name of this pricing <input id="vptitle" value="${esc(title)}" maxlength="120" ${off}/></label></div></div>
-      <div class="bz-acts">${rec ? '<button type="button" data-a="hist">History</button>' : ''}${edit ? '<button type="button" data-a="ask">Ask vendors for a price</button>' : ''}${rec && edit ? '<button type="button" data-a="copy">Copy as another option</button><button type="button" class="btn-danger" data-a="rm">Remove</button>' : ''}</div></div>
+      <div class="bz-acts">${rec ? '<button type="button" data-a="hist">History</button>' : ''}${edit ? '<button type="button" data-a="ask">Ask vendors for a price</button>' : ''}${rec && may() ? '<button type="button" data-a="copy">Copy as another option</button>' : ''}${rec && edit ? '<button type="button" class="btn-danger" data-a="rm">Remove</button>' : ''}</div></div>
       <div class="bz-hint" id="vpgs">${inGoogle(rec && { sheet: rec.data.sheet })}</div><div id="vpnote"></div><section class="panel"><div class="vp-h"><h3>Prices used in this job</h3>${edit ? '<div class="bz-acts"><button type="button" class="btn-sm btn-primary" data-a="pick">Pick from quotes and prices</button><button type="button" class="btn-sm" data-a="fill">Fill in missing prices</button><button type="button" class="btn-sm" data-add="Frame">+ Frame</button><button type="button" class="btn-sm" data-add="Glass">+ Glass</button><button type="button" class="btn-sm" data-add="Door">+ Door</button></div>' : ''}</div><div id="vprates"></div></section>
       <div id="vpgroups"></div>${edit ? '<button type="button" data-a="group">+ Add a section</button>' : ''}
       <section class="panel vp-foot"><label class="vp-check"><input type="checkbox" id="vpdoor" ${d.doorOut ? 'checked' : ''} ${off}/> Take the door opening out of the glass SF</label><label class="vp-notes">Notes<textarea id="vpn" rows="2" ${off}>${esc(d.note || '')}</textarea></label><p class="bz-hint">Frame LF = horizontals x width + verticals x height, less the door's sides. Type over LF or SF to use your own number, and clear it to go back. No sales tax is added, the same as on the job sheets.</p></section>
       <div class="vp-bar" id="vpbar"></div>`;
     if (x.note) $('#vpnote').innerHTML = Math.abs(x.note.total - x.note.here) <= Math.max(5, x.note.total * 0.001) && !x.note.off.length ? `<div class="bz-note good">Brought in from Google. The total matches the sheet: ${whole(x.note.total)}.</div>`
-      : `<div class="bz-note look"><b>Brought in from Google. The sheet's total is ${whole(x.note.total)}, here it is ${whole(x.note.here)}.</b>${x.note.off.length ? `Lines that differ (often one door or hardware set counted for several openings):<ul>${x.note.off.slice(0, 12).map(o => `<li>${esc(o)}</li>`).join('')}</ul>` : 'Check the sections and the sheet\'s own total.'}</div>`;
+      : `<div class="bz-note look"><b>Brought in from Google. The sheet's total is ${whole(x.note.total)}, here it is ${whole(x.note.here)}.</b>${x.note.off.length ? `Lines that differ:<ul>${x.note.off.slice(0, 12).map(o => `<li>${esc(o)}</li>`).join('')}</ul>` : 'Check the sections and the sheet\'s own total.'}</div>`;
 
     const newer = r => (edit && r.name && r.vendor ? (offers || (offers = choices(j))).find(i => !i.whole && i.r.kind === r.kind && i.r.unit === r.unit && A.norm(i.r.vendor) === A.norm(r.vendor) && A.norm(i.r.name) === A.norm(r.name) && i.r.date > (r.date || '') && i.r.cost !== r.cost && !(i.r.expires && i.r.expires < B.today())) : null); let offers = null;
     if (x.told) { const got = ['Frame', 'Glass', 'Door'].filter(k => x.told[k]); if (got.length) $('#vpnote').innerHTML = `<div class="bz-note look"><b>The Hub filled in these prices. Check them before you use them.</b><ul>${got.map(k => { const i = x.told[k]; return `<li>${k}: ${esc(i.r.name)} at ${usd(i.r.cost)} per ${i.r.unit}, ${i.n ? 'used on ' + (i.n > 1 ? i.n + ' job sheets' : 'the job sheet') + ', last on ' : 'from '}${esc(i.sub)}</li>`; }).join('')}</ul></div>`; }
-    if (rec && rec.status === 'Draft') $('#vpnote').innerHTML = `<div class="bz-note look"><b>This is a draft the Hub made from the Google sheet.</b> ${J.isNum(d.sheetTotal) ? `The sheet's total is ${whole(d.sheetTotal)}, here it is ${whole(d.total)}. ` : ''}Check it, then save it to make it yours. Until then it follows the sheet.</div>`;
+const why = l => (l && l.length ? `<ul>${l.map(o => `<li>${esc(o)}</li>`).join('')}</ul>` : '');
+    if (x.note && d.notes && d.notes.length) $('#vpnote .bz-note').insertAdjacentHTML('beforeend', why(d.notes));
+    if (rec && rec.status === 'Draft') {
+      const st = d.sheetTotal, off = J.isNum(st) && Math.abs(st - d.total) > Math.max(5, st * 0.002);
+      $('#vpnote').innerHTML = `<div class="bz-note look"><b>This is a draft the Hub filled in from the tab "${esc(d.from || 'Sheet1')}" of this job's Google sheet.</b> ${!J.isNum(st) ? '' : !off ? `The price matches the sheet: ${whole(st)}.` : st ? `The sheet's total is ${whole(st)}, here it is ${whole(d.total)}. Please check why before you use it.` : `The sheet has no total yet, here it is ${whole(d.total)}.`}${d.proposal ? ` The proposal amount on the sheet is ${whole(d.proposal)}.` : ''} Nothing was made up: every size and price is from that tab. Check it, then save it to make it yours. Until then it follows the sheet.${why(d.notes)}${edit ? '<button type="button" class="btn-sm" id="vpagain">Read the sheet again</button>' : ''}</div>`;
+      if ($('#vpagain')) $('#vpagain').addEventListener('click', e => run(e.target, async () => { if (!(await B.leave())) return; const g = await api('draftAgain', { id: rec.id }), r = g.record; keep(g.sheets); const p = data.prices.find(y => y.id === r.id); if (p) Object.assign(p, { total: r.data.total, cost: r.data.cost, sf: r.data.sf, from: r.data.from, sheetTotal: r.data.sheetTotal, reader: r.data.reader }); B.dirty(false); editor(j, r, r.data); toast('Read again from the Google sheet'); }, 'Reading…'));
+    }
+    if (final) { const c = d.final || {}; $('#vpnote').innerHTML = `<div class="bz-note ${c.check ? 'look' : 'good'}"><b>This price is final: ${whole(c.amount)}.</b> ${esc(c.by || '')}, ${esc(day(c.at))}. ${c.check ? `The sheet went from ${whole(c.check.from)} to ${whole(c.check.to)} after that. Check the amount.` : d.sheet || d.follows ? 'It follows its Google sheet, and so does the proposal.' : 'Open it for changes if a number has to change.'}${c.check && may() ? ' <button type="button" class="btn-sm btn-primary" data-a="final">Set the final amount again</button>' : ''}</div>`; }
     const drawRates = () => {
       const cell = (r, i, k, isNum, cls) => `<input data-r="${i}" data-k="${k}" class="${cls || ''}" value="${esc(isNum ? nice(r[k]) : r[k] || '')}" ${isNum ? 'inputmode="decimal"' : ''} aria-label="${k === 'cost' ? 'Price' : k === 'name' ? 'Name' : k === 'w' ? 'Door width' : 'Door height'}" ${off}/>`;
       $('#vprates').innerHTML = d.rates.length ? `<div class="table-wrap"><table class="bz-grid vp-rates"><thead><tr><th>Kind</th><th>Name</th><th class="num">Price</th><th>Per</th><th>Door size, ft</th><th>From</th><th></th></tr></thead><tbody>${d.rates.map((r, i) => `<tr><td>${chip(r.kind, r.kind === 'Frame' ? 'chip-teal' : r.kind === 'Glass' ? 'chip-purple' : '')}</td><td class="w">${cell(r, i, 'name')}</td><td class="num">${cell(r, i, 'cost', true)}</td>
@@ -179,7 +202,7 @@ window.ABCO_PRICING = B => {
         OUT.forEach(c => { $(`[data-t="${c[0]}"]`, box).textContent = plain(c[0] === 'tsf' ? T.sf : T[c[0]]); });
       });
       const a = t.all, bar = $('#vpbar');
-      $('.vp-warn', bar) || (bar.innerHTML = `<details class="vp-warn"><summary></summary><ul></ul></details><div class="vp-sums"><span>SF <b data-b="sf"></b></span><span>Total cost <b data-b="cost"></b></span><span class="big">Customer price <b data-b="price"></b></span></div><div class="bz-acts"><span class="bz-dirty" id="vpstate" role="status">${!rec ? 'Not saved yet' : ''}</span>${edit ? '<button type="button" data-a="amount">Use as proposal amount</button><button type="button" data-a="save">Save</button><button type="button" class="btn-primary" data-a="google">Save to Google Sheets</button>' : ''}</div>`);
+      $('.vp-warn', bar) || (bar.innerHTML = `<details class="vp-warn"><summary></summary><ul></ul></details><div class="vp-sums"><span>SF <b data-b="sf"></b></span><span>Total cost <b data-b="cost"></b></span><span class="big">Customer price <b data-b="price"></b></span></div><div class="bz-acts"><span class="bz-dirty" id="vpstate" role="status">${!rec ? 'Not saved yet' : ''}</span>${edit ? '<button type="button" data-a="amount">Use as proposal amount</button><button type="button" data-a="save">Save</button><button type="button" class="btn-primary" data-a="google">Save to Google Sheets</button><button type="button" data-a="final">Price is final</button>' : final && may() ? '<button type="button" data-a="reopen">Open for changes</button><button type="button" class="btn-primary" data-a="proposal">' + (pr.fromPrice(rec.id).length ? 'Open the proposal' : 'Make the proposal') + '</button>' : ''}</div>`);
       $('[data-b="sf"]', bar).textContent = Math.round(a.sf).toLocaleString('en-US'); $('[data-b="cost"]', bar).textContent = whole(a.cost); $('[data-b="price"]', bar).textContent = whole(a.price);
       const w = $('.vp-warn', bar); w.hidden = !t.warnings.length; $('summary', w).textContent = t.warnings.length + (t.warnings.length === 1 ? ' thing to check' : ' things to check'); $('ul', w).innerHTML = t.warnings.map(m => `<li>${esc(m)}</li>`).join('');
     };
@@ -215,7 +238,7 @@ window.ABCO_PRICING = B => {
     const good = () => { const b = $('.bad', main); if (b) { b.focus(); throw new Error('One of the numbers is not right. It is marked in red.'); } };
     const save = async () => {
       good(); const sent = JSON.stringify([d, title]), r = (await api('jobPriceSave', { id: rec && rec.id, baseVersion: rec && rec.version, project: j.name, title, data: d })).record;
-      const p = { id: r.id, project: r.project, title: r.title, updated: r.updated, by: r.updatedBy, total: r.data.total, cost: r.data.cost, sf: r.data.sf, sheet: r.data.sheet || null }, i = data.prices.findIndex(y => y.id === r.id); if (i === -1) data.prices.push(p); else data.prices[i] = p;
+      keepPrice(r);
       const same = sent === JSON.stringify([d, title]), fresh = !rec; rec = r; if (!same) return r;      // typed while it was saving: still not saved
       B.dirty(false); if (fresh) editor(j, r, r.data); else $('#vpstate').textContent = 'Saved'; return r;
     };
@@ -224,8 +247,12 @@ window.ABCO_PRICING = B => {
     live = rec ? { id: rec.id, set: r => { if (!rec || rec.id !== r.id) return; rec = r; const l = $('#vpgs'); if (l) l.innerHTML = inGoogle({ sheet: r.data.sheet }); } } : null;
     const act = {
       save: b => store(b, false), google: b => store(b, true), ask: () => askVendors(j, d),
-      amount: () => form('Use as proposal amount', [{ k: 'amount', label: 'Proposal amount', type: 'num', wide: true, hint: 'This is written on the Estimation board for ' + j.name + '. Round it if you want.' }], { amount: Math.round(t.all.price) }, 'Put it on the board', async v => {
+      amount: () => form('Use as proposal amount', [{ k: 'amount', label: 'Proposal amount', type: 'num', wide: true, hint: 'This is written on the Estimation board for ' + j.name + '. Round it if you want.' }], { amount: d.proposal && Math.abs(t.all.price - d.sheetTotal) <= 5 ? d.proposal : Math.round(t.all.price) }, 'Put it on the board', async v => {
         if (!(v.amount > 0)) throw new Error('Type the amount'); good(); await A.apiPost('updateDeal', { row: j.row, name: j.name, changes: { amount: v.amount } }); j.amount = v.amount; toast('Proposal amount is on the Estimation board'); }),
+      final: async b => { if (!final && !(await run(b, async () => { good(); if (!rec || $('#vpstate').textContent || rec.status === 'Draft') { const r = await save(); if (r.data.sheet) await toGoogle(j, r.id); } return true; }, 'Saving…'))) return; const c = d.final || {}, dp = d.proposal && Math.abs(t.all.price - d.sheetTotal) <= 5 ? d.proposal : Math.round(t.all.price);
+        form('Price is final', [{ k: 'amount', label: 'Proposal amount', type: 'num', wide: true, hint: 'The customer pays this. It goes on the Estimation board and into the proposal. The sections share it by their price.' + (c.check ? ' It was ' + whole(c.amount) + '.' : '') }], { amount: dp }, 'Mark it final', async v => { if (!(v.amount > 0)) throw new Error('Type the amount'); const g = await api('priceFinal', { id: rec.id, baseVersion: rec.version, amount: v.amount }); keepPrice(g.record); if (g.board) j.amount = v.amount; pr.refresh(); B.dirty(false); editor(j, g.record, g.record.data); toast(g.board ? 'The price is final. You can make the proposal now.' : 'The price is final, but the board could not be changed. Put the amount there by hand.', !g.board, 7000); }); },
+      reopen: async b => { const n = pr.fromPrice(rec.id).length; if (n && !(await A.confirmBox('Open this price for changes? Its proposal waits until you mark the price final again.', 'Open for changes'))) return; await run(b, async () => { const r = (await api('priceReopen', { id: rec.id, baseVersion: rec.version })).record; keepPrice(r); pr.refresh(); editor(j, r, r.data); }, 'Opening…'); },
+      proposal: b => run(b, () => { const l = pr.fromPrice(rec.id); return l.length ? pr.open(j, l[0].id) : pr.make(j, rec.id); }, 'Filling in…'),
       group: () => { d.groups.push(group('')); touch(); drawGroups(); sums(); $$('.vp-name').pop().focus(); },
       pick: () => pick(j, r => { const e = d.rates.find(y => y.kind === r.kind && !y.name && !J.isNum(y.cost)); if (e) Object.assign(e, r, { id: e.id }); else d.rates.push(r); touch(); all(); }, l => { if (!d.groups.length) d.groups.push(group('')); d.groups[0].lumps.push(l); touch(); drawGroups(); sums(); }),
       fill: () => {
@@ -239,12 +266,12 @@ window.ABCO_PRICING = B => {
         if (!said.length && !lines) return toast('Nothing to fill in. Prices that are missing could not be found in quotes, vendor prices or past job sheets.', true, 7000);
         touch(); all(); toast([said.length ? said.join(', ') + ' price filled in' : '', lines ? lines + (lines === 1 ? ' line' : ' lines') + ' filled in' : ''].filter(Boolean).join('. ') + '. Check them.', false, 7000);
       },
-      copy: async () => { if (await B.leave()) { const n = pricesOf(j).length + 1; editor(j, null, d, { title: 'Option ' + n }); } },
+      copy: async () => { if (await B.leave()) { const n = pricesOf(j).length + 1, c = { ...d }; ['final', 'follows', 'sheet'].forEach(k => delete c[k]); editor(j, null, c, { title: 'Option ' + n }); } },
       rm: async () => { if (!(await A.confirmBox('Remove "' + rec.title + '"?' + (rec.data.sheet ? ' Its Google Sheet stays in Drive.' : ''), 'Remove'))) return; try { await api('remove', { kind: 'jobprice', id: rec.id, baseVersion: rec.version }); data.prices = data.prices.filter(p => p.id !== rec.id); B.dirty(false); toast('Removed'); openJob(j); } catch (e) { toast(e.message.replace(/^CONFLICT: /, ''), true, 9000); } },
       hist: async () => { const m = A.modal('History: ' + rec.title, '<div class="loading">Loading…</div>'); try { const h = (await api('jobPriceHistory', { id: rec.id })).items; $('.modal-body', m.el).innerHTML = `<ul class="bz-hist">${h.map(y => { const c = (y.changes || {}).total; return `<li><b>${esc(y.at)}</b> ${esc(y.who)} ${esc(y.action)} ${c ? esc((c.from ? whole(c.from) + ' to ' : '') + whole(c.to)) : ''}</li>`; }).join('')}</ul>`; } catch (e) { $('.modal-body', m.el).innerHTML = `<p class="bz-err">${esc(e.message)}</p>`; } },
     };
     all();
-    [$('.bz-head', main), $('#vpbar'), ...$$('.panel', main).slice(0, 1), $('[data-a="group"]', main)].filter(Boolean).forEach(b => b.addEventListener('click', e => { const k = e.target.closest('[data-a]'), add = e.target.closest('[data-add]'); if (k) act[k.dataset.a](k); else if (add) { d.rates.push(rate(add.dataset.add)); touch(); all(); const l = $$('[data-k="name"]', $('#vprates')).pop(); if (l) l.focus(); } }));
+    [$('.bz-head', main), $('#vpbar'), $('#vpnote'), ...$$('.panel', main).slice(0, 1), $('[data-a="group"]', main)].filter(Boolean).forEach(b => b.addEventListener('click', e => { const k = e.target.closest('[data-a]'), add = e.target.closest('[data-add]'); if (k) act[k.dataset.a](k); else if (add) { d.rates.push(rate(add.dataset.add)); touch(); all(); const l = $$('[data-k="name"]', $('#vprates')).pop(); if (l) l.focus(); } }));
     $('.bz-back', main).addEventListener('click', async () => { if (await B.leave()) openJob(j); });
     window.scrollTo(0, 0);
   }
@@ -294,5 +321,5 @@ window.ABCO_PRICING = B => {
     $('[data-q]', m.el).addEventListener('input', draw); draw();
     $('[data-l]', m.el).addEventListener('click', e => { const b = e.target.closest('[data-n]'); if (!b) return; const i = items[+b.dataset.n]; if (i.whole) lump(i.l); else use({ ...i.r, id: uid() }); m.close(); toast('Added'); });
   }
-  return { list, openByName: async name => { await load(); const j = data.jobs.find(x => A.norm(x.name) === A.norm(name)); if (j) openJob(j); return !!j; }, reset: () => { data = null; } };
+  return { list, proposals: async box => { view = null; await load(); onList = () => { if (box.isConnected) pr.draw(box); }; return pr.all(box); }, openByName: async (name, proposal) => { await load(); const j = data.jobs.find(x => A.norm(x.name) === A.norm(name)); if (j && proposal) { try { await pr.open(j, proposal); return true; } catch (e) { toast(e.message, true, 8000); } } if (j) openJob(j); return !!j; }, update, reset: () => { data = null; } };
 };

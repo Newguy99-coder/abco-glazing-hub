@@ -66,9 +66,10 @@ window.mountChat = function (root, opt = {}) {
     </section>`;
   const q$ = c => $('.' + c, root), box = q$('cmsgs'), list = q$('clist'), find = q$('cq'), jump = q$('chat-jump'), replyBar = q$('chat-reply'), cmp = q$('ccmp');
 
+  let bellT = 0, typed = 0;
   let S = null, channel = opt.start || 'general', seq = 0, warmed = false, names = null, flying = 0, flyAt = 0, away = false;
   let stick = true, below = 0, win = STEP, newFrom = '', replying = null, need = opt.need || '', flash = '', opening = true, slide = true, comp = null;
-  const rooms = {}, waiting = {}, alias = {}, hits = { q: '', items: null };
+  const rooms = {}, waiting = {}, early = {}, alias = {}, hits = { q: '', items: null };
   const jget = (k, d) => { try { return JSON.parse(localStorage.getItem(k) || 'null') || d; } catch (e) { return d; } };
   const jset = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) { /* storage full: the chat still works */ } };
   const drafts = jget(DRAFTS, {});
@@ -112,18 +113,19 @@ window.mountChat = function (root, opt = {}) {
       const firstTeam = !S || !S.team || S.team.join() !== r.team.join(), before = new Set(r0.messages.map(m => m.id));
       const unreadHere = r.newCount != null ? r.newCount : ((S && S.unread) || {})[want] || 0;
       settle(want, r.messages, before);
-      rooms[want] = { messages: r.messages, tasks: r.tasks, more: !!r.more, limit: r0.limit, at: Date.now(), stale: false };
+      rooms[want] = { messages: mix(want, r.messages), tasks: r.tasks, more: !!r.more, limit: r0.limit, at: Date.now(), stale: false };
       Object.keys(rooms).forEach(c => { if (c !== want) rooms[c].stale = true; });
-      (r.near || []).forEach(n => { const h = rooms[n.channel]; if (!h || h.messages.length <= n.messages.length) rooms[n.channel] = { messages: n.messages, tasks: r.tasks, more: true, at: h ? h.at : 0, stale: true }; });
+      (r.near || []).forEach(n => { const h = rooms[n.channel]; if (!h || h.messages.length <= n.messages.length) rooms[n.channel] = { messages: mix(n.channel, n.messages), tasks: r.tasks, more: true, at: h ? h.at : 0, stale: true }; });
       S = { v: r.v, rev: r.rev, channels: r.channels, projects: r.projects, dms: r.dms, team: r.team, unread: r.unread };
       if (firstTeam) A.setTeam(S.team.map(n => ({ name: n })));
       if (unreadHere && (wasNew || wasAway)) markNew(r.messages, unreadHere);
       const lastRow = Math.max(0, ...r0.messages.map(m => m.row || 0)), came = r.messages.filter(m => m.row > lastRow && !before.has(m.id) && m.from !== me()).length;
       if (!stick && !r0.none && !wasNew) below += came;
+      rooms[want].fresh = came && !r0.none ? Date.now() : r0.fresh || 0;
       opening = false;
       drawList(); drawHead(); mountBox(); drawRoom(); save();
       if (need) { const id = need; need = ''; if (r.messages.some(m => m.id === id)) reveal(id); else A.toast('That message is no longer there', true); }
-      unreadOut(); A.refreshBell();
+      unreadOut(); clearTimeout(bellT); bellT = setTimeout(A.refreshBell, 1500);   // the bell waits, so it never competes with a message
     } catch (err) {
       if (my !== seq) return;
       q$('chat-room').classList.remove('is-loading');
@@ -141,10 +143,62 @@ window.mountChat = function (root, opt = {}) {
   function settle(c, msgs, before) {
     waiting[c] = (waiting[c] || []).filter(p => {
       if (p._failed) return true;
-      const hit = msgs.find(m => m.from === me() && m.text === p.text && !before.has(m.id) && !alias[m.id] && m.time >= p._after);
+      const hit = msgs.find(m => m.id === p.cid) || msgs.find(m => m.from === me() && m.text === p.text && !before.has(m.id) && !alias[m.id] && m.time >= p._after);
       if (hit) alias[hit.id] = p.id;
       return !hit;
     });
+  }
+
+  /* ---------- quick: while this chat is open one question waits at the server and is answered the moment there is something new.
+     The message is shown from that answer; the copy saved in the sheet replaces it a few seconds later ---------- */
+  let quickUp = false, asking = false, since = 0, miss = 0, restUntil = 0;
+  const heard = new Set(), nap = ms => new Promise(ok => setTimeout(ok, ms));
+  async function wait() {
+    if (asking) return; asking = true;
+    try {
+      while (!paused() && S && S.v >= 3 && Date.now() > restUntil && document.contains(root)) {
+        try {
+          const first = !since, r = await A.apiGet('chatwait', { since }); miss = 0;
+          since = r.seq || since; quickUp = !r.busy;
+          if (first) { if (r.events.length) catchUp(); r.events.forEach(x => heard.add(x.s)); }
+          else r.events.forEach(x => { if (!heard.has(x.s)) { heard.add(x.s); take(x); } });
+          if (r.busy) await nap(3000);
+        } catch (e) { quickUp = false; miss++; if (miss > 3) { miss = 0; restUntil = Date.now() + 300000; } else await nap(2000 * miss); }
+      }
+    } finally { asking = false; quickUp = false; }
+  }
+  /** What the server sent, plus live messages it has not saved yet. */
+  function mix(c, list) {
+    const have = new Set(list.map(m => m.id));
+    early[c] = (early[c] || []).filter(m => !have.has(m.id) && Date.now() - m._live < 150000);
+    return early[c].length ? list.concat(early[c]) : list;
+  }
+  const allRooms = fn => Object.keys(rooms).forEach(c => { rooms[c].messages = fn(rooms[c].messages); });
+  const entry = c => S && [...S.channels, ...S.projects, ...S.dms].find(x => x.id === c);
+  let soonT = 0;
+  const catchUp = () => { clearTimeout(soonT); soonT = setTimeout(tick, 4000); };
+  function take(d) {
+    if (d.k === 'x') {   // taken back: it could not be saved. Messages the sheet already has are never touched here.
+      let hit = false; Object.keys(early).forEach(c => { early[c] = early[c].filter(m => m.id !== d.i || !(hit = true)); });
+      if (hit) { allRooms(l => l.filter(m => m.id !== d.i || !m._live)); drawRoom(); catchUp(); } return;
+    }
+    if (d.k === 's') { catchUp(); return; }
+    if (d.k === 'e') {
+      if (d.del) allRooms(l => l.filter(m => m.id !== d.i));
+      else allRooms(l => l.map(m => (m.id !== d.i ? m : { ...m, ...(d.x != null ? { text: d.x, edited: d.ed } : {}), ...(d.rx != null ? { rx: JSON.parse(d.rx) } : {}) })));
+      if (S) { drawRoom(); drawList(); save(); } catchUp(); return;
+    }
+    const c = d.c, id = d.i; if (!c || !d.f) return;
+    catchUp();
+    if (!d.x || !S || alias[id] || Object.values(waiting).some(l => l.some(p => p.cid === id)) || (rooms[c] && rooms[c].messages.some(m => m.id === id)) || (early[c] || []).some(m => m.id === id)) return;
+    const w = A.wall(new Date(d.s || Date.now()), 'America/New_York'), m = { id, time: `${w.date} ${w.time}:${String(new Date(d.s || Date.now()).getSeconds()).padStart(2, '0')}`, channel: c, from: d.f, text: d.x, mentions: [], _live: Date.now() };
+    const q = d.r && room(c).messages.find(x => x.id === d.r); if (q) m.reply = { id: q.id, from: q.from, text: plain(q.text).slice(0, 140) };
+    (early[c] = early[c] || []).push(m); if (rooms[c]) rooms[c].messages.push(m);
+    if (!entry(c) && isProj(c)) S.projects.unshift({ id: c, name: nameOf(c), board: c.slice(2).split('|')[0], last: m });
+    const li = entry(c); if (li) li.last = m;
+    if (m.from !== me() && (c !== channel || paused())) { S.unread = S.unread || {}; S.unread[c] = (S.unread[c] || 0) + 1; }
+    if (c === channel) { if (!stick && m.from !== me()) below++; drawRoom(); }
+    drawList(); unreadOut();
   }
 
   /* ---------- the list of conversations ---------- */
@@ -247,7 +301,7 @@ window.mountChat = function (root, opt = {}) {
   q$('ctitle').addEventListener('click', e => { const b = e.target.closest('[data-room]'); if (!b) return; if (b.dataset.room === 'hide') hideChat(channel); else deleteChat(channel, b); });
 
   function msgHtml(m, grouped, last) {
-    const mine = m.from === me(), T = room(channel).tasks || {}, open = !m._wait && !m._failed;
+    const mine = m.from === me(), T = room(channel).tasks || {}, open = !m._wait && !m._failed && !m._live;
     const elsewhere = m.channel !== channel ? ` <span class="msg-in">in ${esc(nameOf(m.channel))}</span>` : '';
     const rx = Object.entries(m.rx || {});
     const quote = m.reply ? `<button type="button" class="msg-quote" ${m.reply.id ? `data-go="${esc(m.reply.id)}"` : 'disabled'}><b>${esc(m.reply.from)}</b><span>${esc(m.reply.text)}</span></button>` : '';
@@ -456,11 +510,15 @@ window.mountChat = function (root, opt = {}) {
     cmp._for = c;
     comp = A.mountComposer(cmp, { channel: c, project: isProj(c) ? nm : '', board: isProj(c) ? c.slice(2).split('|')[0] : '', getProjects: () => names || [],
       placeholder: 'Message ' + nm + '…', extra: () => (replying ? { replyTo: replying.id } : {}),
-      onSending: text => {   // your message, drawn before the server answers
+      onSending: (text, load) => {   // your message, drawn before the server answers
         const t = now(), id = 'tmp' + Date.now() + Math.random().toString(36).slice(2, 5);
         const back = new Date(Date.now() - 120000), w = A.wall(back, 'America/New_York');
         (waiting[c] = waiting[c] || []).push({ id, time: t, _after: `${w.date} ${w.time}`, channel: c, from: me(), text, mentions: [], _wait: true, reply: replying || undefined });
-        setDraft(c, ''); setReply(null); newFrom = ''; stick = true; drawRoom(); bottom(true);
+        if (load) {   // this message's own ID: the server shows it to everyone first and then saves it once, also when it is sent again
+          waiting[c][waiting[c].length - 1].cid = load.cid = 'C' + [...crypto.getRandomValues(new Uint8Array(8))].map(b => b.toString(16).padStart(2, '0')).join('').toUpperCase();
+          load.batch = !!(S && S.v >= 3);
+        }
+        setDraft(c, ''); setReply(null); newFrom = ''; stick = true; drawRoom(); bottom(true); typed = Date.now();
         return id;
       },
       onSent: (r, id) => {
@@ -515,7 +573,11 @@ window.mountChat = function (root, opt = {}) {
   let looked = Date.now();
   const checkNew = () => { if (!document.hidden && Date.now() - looked > 60000) { looked = Date.now(); newer(); } };
   setInterval(checkNew, 300000); document.addEventListener('visibilitychange', checkNew);
-  setInterval(tick, 8000);
+  /* While a question waits at the server (quick) this is only a safety net. Otherwise: every 3 seconds while people are writing here, every 8 when it is quiet. */
+  let checked = Date.now();
+  cmp.addEventListener('input', () => { typed = Date.now(); });
+  const lively = () => Date.now() - Math.max(typed, room(channel).fresh || 0) < 180000;
+  setInterval(() => { if (Date.now() - checked >= (quickUp ? 20000 : lively() ? 3000 : 8000)) { checked = Date.now(); tick(); } if (!asking) wait(); }, 500);
   document.addEventListener('visibilitychange', tick);
   return { go, refresh: () => { newer(); return load(true); }, tick, channel: () => channel };
 };

@@ -36,3 +36,17 @@ body[data-page="vendors"] .bot-fab { bottom: 92px; }
 .vp-look { color: var(--warn, #b45309); } .vp-mail { align-items: center; } .vp-mail a { overflow-wrap: anywhere; } .vp-rates [data-nw] { margin-left: 0.3rem; }
 .vp-add select { width: auto; font-size: 0.82rem; padding: 0.3rem 0.5rem; } #vpgs:not(:empty) { margin-bottom: 0.7rem; }
 .vp-ask { display: grid; grid-template-columns: 1fr 1fr; gap: 0.7rem 1rem; } .vp-ask .wide { grid-column: 1 / -1; } .vp-ask textarea { width: 100%; font-size: 0.85rem; } @media (max-width: 640px) { .vp-ask { grid-template-columns: 1fr; } }
+
+/* the customer proposal: the form on the left, all pages of the PDF on the right */
+.pr-wrap { display: grid; grid-template-columns: minmax(0, 1.05fr) minmax(0, 1fr); gap: 1rem; align-items: start; } .pr-form > .panel { margin-bottom: 1rem; } .pr-form h3 { margin: 0 0 0.6rem; font-size: 1rem; color: var(--heading); }
+.pr-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 0.7rem 0.9rem; } .pr-f { min-width: 0; } .pr-f.wide { grid-column: 1 / -1; } .pr-f label { display: block; font-size: 0.82rem; margin-bottom: 0.2rem; } .pr-f input, .pr-f textarea, .pr-f select { width: 100%; } .pr-f textarea { resize: vertical; font-size: 0.88rem; line-height: 1.45; }
+.pr-sheet > input, .pr-sheet > textarea, .pr-key .pr-sheet { background: rgba(34, 160, 90, 0.13); border-color: rgba(34, 160, 90, 0.45); } .pr-bid > input, .pr-bid > textarea, .pr-key .pr-bid { background: rgba(40, 120, 220, 0.12); border-color: rgba(40, 120, 220, 0.42); } .pr-type > input, .pr-type > textarea, .pr-key .pr-type { background: rgba(235, 180, 20, 0.15); border-color: rgba(215, 160, 10, 0.5); }
+.pr-key { display: flex; flex-wrap: wrap; gap: 0.5rem; margin: 0 0 0.7rem; font-size: 0.8rem; } .pr-key span { border: 1px solid; border-radius: 6px; padding: 0.15rem 0.55rem; color: var(--text); }
+.pr-back { background: none; border: 0; color: var(--accent); font-size: 0.78rem; padding: 0.2rem 0; text-decoration: underline; cursor: pointer; } .pr-f .bad { border-color: #d33 !important; } #prtotal.bad { color: #d33; }
+.pr-view { position: sticky; top: 76px; max-height: calc(100vh - 170px); overflow: auto; background: var(--col); border: 1px solid var(--border); border-radius: 10px; padding: 0.8rem; } .pr-view figure { margin: 0 0 0.9rem; } .pr-view svg { display: block; width: 100%; height: auto; box-shadow: 0 1px 6px rgba(0, 0, 0, 0.25); } .pr-view figcaption { text-align: center; font-size: 0.75rem; color: var(--muted); padding-top: 0.3rem; }
+.pr-pick { display: flex; gap: 0.6rem; align-items: center; flex-wrap: wrap; padding: 0.45rem 0; } .pr-pick span { flex: 1; min-width: 200px; } .pr-pick small { display: block; color: var(--muted); }
+.pr-qb { max-height: 62vh; overflow: auto; } .pr-qb > div { padding: 0.6rem 0; border-top: 1px solid var(--border); } .pr-qb textarea { display: block; width: 100%; margin: 0.35rem 0; font-size: 0.84rem; }
+#prnote .bz-note { margin-bottom: 0.8rem; } #prmiss { color: var(--warn, #b45309); }
+@media (max-width: 1000px) { .pr-wrap { grid-template-columns: minmax(0, 1fr); } .pr-view { position: static; max-height: none; } } @media (max-width: 640px) { .pr-grid { grid-template-columns: 1fr; } }
+.pr-back[hidden] { display: none; }
+#bzstrip { position: fixed; top: 70px; left: 50%; transform: translateX(-50%); z-index: 40; background: var(--surface); color: var(--muted); border: 1px solid var(--border-strong); border-radius: 999px; padding: 0.25rem 0.9rem; font-size: 0.8rem; pointer-events: none; }

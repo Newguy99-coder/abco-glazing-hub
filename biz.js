@@ -4,7 +4,8 @@
   const A = window.ABCO, C = window.BizCalc, { $, $$, esc, toast } = A;
   const PAGE = document.body.dataset.page, main = $('#biz');
   if (!A.initPage()) return;
-  const api = (op, more) => A.apiPost('business', { op, ...more });
+  const READS = ['home', 'pageStart', 'priceHome', 'vendors', 'quotes', 'proposalList', 'proposalOpen', 'jobPrice', 'jobPriceHistory', 'sheetsRead', 'sheetOpen', 'quoteRead']; let writes = 0;
+  const api = (op, more) => { if (!READS.includes(op)) writes++; return A.apiPost('business', { op, ...more }); };
   const usd = n => (n === null || n === undefined || n === '' ? '–' : Number(n).toLocaleString('en-US', { style: 'currency', currency: 'USD' }));
   const nice = n => (n === null || n === undefined ? '' : String(Math.round(n * 1000) / 1000));
   const day = d => (d ? A.prettyDate(String(d).slice(0, 10)) : '–');
@@ -97,15 +98,16 @@
     const may = home.can.vendor.edit, qs = new URLSearchParams(location.search); tab = tab || qs.get('tab') || (home.can.estimate.view && !qs.get('id') ? 'price' : 'vendors');
     await Promise.all([loadVendors(), loadQuotes()]);
     if (qs.get('id')) { const v = vendors.find(x => x.id === qs.get('id')); if (v) return vendorView(v); }
-    context(null); if (qs.get('job') && tab === 'price' && await pricing().openByName(qs.get('job'))) return;
+    context(null); if (qs.get('job') && tab === 'price') { const link = location.search; if (await pricing().openByName(qs.get('job'), qs.get('proposal'))) return; if (!fresh) missed = link; }
     setUrl(tab === 'price' ? '' : 'tab=' + tab);
-    const tabs = `<div class="tabs">${[['price', 'Price a job'], ['quotes', 'Received quotes'], ['vendors', 'Vendors'], ['products', 'Products and prices']].filter(t => (t[0] !== 'quotes' || home.can.quote.view) && (t[0] !== 'price' || home.can.estimate.view)).map(t => `<button type="button" class="tab-btn ${tab === t[0] ? 'active' : ''}" data-t="${t[0]}">${t[1]}</button>`).join('')}</div>`;
+    const tabs = `<div class="tabs">${[['price', 'Price a job'], ['proposals', 'Proposals'], ['quotes', 'Received quotes'], ['vendors', 'Vendors'], ['products', 'Products and prices']].filter(t => (t[0] !== 'quotes' || home.can.quote.view) && (!['price', 'proposals'].includes(t[0]) || home.can.estimate.view)).map(t => `<button type="button" class="tab-btn ${tab === t[0] ? 'active' : ''}" data-t="${t[0]}">${t[1]}</button>`).join('')}</div>`;
     if (tab === 'price') { main.innerHTML = tabs + '<div id="pricebox"></div>'; $$('.tab-btn', main).forEach(b => b.addEventListener('click', () => { tab = b.dataset.t; setUrl(''); vendorsPage(); })); return pricing().list($('#pricebox')); }
+    if (tab === 'proposals' && home.can.estimate.view) { main.innerHTML = tabs + '<section class="panel" id="pricebox"><div class="loading">Loading…</div></section>'; $$('.tab-btn', main).forEach(b => b.addEventListener('click', () => { tab = b.dataset.t; setUrl(''); vendorsPage(); })); return pricing().proposals($('#pricebox')); }
     main.innerHTML = `${tabs}
       <div class="toolbar"><div class="filters"><input id="q" type="text" placeholder="Search…" aria-label="Search"/><select id="cat" aria-label="Kind of product">${A.options(C.CATS, '', 'All kinds')}</select></div><div class="filters">${!may ? '' : tab === 'quotes' ? '<button type="button" id="cmp">Compare quotes</button><button type="button" class="btn-primary" id="addQ">+ Add a quote</button>' : '<button type="button" id="names">Add names from the bid board</button><button type="button" class="btn-primary" id="addV">+ Add a vendor</button>'}</div></div><section class="panel" id="list"></section>`;
     $$('.tab-btn', main).forEach(b => b.addEventListener('click', () => { tab = b.dataset.t; setUrl(''); vendorsPage(); }));
-    const draw = () => {
-      const q = A.norm($('#q').value), cat = $('#cat').value, has = (...t) => !q || q.split(' ').every(w => A.norm(t.join(' ')).includes(w)), box = $('#list');
+    const draw = redraw = () => {
+      if (!$('#list') || !$('#cat')) return; const q = A.norm($('#q').value), cat = $('#cat').value, has = (...t) => !q || q.split(' ').every(w => A.norm(t.join(' ')).includes(w)), box = $('#list');
       if (tab === 'vendors') {
         if (!vendors.length) { box.innerHTML = empty('No vendors yet', 'Add the companies you buy from. Their products, prices and quotes are then shared with the whole team.'); return; }
         A.dataTable(box, { key: 'vendors', onRow: vendorView, rows: vendors.filter(v => (!cat || (v.data.categories || []).includes(cat) || (v.data.products || []).some(p => p.cat === cat)) && has(v.title, v.data.contact, v.data.notes, v.data.territory, (v.data.products || []).map(p => p.name).join(' '))),
@@ -133,7 +135,7 @@
   /** The pricing part (vendor-pricing.js) and what it uses from this file. */
   let priceUi = null;
   function pricing() {
-    return priceUi || (priceUi = window.ABCO_PRICING({ api, form, usd, nice, day, num, chip, run, empty, main, leave, quoteView, quoteForm, today, home: () => home, vendors: () => vendors || [], quotes: () => quotes || [], url: setUrl, dirty: v => { dirty = v; }, back: () => { setUrl(''); tab = 'price'; vendorsPage(); } }));
+    return priceUi || (priceUi = window.ABCO_PRICING({ api, form, usd, nice, day, num, chip, run, empty, main, leave, quoteView, quoteForm, today, home: () => home, seed: () => { const s = seed; seed = null; return s; }, fresh: () => fresh, vendors: () => vendors || [], quotes: () => quotes || [], url: setUrl, dirty: v => { dirty = v; }, back: () => { setUrl(''); tab = 'price'; vendorsPage(); } }));
   }
   function vendorForm(v) {
     const d = v ? v.data : { active: true };
@@ -405,13 +407,36 @@
   /* ---------- start ---------- */
   function fail(e) { main.innerHTML = `<section class="panel"><div class="bz-empty"><b>This didn't load</b>${esc(e.message)}</div></section>`; }
   const page = { vendors: vendorsPage, pricing: pricingPage, purchasing: purchasingPage }[PAGE];
+  /* The Pricing & Proposals page opens in one request. What it showed last time is shown at once, and is replaced when the new data arrives. */
+  let seed = null, fresh = true, redraw = null, only = false, missed = ''; const KEEP = 'abco_fast_pricing', who = () => (JSON.parse(localStorage.getItem('abco_session') || '{}')).email;
+  const saved = () => { try { const c = JSON.parse(localStorage.getItem(KEEP) || 'null'); return c && c.v === 1 && c.who === who() && Date.now() - c.t < 3 * 86400000 && c.data.home.ready ? c.data : null; } catch (e) { return null; } };
+  const store = d => { try { localStorage.setItem(KEEP, JSON.stringify({ v: 1, who: who(), t: Date.now(), data: d })); } catch (e) { try { localStorage.removeItem(KEEP); } catch (x) { /* fine */ } } };
+  const take = d => { home = d.home; vendors = d.vendors; quotes = d.quotes; };
+  const strip = text => { let s = $('#bzstrip'); if (!text) { if (s) s.remove(); return; } if (!s) { s = document.createElement('div'); s.id = 'bzstrip'; s.setAttribute('role', 'status'); document.body.append(s); } s.textContent = text; };
+  async function quick(force) {
+    if (!(await leave())) return; const btn = $('#refreshBtn'), old = force ? null : saved(); let shown = !!home; A.busy(btn, true, '⟳ Loading…');
+    try {
+      if (old && !home) { take(old); fresh = false; seed = old; shown = true; strip('Showing the last copy. Updating…'); try { if (!home.can.vendor.view) throw new Error('role'); const p = page(); p.catch(() => {}); await Promise.race([p, new Promise(r => setTimeout(r, 60))]); } catch (e) { home = null; shown = false; } }      // a linked proposal loads next to the update
+      if (!shown) main.innerHTML = '<div class="loading">Loading…</div>'; else if (force) strip('Updating…');
+      let d, at; for (let i = 0; i < 3; i++) { at = writes; d = await api('pageStart', { force: force || i > 0 }); if (at === writes) break; }      // something was saved meanwhile: read again
+      if (at !== writes) { fresh = true; return; } store(d); fresh = true;
+      if (!shown || !d.home.ready || !d.home.can.vendor.view || !d.home.can.estimate.view !== !home.can.estimate.view) { take(d); if (!d.home.ready || !d.home.can.vendor.view) return blocked(); seed = d; if (priceUi) priceUi.reset(); return await page(); }
+      take(d); if (priceUi && d.price) priceUi.update(d); if (redraw) redraw(); if (missed) { const q = missed; missed = ''; window.history.replaceState(null, '', location.pathname.split('/').pop() + q); await page(); }      // a job that was not in the last copy yet
+    } catch (e) {
+      if (/Unknown request/.test(e.message)) { only = true; home = null; fresh = true; return start(force); }      // an older script: load it in the old way
+      fresh = true; if (shown) toast('Could not update: ' + e.message, true, 8000); else fail(e);
+    } finally { strip(''); A.busy(btn, false); }
+  }
+  function blocked() {
+    main.innerHTML = !home.ready ? `<section class="panel">${empty('Not set up yet', 'An admin runs platformSetup once in Apps Script. The steps are in INSTALL.md.')}</section>` : `<section class="panel">${empty('Your role doesn\'t include this page', 'An admin can change your role.')}</section>`;
+  }
   async function start(force) {
+    if (PAGE === 'vendors' && !only) return quick(force);
     if (!(await leave())) return;
     main.innerHTML = '<div class="loading">Loading…</div>'; if (force) { vendors = quotes = orders = null; if (priceUi) priceUi.reset(); }
     try {
       home = await api('home');
-      if (!home.ready) { main.innerHTML = `<section class="panel">${empty('Not set up yet', 'An admin runs platformSetup once in Apps Script. The steps are in INSTALL.md.')}</section>`; return; }
-      const area = { vendors: 'vendor', pricing: 'estimate', purchasing: 'purchase' }[PAGE]; if (!home.can[area].view) { main.innerHTML = `<section class="panel">${empty('Your role doesn\'t include this page', 'An admin can change your role.')}</section>`; return; }
+      const area = { vendors: 'vendor', pricing: 'estimate', purchasing: 'purchase' }[PAGE]; if (!home.ready || !home.can[area].view) return blocked();
       await page();
     } catch (e) { fail(e); }
   }

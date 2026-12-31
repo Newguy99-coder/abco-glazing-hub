@@ -148,7 +148,7 @@
             const s = S.settings.find(x => x.key === 'DEFAULT_SORT_DUE');
             $('#fSort').value = s && /^true$/i.test(s.value) ? 'due' : 'newest';
           }
-          renderAll();
+          renderAll(); loadProps();
           if (!opened) { opened = true; A.handleOpenParam('Estimation', name => {
             const d = A.findByName(active(), name); if (d) { openDeal(d.row); return true; }
             const x = A.findByName(S.dead || [], name); if (x) { restoreDeal(x); return true; }
@@ -382,6 +382,30 @@
       };
     }
 
+    /* ---------- customer proposals, made on the Pricing & Proposals page ---------- */
+    let props = null, propsAt = 0;
+    async function loadProps(force) {
+      if (!force && Date.now() - propsAt < 60000) return; propsAt = Date.now();
+      try { const r = await A.apiPost('business', { op: 'proposalList' }); props = r; if (S) renderBoard(); } catch (e) { /* the script has no proposals yet: nothing is shown */ }
+    }
+    const propsOf = d => (props ? props.items.filter(p => A.norm(p.project) === A.norm(d.name)) : []);
+    const finalOf = d => (props ? props.finals.filter(p => A.norm(p.project) === A.norm(d.name) && !props.items.some(x => x.priceId === p.id)) : []);
+    function propBadge(d) {
+      const l = propsOf(d); if (!l.length) return isSent(d) || !finalOf(d).length ? '' : '<span class="chip chip-teal">Price final</span>';
+      if (isSent(d)) return ''; return l.some(p => p.stale) ? '<span class="chip chip-warn">Proposal needs an update</span>' : l.every(p => p.status === 'PDF made') ? '<span class="chip chip-teal">Proposal ready</span>' : '<span class="chip">Proposal being filled in</span>';
+    }
+    function mountProposal(el, d) {
+      const page = 'vendors.html?job=' + encodeURIComponent(d.name);
+      const draw = () => {
+        if (props && props.items && !props.items.length && props.can === false) { el.innerHTML = '<p class="muted small">Proposals show for people who can see pricing.</p>'; return; }
+        const l = propsOf(d), f = finalOf(d);
+        el.innerHTML = l.map(p => `<div class="toolbar" style="margin:0 0 .4rem"><div><b>${esc(p.billTo || 'No customer yet')}</b> <span class="chip ${p.stale ? 'chip-warn' : p.status === 'PDF made' ? 'chip-teal' : ''}">${p.stale ? 'Price or bid changed' : p.status === 'PDF made' ? 'PDF made' : 'Being filled in'}</span><div class="muted small">${A.money(p.total)}${p.pdf ? ', PDF made ' + esc(A.prettyDate(p.pdf.at.slice(0, 10))) + ' by ' + esc(p.pdf.by) : ''}</div></div><div class="filters">${p.pdf && p.pdf.url ? `<a class="btn btn-sm" href="${esc(p.pdf.url)}" target="_blank" rel="noopener">Open the PDF ↗</a>` : ''}<a class="btn btn-sm" href="${esc(page + '&proposal=' + encodeURIComponent(p.id))}">Open the proposal</a></div></div>`).join('')
+          + f.map(p => `<div class="toolbar" style="margin:0 0 .4rem"><div><b>The price is final: ${A.money(p.amount)}</b><div class="muted small">${esc(p.title)}, no proposal yet</div></div><a class="btn btn-sm btn-primary" href="${esc(page)}">Make the proposal</a></div>`).join('')
+          + (l.length || f.length ? '' : `<p class="muted small">No proposal made in the Hub yet. <a href="${esc(page)}">Open pricing for this bid</a></p>`);
+      };
+      draw(); loadProps(true).then(() => { if (el.isConnected) draw(); });
+    }
+
     function card(d) {
       const why = isSent(d) ? [] : A.highPriorityReasons(d);
       const diff = A.daysUntil(d.dueIso);
@@ -391,6 +415,7 @@
         d.vendor ? `<span class="chip chip-purple">${esc(d.vendor)}</span>` : '',
         d.proposalSent && !isSent(d) ? '<span class="chip chip-teal">Proposal sent</span>' : '',
         HX.vendorChip(S, d.name),
+        propBadge(d),
         checkBadge(d),
         workBadge(d),
         HX.stepChip(S, d.name),
@@ -569,6 +594,9 @@
         <div id="dReminders"></div>
         <div id="dExtrasFeed"></div>
 
+        <div class="section-title">Proposal</div>
+        <div id="dProposal"></div>
+
         <div class="section-title">Proposal check</div>
         <div id="dChecks"></div>
 
@@ -583,6 +611,7 @@
       const changed = all => { renderBoard(); if (all) load(true).then(() => $('#dSteps', m.el)._draw()); };
       HX.mountSteps($('#dSteps', m.el), { board: 'Estimation', S: live, name: d.name, stage: d.stage, onChange: changed });
       HX.mountVendors($('#dVendors', m.el), { board: 'Estimation', S: live, name: d.name, onChange: () => { renderBoard(); load(true).then(() => $('#dSteps', m.el)._draw()); } });
+      mountProposal($('#dProposal', m.el), d);
       mountChecks($('#dChecks', m.el), d);
       mountWork($('#dWork', m.el), d);
       A.mountExtras($('#dExtras', m.el), { board: 'Estimation', project: d.name });

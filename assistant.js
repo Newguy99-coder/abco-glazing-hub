@@ -212,9 +212,9 @@
     list.forEach(l => {
       const url = String(l.url || '');
       const own = /^[a-z][a-z-]*\.html(\?[^#\s]*)?$/i.test(url), google = /^https:\/\/(drive|docs)\.google\.com\//.test(url);
-      if (!own && !google) return;
+      const search = /^https:\/\/www\.google\.com\/search\?q=[^\s"'<>]+$/.test(url); if (!own && !google && !search) return;
       const a = document.createElement('a'); a.href = url; a.textContent = l.label; a.className = 'btn-sm';
-      if (google) { a.target = '_blank'; a.rel = 'noopener noreferrer'; }
+      if (google || search) { a.target = '_blank'; a.rel = 'noopener noreferrer'; }
       box.appendChild(a);
     });
     if (box.children.length) { log.appendChild(box); scroll(); }
@@ -241,11 +241,18 @@
     const box = document.createElement('div'); box.className = 'bot-src'; box.innerHTML = '<b>Sources</b><ol>' + good.map(s => `<li><a href="${esc(s.url)}" target="_blank" rel="noopener noreferrer">${esc(s.title || s.url)}</a>${s.date ? ' · ' + esc(s.date) : ''}</li>`).join('') + '</ol>';
     log.appendChild(box); scroll();
   }
+  /** Google's search suggestions, shown as Google sends them. The frame can't run scripts or reach this page. */
+  function suggest(html) {
+    if (!html) return;
+    const f = document.createElement('iframe'); f.className = 'bot-gs'; f.title = 'Google Search suggestions'; f.setAttribute('sandbox', 'allow-popups allow-popups-to-escape-sandbox'); f.referrerPolicy = 'no-referrer';
+    f.style.cssText = 'width:100%;height:64px;border:0;display:block;flex:none;color-scheme:light dark'; f.srcdoc = '<!doctype html><base target="_blank"><style>body{margin:0}</style>' + String(html);
+    log.appendChild(f); scroll();
+  }
   /** keep: what goes into the history on this computer. An answer about a file is shown, not stored. */
   function show(res, keep) {
     if (!res) return;
     if (res.reply) { bubble('bot', res.reply); remember('bot', keep || res.reply); }
-    sources(res.sources);
+    sources(res.sources); suggest(res.suggest);
     items(res.items, res.pick ? { op: res.pick, newDue: res.newDue } : null);
     if (res.confirm) confirmCard(res.confirm);
     if (res.actions && res.actions.length) choices(res.actions);

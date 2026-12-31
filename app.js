@@ -366,7 +366,7 @@ window.ABCO = (() => {
   /** Vendors in the side menu of every page, after Estimation. Pricing and Purchasing left the menu on Dec 28; their pages and data are still there. */
   function addBeamerLink() {
     const more = [
-      ['vendors.html', 'Job Pricing', '<path d="M4 10v10h16V10"/><path d="M3 10l2-6h14l2 6z"/><path d="M10 20v-5h4v5"/>'],
+      ['vendors.html', 'Pricing & Proposals', '<path d="M4 10v10h16V10"/><path d="M3 10l2-6h14l2 6z"/><path d="M10 20v-5h4v5"/>'],
     ];
     const here = location.pathname.split('/').pop();
     let after = $('.rail-link[href="estimation.html"]'); if (!after) return;
@@ -1951,12 +1951,28 @@ window.ABCO = (() => {
     }
     // The chat page (onSending) shows the message straight away. Messages go to the server one after the other behind it, so
     // you can keep typing; one that fails stays on the page with a "Try again" (go).
-    let line = Promise.resolve();
+    let line = [], going = false;
     function sendQuick(text) {
-      const load = { ...extra(), channel, text }, id = onSending(text, load);
+      const load = { ...extra(), channel, text }, id = onSending(text, load), x = { text, id, load };
       ta.value = ''; grow(); nudge.classList.add('hidden');
-      const go = () => { line = line.then(() => apiPost('chatSend', load)).then(r => onSent && onSent(r, id), err => onFailed && onFailed(text, id, err, go)).catch(() => {}); };
-      go();
+      // one is on its way already: this one waits its turn to be saved, but the others see it now
+      x.go = () => { if (going && load.batch) { x.shown = 1; apiPost('chatshow', { channel, text, cid: load.cid, replyTo: load.replyTo }).catch(() => {}); } line.push(x); run(); };
+      x.go();
+    }
+    // What you write while a message is on its way goes together in the next request (batch: the server file knows how).
+    async function run() {
+      if (going) return;
+      going = true;
+      while (line.length) {
+        const a = line.shift(), rest = a.load.batch ? line.splice(0, 9) : [], { batch, ...body } = a.load;
+        const no = (x, err) => { if (x.shown) { x.shown = 0; apiPost('chatshow', { channel, cid: x.load.cid, gone: 1 }).catch(() => {}); } try { onFailed && onFailed(x.text, x.id, err, x.go); } catch (e) { /* the page went on */ } };
+        const yes = (x, r) => { try { onSent && onSent(r, x.id); } catch (e) { /* the page went on */ } };
+        try {
+          const r = await apiPost('chatSend', rest.length ? { ...body, more: rest.map(x => ({ text: x.text, cid: x.load.cid, replyTo: x.load.replyTo })) } : body);
+          yes(a, r); rest.forEach((x, i) => { const m = (r.more || [])[i]; m && m.id ? yes(x, m) : no(x, new Error((m && m.error) || 'Not sent')); });
+        } catch (err) { [a, ...rest].forEach(x => no(x, err)); }
+      }
+      going = false;
     }
     $('.cmp-send', container).addEventListener('click', send);
     return { focus: () => ta.focus(), set: t => { ta.value = t; grow(); } };

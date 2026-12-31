@@ -40,5 +40,15 @@ var JobCalc = (function () {
     ['cost', 'price'].forEach(function (k) { all[k] = Math.round(all[k] * 100) / 100; });
     return { groups: groups, all: all, warnings: warn };
   }
-  return { FACTOR: FACTOR, KINDS: KINDS, isNum: isNum, row: row, job: job };
+  /** The day in the name of a tab, such as "Gamco (12/11/2026)" or "Updated (18,12,2026)", or ''. */
+  function tabDay(name) {
+    var m = /(\d{1,2})[\/.,-](\d{1,2})[\/.,-](20\d\d)/.exec(String(name || '')); if (!m) return ''; var a = Number(m[1]), b = Number(m[2]); if (a > 12) { var t = a; a = b; b = t; }
+    return a >= 1 && a <= 12 && b >= 1 && b <= 31 ? m[3] + '-' + ('0' + a).slice(-2) + '-' + ('0' + b).slice(-2) : '';
+  }
+  /** The tab that holds the price now: the one with the amount on the board, then a priced one with frames, then the newest, then one with a proposal amount, then the lower price. */
+  function bestTab(tabs, amount) {
+    var on = function (t) { return amount > 0 && [t.proposal, t.total].some(function (v) { return v && Math.abs(v - amount) <= amount * 0.01; }) ? 1 : 0; }, full = function (t) { return (t.total > 0 && t.cost > 0 ? 2 : 0) + (t.frames ? 1 : 0); }, spare = function (t) { return /comparision|comparison|^copy of|\bold\b|without/i.test(t.name) ? 0 : 1; };
+    return (tabs || []).slice().sort(function (a, b) { return on(b) - on(a) || full(b) - full(a) || tabDay(b.name).localeCompare(tabDay(a.name)) || spare(b) - spare(a) || (b.proposal ? 1 : 0) - (a.proposal ? 1 : 0) || (tabDay(a.name) ? a.total - b.total : 0); })[0] || null;
+  }
+  return { FACTOR: FACTOR, KINDS: KINDS, isNum: isNum, row: row, job: job, tabDay: tabDay, bestTab: bestTab };
 })();
